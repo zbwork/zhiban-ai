@@ -52,7 +52,7 @@ static HANDLE parentProcess() {
       CompareFileTime(&parentCreated, &selfCreated) > 0) { CloseHandle(handle); check(false); }
   return handle;
 }
-struct Grant { std::wstring path; DWORD mask; ACCESS_MODE mode; };
+struct Grant { std::wstring path; DWORD mask; ACCESS_MODE mode; bool directoryOnly = false; };
 // ACLs cannot protect an object that does not exist. Materialize only missing
 // deny directories below a granted writable root, and pin each ancestor against
 // rename/reparse replacement until the child is stopped and its ACLs are revoked.
@@ -117,7 +117,7 @@ struct AclLock {
 };
 struct Profile {
   std::wstring name; PSID sid = nullptr; PSID restrictionSid = nullptr;
-  std::vector<std::wstring> paths;
+  std::vector<std::pair<std::wstring, bool>> paths;
   Profile() {
     GUID id; check(SUCCEEDED(CoCreateGuid(&id))); wchar_t text[40]; StringFromGUID2(id, text, 40);
     // A unique non-account SID for the ordinary restricted-token deny pass.
@@ -129,18 +129,27 @@ struct Profile {
     for (wchar_t c : std::wstring(text)) if (c != L'{' && c != L'}') name += c;
     check(SUCCEEDED(CreateAppContainerProfile(name.c_str(), name.c_str(), L"Temporary local task", nullptr, 0, &sid)));
   }
-  void acl(const std::wstring& path, DWORD mask, ACCESS_MODE mode, bool record = true) {
+  void acl(const std::wstring& path, DWORD mask, ACCESS_MODE mode, bool record = true, bool directoryOnly = false) {
     AclLock lock;
     PACL oldAcl = nullptr, next = nullptr; PSECURITY_DESCRIPTOR descriptor = nullptr;
     check(GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &oldAcl, nullptr, &descriptor) == ERROR_SUCCESS);
     EXPLICIT_ACCESSW entry{}; entry.grfAccessPermissions = mask; entry.grfAccessMode = mode;
-    entry.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+    entry.grfInheritance = directoryOnly ? NO_INHERITANCE : SUB_CONTAINERS_AND_OBJECTS_INHERIT;
     entry.Trustee.TrusteeForm = TRUSTEE_IS_SID; entry.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
     entry.Trustee.ptstrName = static_cast<LPWSTR>(sid);
     EXPLICIT_ACCESSW entries[] = {entry, entry};
     entries[1].Trustee.ptstrName = static_cast<LPWSTR>(restrictionSid);
     DWORD error = SetEntriesInAclW(mode == GRANT_ACCESS ? 1 : 2, entries, oldAcl, &next);
-    if (error == ERROR_SUCCESS) {
+    if (error == ERROR_SUCCESS && directoryOnly) {
+      // Set the DACL on this directory handle only. Node needs to stat the
+      // npm search directory; the child receives no rights to other packages.
+      Handle dir(CreateFileW(path.c_str(), WRITE_DAC, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+      SECURITY_DESCRIPTOR sd{};
+      if (dir.value == INVALID_HANDLE_VALUE || !InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION) ||
+          !SetSecurityDescriptorDacl(&sd, TRUE, next, FALSE) ||
+          !SetKernelObjectSecurity(dir.value, DACL_SECURITY_INFORMATION, &sd)) error = GetLastError();
+    } else if (error == ERROR_SUCCESS) {
       error = SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, next, nullptr);
     }
     if (next) LocalFree(next); LocalFree(descriptor);
@@ -148,14 +157,14 @@ struct Profile {
     // denying ordinary users WRITE_DAC. Do not request elevation or widen those
     // ACLs. The child must succeed using existing rights; startup probes verify it.
     if (error == ERROR_ACCESS_DENIED && mode == GRANT_ACCESS &&
-        mask == (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)) return;
+        (directoryOnly || mask == (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE))) return;
     check(error == ERROR_SUCCESS);
-    if (record) paths.push_back(path);
+    if (record) paths.emplace_back(path, directoryOnly);
   }
   ~Profile() {
     // Remove only our unique SID, never restore a stale copy of the user's ACL.
     for (auto it = paths.rbegin(); it != paths.rend(); ++it) {
-      try { acl(*it, 0, REVOKE_ACCESS, false); } catch (...) { /* orphan SID has no future token */ }
+      try { acl(it->first, 0, REVOKE_ACCESS, false, it->second); } catch (...) { /* orphan SID has no future token */ }
     }
     if (restrictionSid) LocalFree(restrictionSid);
     if (sid) FreeSid(sid);
@@ -259,10 +268,12 @@ int wmain(int argc, wchar_t** argv) {
       if (arg == L"--network") { network = true; continue; }
       check(i + 1 < argc); std::wstring value = argv[++i];
       if (arg == L"--broker-port") { port = std::stoi(value); check(port > 0 && port <= 65535); }
-      else if (arg == L"--read" || arg == L"--write" || arg == L"--deny") {
+      else if (arg == L"--read" || arg == L"--directory-metadata" || arg == L"--write" || arg == L"--deny") {
         check(fs::path(value).is_absolute() && (arg == L"--deny" || fs::exists(value)));
         DWORD rights = arg == L"--read" ? (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE) : (FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE);
-        grants.push_back({(arg == L"--deny" ? fs::weakly_canonical(value) : fs::canonical(value)).wstring(), rights, arg == L"--deny" ? DENY_ACCESS : GRANT_ACCESS});
+        const bool directoryOnly = arg == L"--directory-metadata";
+        if (directoryOnly) { check(fs::is_directory(value)); rights = FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE; }
+        grants.push_back({(arg == L"--deny" ? fs::weakly_canonical(value) : fs::canonical(value)).wstring(), rights, arg == L"--deny" ? DENY_ACCESS : GRANT_ACCESS, directoryOnly});
       } else if (arg == L"--processes") { maxProcesses = std::stoul(value); check(maxProcesses > 0 && maxProcesses <= 64); }
       else if (arg == L"--memory-mb") { const auto n = std::stoul(value); check(n > 0 && n <= 2048); memory = static_cast<SIZE_T>(n) * 1024 * 1024; }
       else if (arg == L"--cpu-seconds") { const auto n = std::stoul(value); check(n > 0 && n <= 900); cpu = static_cast<LONGLONG>(n) * 10000000; }
@@ -274,7 +285,7 @@ int wmain(int argc, wchar_t** argv) {
     Handle parent(parentProcess());
     Profile profile;
     for (const auto& grant : grants) {
-      profile.acl(grant.path, grant.mask, grant.mode);
+      profile.acl(grant.path, grant.mask, grant.mode, true, grant.directoryOnly);
     }
     WSADATA wsa{}; check(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
     Relay relay(profile.sid, profile.restrictionSid, port); relay.start();
@@ -359,7 +370,7 @@ int wmain(int argc, wchar_t** argv) {
     check(TerminateJobObject(job.value, code));
     // No new children can run. Relay threads exit with this short-lived broker;
     // perform ACL cleanup before exiting, then exit without racing their descriptors.
-    for (auto it = profile.paths.rbegin(); it != profile.paths.rend(); ++it) profile.acl(*it, 0, REVOKE_ACCESS, false);
+    for (auto it = profile.paths.rbegin(); it != profile.paths.rend(); ++it) profile.acl(it->first, 0, REVOKE_ACCESS, false, it->second);
     profile.paths.clear(); DeleteAppContainerProfile(profile.name.c_str());
     denyGuards.cleanup();
     ExitProcess(code);

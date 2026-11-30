@@ -59,9 +59,28 @@ static napi_value realpath(napi_env env, napi_callback_info info) {
   return fail(env, ERROR_INVALID_DRIVE);
 }
 
+static napi_value tempPath(napi_env env, napi_callback_info) {
+  std::vector<wchar_t> path(MAX_PATH + 1);
+  DWORD size = GetTempPathW(static_cast<DWORD>(path.size()), path.data());
+  if (size >= path.size()) {
+    path.resize(size + 1);
+    size = GetTempPathW(static_cast<DWORD>(path.size()), path.data());
+  }
+  if (!size || size >= path.size()) {
+    napi_throw_error(env, "EIO", "Cannot resolve the Windows temporary directory");
+    return nullptr;
+  }
+  napi_value value;
+  if (napi_create_string_utf16(env, reinterpret_cast<const char16_t*>(path.data()),
+                               size, &value) != napi_ok) return nullptr;
+  return value;
+}
+
 NAPI_MODULE_INIT() {
   napi_value fn;
   if (napi_create_function(env, "realpath", NAPI_AUTO_LENGTH, realpath, nullptr, &fn) != napi_ok ||
       napi_set_named_property(env, exports, "realpath", fn) != napi_ok) return nullptr;
+  if (napi_create_function(env, "tempPath", NAPI_AUTO_LENGTH, tempPath, nullptr, &fn) != napi_ok ||
+      napi_set_named_property(env, exports, "tempPath", fn) != napi_ok) return nullptr;
   return exports;
 }
