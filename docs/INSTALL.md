@@ -52,6 +52,19 @@
 
 桌面使用 Flutter、Xcode、CocoaPods 与原生 DingRTC SDK。DingRTC 二进制不随源码分发；进入 `apps/zhiban-app` 后先执行 `flutter pub get`，再执行 `./scripts/install_dingrtc_macos_sdk.sh`，脚本从阿里云官方地址下载 3.9.0 SDK 并执行 pod install，最后执行 `flutter build macos --debug` （无需 Bus 地址参数）。SDK 使用受阿里云原授权约束。跳过安装步骤会在 DingRtcBridge.swift 报找不到 DingRTC 模块。详细 SDK 说明位于 `apps/zhiban-app/macos/Frameworks/DingRTC/README.md`。
 
+### 准备 macOS 双架构技能运行环境
+
+在仓库根目录分别执行以下命令。Apple Silicon 构建机交叉打 Intel 包时需要 Rosetta 2，以运行 Intel 版解释器和成品自检。
+
+```sh
+for arch in arm64 x64; do
+  python3 services/dsh-runtime/scripts/prepare-skill-python.py --arch "$arch"
+  python3 services/dsh-runtime/scripts/prepare-skill-browser.py --platform darwin --arch "$arch"
+done
+```
+
+两个 DMG 分别使用 Xcode 的 `ARCHS=arm64` 和 `ARCHS=x86_64` 归档、签名和公证。Intel 版使用 PyMuPDF 1.28.2 提供 PDF 读写和渲染，未包含 PyMuPDF 2.2 的机器学习版面分析模块。图片式 PPTX 的生成、保存和重新打开均使用同一套流程。
+
 ## 平台发布验收清单
 
 服务端候选采用源码交付，验证环境是macOS与Docker Compose v2；桌面macOS 1.0.0已完成原生Release、签名与公证验证，发布状态见上述记录。Windows x64 1.0.1 的验收范围见[对应版本记录](releases/community-1.0.1.md)。以下为平台发布的验收清单，不是启动上述本地服务的额外必填配置：

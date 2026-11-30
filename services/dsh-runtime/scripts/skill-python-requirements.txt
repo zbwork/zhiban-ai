@@ -14,7 +14,8 @@ lxml==6.2.0
 markupsafe==3.0.4
 networkx==3.7
 numpy==2.5.5
-onnxruntime==1.32.0
+onnxruntime==1.32.0; sys_platform != "darwin" or platform_machine != "x86_64"
+onnxruntime==1.23.2; sys_platform == "darwin" and platform_machine == "x86_64"
 packaging==26.4
 pillow==13.0.0
 playwright==1.63.0
@@ -22,9 +23,10 @@ pip==25.3
 protobuf==7.36.2
 psutil==7.2.2
 pyee==13.0.1
-pymupdf==2.2
-pymupdf-layout==2.2
-pymupdf4llm==2.2
+pymupdf==2.2; sys_platform != "darwin" or platform_machine != "x86_64"
+pymupdf==1.28.2; sys_platform == "darwin" and platform_machine == "x86_64"
+pymupdf-layout==2.2; sys_platform != "darwin" or platform_machine != "x86_64"
+pymupdf4llm==2.2; sys_platform != "darwin" or platform_machine != "x86_64"
 python-pptx==1.0.2
 pyyaml==6.0.4
 requests==2.34.2

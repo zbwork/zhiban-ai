@@ -10,8 +10,8 @@
 
 | 你的设备 | 安装包 |
 | --- | --- |
-| Apple Silicon Mac（M 系列），macOS 13.5 及以上 | [下载 v1.0.3 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.3/ZhiBanAI_Community_1.0.3_macos_arm64.dmg) |
-| Intel Mac | [下载 v1.0.2 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.2/ZhiBanAI_Community_1.0.2_macos_x64.dmg) |
+| Apple Silicon Mac（M 系列） | [下载 v1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
+| Intel Mac | [下载 v1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
 | Windows x64 | [下载 v1.0.2 · EXE](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.2/ZhiBanAI_Community_1.0.2_windows_x64.exe) |
 
 1. **连接模型。** 打开客户端，直接进入本地工作区。在「模型服务」选择服务商，填写 API 密钥，检测连接，获取或添加要用的模型。
