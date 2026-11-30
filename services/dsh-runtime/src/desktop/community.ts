@@ -119,7 +119,8 @@ export async function runCommunity(): Promise<void> {
   lines.once('close', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });
   process.once('SIGINT', () => { void shutdown(); });
-  const bootstrapTimeout = setTimeout(() => { void shutdown(); }, 15000);
+  // Match the desktop client's ready deadline, including cold component probes.
+  const bootstrapTimeout = setTimeout(() => { void shutdown(); }, 45_000);
   let queue = Promise.resolve();
   lines.on('line', line => {
     queue = queue.then(async () => {
