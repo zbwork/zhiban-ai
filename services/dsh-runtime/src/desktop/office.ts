@@ -1,8 +1,10 @@
 import { desktopEnvironment } from './platform.js';
 import { declareDeliverables, existingDeliveryIssues } from './deliverables.js';
 import { pptxQualityFeedback } from './deck-quality.js';
-import { basename, join } from 'node:path';
-import { realpath } from 'node:fs/promises';
+import { basename, dirname, extname, join, posix } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import type { DesktopTool } from './broker.js';
 import type { ActiveLocalRun } from './supervisor.js';
@@ -14,21 +16,73 @@ import { runOwnedCommand } from './process.js';
 import { localTools, type LocalToolOptions } from './tools.js';
 
 const mime = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+
+// Granting AppContainer access to the entire bundled npm tree rewrites ACLs
+// on tens of thousands of unrelated files for every read. Follow npm's locked
+// dependency tree and grant only the installed parser packages for this format.
+function windowsReadDependencies(root: string, packages: string[]): string[] {
+  type Package = { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
+  const lock: { packages: Record<string, Package> } = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
+  const visited = new Set<string>();
+  function visit(path: string) {
+    if (visited.has(path)) return;
+    visited.add(path);
+    const entry = lock.packages[path];
+    if (!entry) throw new LocalError('local.office_operation_failed');
+    for (const name of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies })) {
+      let parent = path;
+      while (true) {
+        const child = posix.join(parent, 'node_modules', name);
+        if (lock.packages[child] && existsSync(join(root, child))) { visit(child); break; }
+        if (!parent) break;
+        parent = parent.slice(0, parent.lastIndexOf('node_modules/')).replace(/\/$/, '');
+      }
+    }
+  }
+  for (const name of packages) visit('node_modules/' + name);
+  // Nested dependencies already inherit access from the enclosing package.
+  return [...visited].filter(path => !path.includes('/node_modules/')).map(path => join(root, path));
+}
+
 export function officeTools(opts: LocalToolOptions & { packageRoot: string }): DesktopTool[] {
   const creations = new WeakMap<ActiveLocalRun, Map<string, Promise<Record<string, unknown>>>>();
   const invoke = async (run: ActiveLocalRun, operation: 'read' | 'create', args: Record<string, unknown>, signal: AbortSignal) => {
     const workspace = await realpath(run.config.workspace);
-    const input = JSON.stringify({ operation, args });
-    if (input.length > 4 * 1024 * 1024) throw new LocalError('local.office_input_limit');
-    const argv = confineDesktop([process.execPath, '--max-old-space-size=256', join(opts.packageRoot, 'dist/desktop/office-worker.js')], {
-      readOnly: [workspace, join(opts.packageRoot, 'dist'), join(opts.packageRoot, 'node_modules')], readWrite: operation === 'create' ? [workspace] : [], brokerPort: opts.brokerPort, deny: [opts.privateRoot],
-    });
-    const result = await runOwnedCommand(argv, { cwd: workspace, env: desktopEnvironment(workspace), signal, input, timeoutMs: 60000, maxOutputBytes: 256000 });
-    if (result.code !== 0) {
-      const safe = result.stderr.trim().split('\n').at(-1) ?? '';
-      throw new LocalError(['local.office_file_exists', 'local.office_file_missing', 'local.office_access_denied', 'local.office_invalid_format'].includes(safe) ? safe : 'local.office_operation_failed');
+    const ext = extname(String(args['path'])).toLowerCase();
+    const legacy = operation === 'read' && ['.doc', '.xls', '.ppt'].includes(ext);
+    const scratch = legacy ? await mkdtemp(join(await realpath(tmpdir()), 'zhiban-office-')) : undefined;
+    try {
+      const input = JSON.stringify({ operation, args, scratch });
+      if (input.length > 4 * 1024 * 1024) throw new LocalError('local.office_input_limit');
+      const dependencies = operation === 'read' && process.platform === 'win32'
+        ? windowsReadDependencies(opts.packageRoot, ['zod', ...(['.txt', '.md'].includes(ext) ? [] : ['officeparser']), ...(legacy ? ['@deepseek-ai/libreoffice-kit'] : [])])
+        : [join(opts.packageRoot, 'node_modules')];
+      const argv = confineDesktop([process.execPath, '--max-old-space-size=256', join(opts.packageRoot, 'dist/desktop/office-worker.js')], {
+        // The bundled LibreOffice WASM instance exceeds the standard 1 GiB
+        // job limit during initialization, even for a small legacy document.
+        limits: legacy && process.platform === 'win32' ? { maxRssMb: 2048, maxProcesses: 32, cpuSeconds: 120 } : undefined,
+        directoryMetadata: operation === 'read' && process.platform === 'win32' ? [join(opts.packageRoot, 'node_modules'), ...dependencies.map(path => dirname(path))] : [],
+        readOnly: [workspace, join(opts.packageRoot, 'dist'), ...dependencies], readWrite: scratch ? [scratch] : operation === 'create' ? [workspace] : [], brokerPort: opts.brokerPort, deny: [opts.privateRoot],
+      });
+      // On Windows the deadline includes AppContainer ACL setup and cleanup
+      // across the parser's dependencies, not just document parsing.
+      const timeoutMs = operation === 'read' && process.platform === 'win32' ? 180000 : legacy ? 120000 : 60000;
+      const env = desktopEnvironment(scratch ?? workspace);
+      if (legacy && process.platform === 'win32') {
+        // The converter starts a Node Worker with empty execArgv. Give it the
+        // same confined path resolver as the main worker.
+        const preload = join(opts.packageRoot, 'assets/bridge/windows-broker.cjs').replaceAll('\\', '/');
+        env['NODE_OPTIONS'] = '--preserve-symlinks --preserve-symlinks-main --require ' + JSON.stringify(preload);
+      }
+      const result = await runOwnedCommand(argv, { cwd: workspace, env, signal, input, timeoutMs, maxOutputBytes: 256000 });
+      if (result.code !== 0) {
+        const safe = result.stderr.trim().split('\n').at(-1) ?? '';
+        throw new LocalError(['local.office_file_exists', 'local.office_file_missing', 'local.office_access_denied', 'local.office_invalid_format'].includes(safe) ? safe : 'local.office_operation_failed');
+      }
+      return JSON.parse(result.stdout) as Record<string, unknown>;
+    } finally {
+      if (scratch) await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
     }
-    return JSON.parse(result.stdout) as Record<string, unknown>;
   };
   const publish = localTools(opts).find((tool) => tool.name === 'publish_artifact')!;
   const feedback = async (run: ActiveLocalRun, result: Record<string, unknown>, path: string) => {
@@ -41,7 +95,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
       : '文件已创建、基本结构检查通过并已发布。无需重复创建或读取相同内容；若已满足用户要求，请直接给出简短交付回复。结构检查不等同于视觉排版验收。' };
   };
   return [
-    { name: 'office_read', description: '读取工作目录内 Word、Excel、PPT、PDF、RTF/ODF 文本及表格。支持 offset 分页；不执行宏，不包含扫描件 OCR。', operation: 'read', schema: officeRead, inputSchema: z.toJSONSchema(officeRead) as Record<string, unknown>, call: (run, args, signal) => invoke(run, 'read', args, signal) },
+    { name: 'office_read', description: '读取工作目录内 Word（doc/docx）、Excel（xls/xlsx）、PPT（ppt/pptx）、PDF、RTF/ODF、Markdown 和 TXT 的正文及表格。支持 offset 分页；不执行宏，不包含扫描件 OCR。', operation: 'read', schema: officeRead, inputSchema: z.toJSONSchema(officeRead) as Record<string, unknown>, call: (run, args, signal) => invoke(run, 'read', args, signal) },
     { name: 'office_create', description: '生成并交付可编辑 Word/Excel/PPT 文件，不能传空参数。Word 必传 kind="docx", path="报告.docx", title="报告", paragraphs=["正文段落"]；Excel 传 kind="xlsx", path, sheets；PPT 传 kind="pptx", path, title, slides。图片版 slides 按页序传 [{image_path:"pages/01.png"}, ...]，每页只放这一张完整图片，直接组装并发布。请求批准模式由宿主等待用户批准后写入。拒绝覆盖已有文件；表格不声称执行了公式。', operation: 'write', schema: officeCreate, inputSchema: z.toJSONSchema(officeCreateInput) as Record<string, unknown>,
       call: async (run, args, signal) => {
         signal.throwIfAborted();

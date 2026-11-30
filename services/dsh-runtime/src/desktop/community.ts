@@ -44,7 +44,7 @@ export interface CommunityModelDiagnostic {
 
 /** Backup of the authoritative registry; never guess aliases by ordinal. */
 export function communityToolGuide(tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>): string {
-  return '本轮可用工具以以下宿主实际注册目录为准。DSH 使用 mcp__local__ 前缀，例如 mcp__local__list_files；Codex 使用 local MCP 对应工具。参数遵守以下 schema。不使用 tool、tool_2 等占位名，不猜编号与工具对应关系。接口只显示占位定义时以此目录真实名称与参数为准，仍不能调用时说明接口异常，停止试探未知工具。只使用此目录与引擎实际提供的工具，不宣称具有未注册的搜索、浏览器或桌面控制能力。DSH 列目录只调用 mcp__local__list_files，path 为空；读取文件只调用 mcp__local__read_file。type=file 的路径不能传给目录工具。目录中每项 name 已是完整可调用名称，DSH 禁止去掉前缀。已获得未截断列表就回答，不为只问列表的任务继续读内容或枚举工具。工具错误按具体反馈修正，不重复试探。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限，需批准时等待用户决定。本轮实际工具目录：' + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name: 'mcp__local__' + name, description, parameters: inputSchema })));
+  return '本轮可用工具以以下宿主实际注册目录为准。DSH 使用 mcp__local__ 前缀，例如 mcp__local__list_files；Codex 使用 local MCP 对应工具。参数遵守以下 schema。不使用 tool、tool_2 等占位名，不猜编号与工具对应关系。接口只显示占位定义时以此目录真实名称与参数为准，仍不能调用时说明接口异常，停止试探未知工具。只使用此目录与引擎实际提供的工具，不宣称具有未注册的搜索、浏览器或桌面控制能力。DSH 列目录只调用 mcp__local__list_files，path 为空；文本用 mcp__local__read_file，Office 文档和 PDF 用 mcp__local__office_read。type=file 的路径不能传给目录工具。目录中每项 name 已是完整可调用名称，DSH 禁止去掉前缀。已获得未截断列表就回答，不为只问列表的任务继续读内容或枚举工具。工具错误按具体反馈修正，不重复试探。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限，需批准时等待用户决定。本轮实际工具目录：' + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name: 'mcp__local__' + name, description, parameters: inputSchema })));
 }
 
 /** Codex receives real MCP schemas natively; keep only names and the first sentence as a discovery index. */
@@ -132,6 +132,9 @@ export async function runCommunity(): Promise<void> {
         if (!supervisor) {
           const config = z.object({ type: z.literal('initialize'), privateRoot: z.string().max(4096), documentsRoot: z.string().max(4096) }).strict().parse(input);
           if (!isAbsolute(config.privateRoot) || !isAbsolute(config.documentsRoot)) throw new LocalError('local.invalid_bootstrap');
+          // The parent has connected. Windows sandbox startup can take longer
+          // than the deadline for receiving the initial control message.
+          clearTimeout(bootstrapTimeout);
           const components = await desktopComponentCheck();
           if (!components.checks['node'] || !components.checks['engine'] || !components.checks['isolation']) throw new LocalError('local.isolation_unavailable');
           const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -202,7 +205,6 @@ export async function runCommunity(): Promise<void> {
             },
             onApproval: approval => output({ type: 'approval', ...approval }),
           });
-          clearTimeout(bootstrapTimeout);
           output({ type: 'ready', url: brokerURL, key: broker.appKey, engines: components.checks });
           return;
         }
