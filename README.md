@@ -1,4 +1,4 @@
-# 知办AI · Zhiban AI
+# 知办AI
 
 ![小知根据线下沙龙的听众、时长和版式要求，交付《每周留半天，不开会》15 页演示文稿](docs/images/screenshots/day/chat-delivery.png)
 
