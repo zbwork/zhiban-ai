@@ -9,12 +9,14 @@ class UiContentDialog extends StatelessWidget {
     this.size = UiDialogSize.standard,
     this.maxHeight,
     this.minWidth = 320,
+    this.softNightEdge = false,
   });
 
   final Widget child;
   final UiDialogSize size;
   final double? maxHeight;
   final double minWidth;
+  final bool softNightEdge;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +24,7 @@ class UiContentDialog extends StatelessWidget {
       size: size,
       maxHeight: maxHeight,
       minWidth: minWidth,
+      softNightEdge: softNightEdge,
       child: child,
     );
   }

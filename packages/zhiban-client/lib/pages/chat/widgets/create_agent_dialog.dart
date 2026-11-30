@@ -76,6 +76,7 @@ class CreateAgentDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UiContentDialog(
+      softNightEdge: true,
       child: CreateAgentEditor(
         initialDraft: initialDraft,
         localOptions: localOptions,
@@ -776,24 +777,25 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   }
 
   Widget _buildErrorBanner({double horizontalPadding = 28}) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF1F0),
+          color: scheme.errorContainer,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFFFCCC7)),
+          border: Border.all(color: scheme.error.withValues(alpha: .3)),
         ),
         child: Row(
           children: [
-            const Icon(Icons.error_outline, size: 14, color: Color(0xFFF53F3F)),
+            Icon(Icons.error_outline, size: 14, color: scheme.onErrorContainer),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 _errorText!,
-                style: const TextStyle(fontSize: 12, color: Color(0xFFF53F3F)),
+                style: TextStyle(fontSize: 12, color: scheme.onErrorContainer),
               ),
             ),
           ],
@@ -1136,6 +1138,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   }
 
   Widget _buildEditor(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (widget.compact) {
       return Column(
         children: [
@@ -1190,6 +1193,12 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
             onClose: () => Navigator.pop(context),
           ),
         ),
+        if (scheme.brightness == Brightness.dark)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                _dialogHorizontalPadding, 0, _dialogHorizontalPadding, 12),
+            child: Divider(height: 1, color: scheme.outlineVariant),
+          ),
         if (_errorText != null) ...[
           _buildErrorBanner(horizontalPadding: _dialogHorizontalPadding),
           const SizedBox(height: 12),
@@ -1212,16 +1221,13 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
             _dialogHorizontalPadding,
             16,
           ),
-          decoration: const BoxDecoration(
-            color: Color(0xF5FFFFFF),
-            border: Border(top: BorderSide(color: Color(0xFFEDF2F8))),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x080F172A),
-                blurRadius: 18,
-                offset: Offset(0, -8),
-              ),
-            ],
+          decoration: BoxDecoration(
+            color: scheme.brightness == Brightness.dark
+                ? scheme.surfaceContainerLow
+                : scheme.surface,
+            border: Border(
+                top:
+                    BorderSide(color: UiFieldStyle.enabledBorderColor(scheme))),
           ),
           child: Column(
             children: [
@@ -1231,7 +1237,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
                   child: TextButton(
                     onPressed: _deleteAgent,
                     style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFFF53F3F),
+                      foregroundColor: scheme.error,
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                     child: const Text('删除数字员工'),
@@ -1241,10 +1247,11 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
               ],
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       '* 为必填项',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF667085)),
+                      style: TextStyle(
+                          fontSize: 12, color: scheme.onSurfaceVariant),
                     ),
                   ),
                   SizedBox(
@@ -1322,6 +1329,7 @@ class _AvatarProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (compact) return UiFormSection(child: _buildCompactLayout(context));
     return Container(
       width: double.infinity,
@@ -1332,21 +1340,12 @@ class _AvatarProfileCard extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDFE7F2)),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFFFFF), Color(0xFFFBFDFF)],
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 2,
-            offset: Offset(0, 1),
-          ),
-        ],
+        border: Border.all(color: scheme.onSurface.withValues(alpha: .12)),
+        color: scheme.brightness == Brightness.dark
+            ? scheme.surfaceContainer
+            : scheme.surface,
       ),
-      child: _buildRegularLayout(),
+      child: _buildRegularLayout(scheme),
     );
   }
 
@@ -1402,7 +1401,7 @@ class _AvatarProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildRegularLayout() {
+  Widget _buildRegularLayout(ColorScheme scheme) {
     return Row(
       children: [
         _AvatarUploadPanel(
@@ -1417,22 +1416,22 @@ class _AvatarProfileCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 '数字员工形象',
                 style: TextStyle(
                   fontSize: 16,
                   height: 22 / 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 '支持 JPG/PNG 格式，建议尺寸 512×512px 以上',
                 style: TextStyle(
                   fontSize: 12,
                   height: 18 / 12,
-                  color: Color(0xFF64748B),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -1463,6 +1462,7 @@ class _UploadAvatarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       cursor:
           uploading ? SystemMouseCursors.progress : SystemMouseCursors.click,
@@ -1472,18 +1472,18 @@ class _UploadAvatarButton extends StatelessWidget {
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: scheme.surface,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF9DBDFF)),
+            border: Border.all(color: scheme.primary.withValues(alpha: .55)),
           ),
           alignment: Alignment.center,
           child: Text(
             uploading ? '上传中...' : '上传头像',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               height: 18 / 13,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF1769FF),
+              color: scheme.primary,
             ),
           ),
         ),
@@ -1499,6 +1499,7 @@ class _UseDefaultAvatarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1507,17 +1508,17 @@ class _UseDefaultAvatarButton extends StatelessWidget {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: scheme.surface,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFE4E7EC)),
+            border: Border.all(color: UiFieldStyle.enabledBorderColor(scheme)),
           ),
-          child: const Text(
+          child: Text(
             '使用默认头像',
             style: TextStyle(
               fontSize: 13,
               height: 18 / 13,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF162033),
+              color: scheme.onSurface,
             ),
           ),
         ),
@@ -1555,23 +1556,24 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Container(
           width: 3,
           height: 16,
           decoration: BoxDecoration(
-            color: const Color(0xFF2F7BFF),
+            color: scheme.primary,
             borderRadius: BorderRadius.circular(999),
           ),
         ),
         const SizedBox(width: 8),
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF162033),
+            color: scheme.onSurface,
           ),
         ),
       ],
@@ -1623,12 +1625,13 @@ class _SkillChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F6FF),
+        color: scheme.primaryContainer,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFFE0EAFF)),
+        border: Border.all(color: scheme.primary.withValues(alpha: .22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1638,9 +1641,9 @@ class _SkillChip extends StatelessWidget {
               label,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFF1D2129),
+                color: scheme.onPrimaryContainer,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -1649,12 +1652,12 @@ class _SkillChip extends StatelessWidget {
           GestureDetector(
             onTap: onRemove,
             behavior: HitTestBehavior.opaque,
-            child: const Padding(
-              padding: EdgeInsets.all(2),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
               child: Icon(
                 Icons.close_rounded,
                 size: 14,
-                color: Color(0xFF86909C),
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -1731,6 +1734,7 @@ class _SecondaryOutlineButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1739,17 +1743,17 @@ class _SecondaryOutlineButton extends StatelessWidget {
           height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: scheme.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFDFE7F2)),
+            border: Border.all(color: UiFieldStyle.enabledBorderColor(scheme)),
           ),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               height: 22 / 15,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF0F172A),
+              color: scheme.onSurface,
             ),
           ),
         ),
@@ -2302,6 +2306,7 @@ class _AvatarUploadPanelState extends State<_AvatarUploadPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       cursor: widget.uploading
           ? SystemMouseCursors.progress
@@ -2328,13 +2333,14 @@ class _AvatarUploadPanelState extends State<_AvatarUploadPanel> {
               ),
               CustomPaint(
                 size: const Size(86, 86),
-                painter: _DashedCirclePainter(color: const Color(0xFFB7CCFF)),
+                painter: _DashedCirclePainter(
+                    color: scheme.primary.withValues(alpha: .46)),
               ),
               Container(
                 width: 72,
                 height: 72,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: scheme.surface,
                   shape: BoxShape.circle,
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -2349,7 +2355,7 @@ class _AvatarUploadPanelState extends State<_AvatarUploadPanel> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF165DFF),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(color: scheme.surface, width: 2),
                   ),
                   alignment: Alignment.center,
                   child: const Icon(Icons.add, size: 11, color: Colors.white),

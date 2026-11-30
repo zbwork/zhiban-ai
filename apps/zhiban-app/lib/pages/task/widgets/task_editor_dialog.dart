@@ -21,6 +21,7 @@ class TaskEditorDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UiContentDialog(
+      softNightEdge: true,
       child: TaskEditorContent(
         job: job,
         localWorkspace: localWorkspace,

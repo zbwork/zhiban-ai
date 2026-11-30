@@ -108,12 +108,13 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
     if (!widget.localWorkspace) _loadTemplates();
   }
 
-  static final ButtonStyle _cancelButtonStyle = OutlinedButton.styleFrom(
-    foregroundColor: const Color(0xFF1F2329),
-    side: const BorderSide(color: Color(0xFFE5E6EB)),
-    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-  );
+  ButtonStyle _cancelButtonStyle(ColorScheme scheme) =>
+      OutlinedButton.styleFrom(
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      );
 
   static final ButtonStyle _submitButtonStyle = FilledButton.styleFrom(
     backgroundColor: const Color(0xFF2563EB),
@@ -457,6 +458,8 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
     final agentIds = _agentIds();
     final conversationIds = _conversationIds();
     final isNarrow = widget.compact;
+    final scheme = Theme.of(context).colorScheme;
+    final feedbackColor = _feedbackIsError ? scheme.error : scheme.tertiary;
     return Column(
       mainAxisSize: widget.showHeader ? MainAxisSize.min : MainAxisSize.max,
       children: [
@@ -473,6 +476,13 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
               onClose: widget.onCancel,
             ),
           ),
+        if (widget.showHeader &&
+            !isNarrow &&
+            scheme.brightness == Brightness.dark)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Divider(height: 1, color: scheme.outlineVariant),
+          ),
         if (_feedbackText != null) ...[
           const SizedBox(height: 12),
           Padding(
@@ -481,14 +491,10 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: _feedbackIsError
-                    ? const Color(0xFFFFF1EF)
-                    : const Color(0xFFE8F8F2),
+                color: feedbackColor.withValues(alpha: .10),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: _feedbackIsError
-                      ? const Color(0xFFFECACA)
-                      : const Color(0xFFB7E4C7),
+                  color: feedbackColor.withValues(alpha: .3),
                 ),
               ),
               child: Row(
@@ -498,9 +504,7 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
                         ? CupertinoIcons.exclamationmark_triangle_fill
                         : CupertinoIcons.check_mark_circled_solid,
                     size: 16,
-                    color: _feedbackIsError
-                        ? const Color(0xFFB42318)
-                        : const Color(0xFF157F5A),
+                    color: feedbackColor,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -509,9 +513,7 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: _feedbackIsError
-                            ? const Color(0xFFB42318)
-                            : const Color(0xFF157F5A),
+                        color: feedbackColor,
                       ),
                     ),
                   ),
@@ -644,10 +646,10 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(
                               _groupMembershipWarning!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 height: 1.4,
-                                color: Color(0xFFDC2626),
+                                color: scheme.error,
                               ),
                             ),
                           ),
@@ -670,13 +672,20 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
             ),
           )
         else
-          Padding(
+          Container(
+            decoration: scheme.brightness == Brightness.dark
+                ? BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    border:
+                        Border(top: BorderSide(color: scheme.outlineVariant)),
+                  )
+                : null,
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 OutlinedButton(
-                  style: _cancelButtonStyle,
+                  style: _cancelButtonStyle(scheme),
                   onPressed: widget.onCancel,
                   child: const Text('取消'),
                 ),
@@ -862,9 +871,11 @@ class _TaskEditorContentState extends State<TaskEditorContent> {
           ),
           if (_templatesLoading) ...[
             const SizedBox(height: 10),
-            const Text(
+            Text(
               '模板加载中…',
-              style: TextStyle(fontSize: 12, color: Color(0xFF667085)),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
           const SizedBox(height: 14),
@@ -916,6 +927,7 @@ class _TaskEditorSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (compact) {
       return UiFormSection(title: title, subtitle: subtitle, child: child);
     }
@@ -923,12 +935,14 @@ class _TaskEditorSection extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.brightness == Brightness.dark
+            ? scheme.surfaceContainer
+            : scheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE7ECF5)),
+        border: Border.all(color: scheme.onSurface.withValues(alpha: .12)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF101828).withValues(alpha: 0.05),
+            color: scheme.shadow.withValues(alpha: 0.05),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -939,16 +953,16 @@ class _TaskEditorSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF162033),
+              color: scheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF667085)),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
           child,

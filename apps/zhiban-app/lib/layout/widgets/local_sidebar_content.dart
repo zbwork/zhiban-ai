@@ -59,7 +59,7 @@ class LocalSidebarContent extends StatelessWidget {
                 child: Row(
                   children: [
                     Image.asset(
-                      'assets/app_logo.png',
+                      'assets/sidebar_brand_mark.png',
                       package: ClientAssets.packageName,
                       width: 32,
                       height: 32,

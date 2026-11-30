@@ -239,7 +239,7 @@ void main() {
     final logo = tester.widget<Image>(find.byWidgetPredicate(
       (widget) => widget is Image && widget.semanticLabel == '知办应用图标',
     ));
-    expect((logo.image as AssetImage).assetName, 'assets/app_logo.png');
+    expect((logo.image as AssetImage).assetName, 'assets/sidebar_brand_mark.png');
     expect(find.text('知办'), findsOneWidget);
     for (final removed in ['社区版', '设置', '本地用户', '连接服务器', '接入指南']) {
       expect(find.text(removed), findsNothing);
