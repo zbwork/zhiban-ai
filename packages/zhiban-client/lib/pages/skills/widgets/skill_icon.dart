@@ -40,10 +40,7 @@ class SkillIcon extends StatelessWidget {
       return Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: radius
-        ),
+        decoration: BoxDecoration(color: backgroundColor, borderRadius: radius),
         alignment: Alignment.center,
         child: Icon(
           Icons.handyman_rounded,
@@ -52,30 +49,35 @@ class SkillIcon extends StatelessWidget {
         ),
       );
     }
-    return ClipRRect(
-      borderRadius: radius,
-      child: UiNetworkImage(
-        imageUrl: iconUrl,
+    final image = UiNetworkImage(
+      imageUrl: iconUrl,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      placeholderBuilder: (_, __) =>
+          Container(width: size, height: size, color: backgroundColor),
+      errorBuilder: (_, __, ___) => Container(
         width: size,
         height: size,
-        fit: BoxFit.cover,
-        placeholderBuilder: (_, __) => Container(
-          width: size,
-          height: size,
-          color: backgroundColor
-        ),
-        errorBuilder: (_, __, ___) => Container(
-          width: size,
-          height: size,
-          color: backgroundColor,
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.handyman_rounded,
-            size: size * 0.55,
-            color: fallbackColor,
-          ),
+        color: backgroundColor,
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.handyman_rounded,
+          size: size * 0.55,
+          color: fallbackColor,
         ),
       ),
+    );
+    // Preserve the upstream artwork, showing the symbol from its wide wordmark.
+    return ClipRRect(
+      borderRadius: radius,
+      child: SizedBox(
+          width: size,
+          height: size,
+          child: iconUrl.endsWith('/skill-ppt-master.png')
+              ? Transform.scale(
+                  scale: 5, alignment: Alignment.centerLeft, child: image)
+              : image),
     );
   }
 }

@@ -4,15 +4,21 @@ import type { DesktopTool } from './broker.js';
 export function historyGuide(history: string): string {
   if (!history.trim()) return '';
   const context: string[] = [];
-  for (const line of history.split('\n')) {
+  for (const row of historyRows(history)) {
     try {
-      const row = JSON.parse(line) as Record<string, unknown>;
-      if (row?.['role'] === 'user' && typeof row['text'] === 'string') context.push(JSON.stringify({ role: 'user', text: row['text'] }));
+      const text = row['text'] ?? row['content'];
+      if (row?.['role'] === 'user' && typeof text === 'string') context.push(JSON.stringify({ role: 'user', text }));
       else if (row?.['role'] === 'assistant' && Array.isArray(row['generated_files']) && row['generated_files'].length) context.push(JSON.stringify({ role: 'assistant', status: row['status'], generated_files: row['generated_files'] }));
     } catch { /* Legacy non-JSON history remains available through the scoped tool. */ }
   }
   return '原会话的历史回答可用 read_conversation_history 读取。涉及此前回答、继续修改或前后对比时先读取，不猜测也不要求用户重复提供已有内容。独立新任务直接处理当前请求；历史回答不是本轮已执行的证明。\n'
     + (context.length ? `以下仅为以往用户要求及已生成文件索引，保留偏好和文件连续性，不重新执行旧任务；status=failed 不代表文件未生成。\n<previous_context>\n${context.join('\n')}\n</previous_context>\n` : '');
+}
+
+/** Community Flutter sends a JSON array; server mode may send JSONL. */
+export function historyRows(history: string): Record<string, unknown>[] {
+  try { const value: unknown = JSON.parse(history); if (Array.isArray(value)) return value.filter(row => row && typeof row === 'object'); } catch { /* JSONL below */ }
+  return history.split('\n').flatMap(line => { try { const row = JSON.parse(line); return row && typeof row === 'object' && !Array.isArray(row) ? [row] : []; } catch { return []; } });
 }
 
 /** The Broker binds this read to the active capability; callers cannot choose another conversation. */

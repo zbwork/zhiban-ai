@@ -7,6 +7,8 @@ import 'package:zhiban_ui/utils/platform_utils.dart';
 import 'package:zhiban_client/layout/models/main_nav_item.dart';
 import 'package:zhiban_client/layout/session_layout.dart';
 import 'widgets/desktop_sidebar.dart';
+import 'package:zhiban_client/config/app_config.dart';
+import '../onboarding/new_user_tasks_layer.dart';
 
 class MainLayout extends ConsumerStatefulWidget {
   const MainLayout(
@@ -20,7 +22,12 @@ class MainLayout extends ConsumerStatefulWidget {
 class _MainLayoutState extends ConsumerState<MainLayout> {
   @override
   Widget build(BuildContext context) {
-    if (widget.localWorkspace) return _shell(0);
+    if (widget.localWorkspace) {
+      final shell = _shell(0);
+      return AppConfig.localCodingToolsEnabled &&
+          (PlatformUtils.isMacOS || PlatformUtils.isWindows)
+          ? NewUserTasksLayer(child: shell) : shell;
+    }
     return SessionLayout(builder: (context, unreadCount) {
       _syncChatRouteActive(context);
       return _shell(unreadCount);

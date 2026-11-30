@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tarfile
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +17,58 @@ spec.loader.exec_module(builder)
 
 
 class CodexBuildCache(unittest.TestCase):
+    def test_upgrade_extracts_new_source_even_with_previous_patch_marker(self):
+        # Real archive extraction and git patching; only the Windows compiler is
+        # replaced. The old cache uses the same patch, exactly as the upgrade did.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / 'cache'
+            cache.mkdir()
+            patch_file = root / 'change.patch'
+            patch_file.write_bytes(b'--- a/source.txt\n+++ b/source.txt\n@@ -1 +1 @@\n-old\n+new\n')
+            old = cache / builder.digest(patch_file)[:20]
+            (old / 'codex-rust-v0.132.0/codex-rs').mkdir(parents=True)
+            (old / '.patched').write_text(builder.digest(patch_file))
+            source = root / f'codex-rust-v{builder.VERSION}'
+            (source / 'codex-rs').mkdir(parents=True)
+            (source / 'codex-rs/Cargo.lock').write_text('[[package]]\nname = "codex-cli"\nversion = "0.0.0"\n')
+            (source / 'source.txt').write_bytes(b'old\n')
+            for name in ('LICENSE', 'NOTICE'):
+                (source / name).write_text('fixture')
+            archive = cache / f'codex-{builder.VERSION}.tar.gz'
+            with tarfile.open(archive, 'w:gz') as bundle:
+                bundle.add(source, arcname=source.name)
+            real_run = subprocess.run
+            compilations = []
+
+            def run(argv, **kwargs):
+                if argv[0] != 'fixture-cargo':
+                    return real_run(argv, **kwargs)
+                working = Path(kwargs['cwd'])
+                self.assertTrue(working.is_dir())
+                self.assertNotEqual(working.parent.parent, old)
+                self.assertEqual((working.parent / 'source.txt').read_text(), 'new\n')
+                self.assertIn(f'version = "{builder.VERSION}"', (working / 'Cargo.lock').read_text())
+                compiled = Path(kwargs['env']['CARGO_TARGET_DIR']) / 'x86_64-pc-windows-msvc/release/codex.exe'
+                compiled.parent.mkdir(parents=True, exist_ok=True)
+                compiled.write_bytes(b'fixture binary')
+                compilations.append(working)
+                return subprocess.CompletedProcess(argv, 0)
+
+            with patch.object(builder.sys, 'platform', 'win32'), patch.object(builder, 'PATCH', patch_file), \
+                    patch.object(builder, 'SOURCE_SHA256', builder.digest(archive)), \
+                    patch.object(builder, 'find_cargo', return_value='fixture-cargo'), \
+                    patch.object(builder, 'check_toolchain'), patch.object(builder.subprocess, 'run', side_effect=run):
+                first = builder.build(root / 'out', cache)
+                self.assertEqual(builder.build(root / 'out', cache), first)
+                self.assertEqual(len(compilations), 1)
+                # Incomplete current-version sources must never be trusted.
+                (root / 'out/codex.exe').unlink()
+                (compilations[0] / 'Cargo.lock').unlink()
+                with self.assertRaisesRegex(RuntimeError, 'Incomplete build cache'):
+                    builder.build(root / 'out', cache)
+            self.assertTrue((old / '.patched').is_file())
+
     def test_reuses_only_matching_identity_and_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -86,7 +139,7 @@ class CodexBuildTools(unittest.TestCase):
             with patch.object(builder.shutil, 'which', return_value=None), patch.dict(builder.os.environ, {'CARGO_HOME': directory}, clear=True):
                 self.assertEqual(builder.find_cargo(), str(cargo))
             with patch.object(builder.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'cargo')):
-                with self.assertRaisesRegex(RuntimeError, 'rustup toolchain install 1.93.0'):
+                with self.assertRaisesRegex(RuntimeError, re.escape(f'rustup toolchain install {builder.TOOLCHAIN}')):
                     builder.check_toolchain(str(cargo), {})
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows builder diagnostic')

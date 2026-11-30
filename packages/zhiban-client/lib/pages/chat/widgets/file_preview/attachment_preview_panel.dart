@@ -5,7 +5,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:zhiban_client/config/app_config.dart';
 import 'attachment_preview_header.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'attachment_preview_loader.dart';
@@ -197,7 +196,6 @@ class _AttachmentPreviewPanelState extends State<AttachmentPreviewPanel> {
           onClose: widget.onClose,
           onExpand: widget.onExpand,
           expanded: widget.expanded,
-          trailingInset: AppConfig.env == AppEnv.prod ? 0 : 64,
         ),
       Expanded(
           child: _error != null

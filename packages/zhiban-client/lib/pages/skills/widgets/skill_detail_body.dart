@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_ui/zhiban_ui.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -82,37 +83,37 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
                 children: [
                   Text(
                     skill.displayTitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF162033),
+                      color: AppearanceColors.onSurface(context, const Color(0xFF162033)),
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     skill.slug,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF98A2B3),
+                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
                     ),
                   ),
                 ],
               ),
             ),
             Material(
-              color: const Color(0xFFF2F4F7),
+              color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7)),
               borderRadius: BorderRadius.circular(10),
               child: InkWell(
                 onTap: widget.onClose,
                 borderRadius: BorderRadius.circular(10),
-                child: const SizedBox(
+                child: SizedBox(
                   width: 34,
                   height: 34,
                   child: Center(
                     child: Icon(
                       Icons.close_rounded,
                       size: 18,
-                      color: Color(0xFF667085),
+                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                     ),
                   ),
                 ),
@@ -136,18 +137,18 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
             ),
             UiTag(
               label: '下载 ${skill.downloadCount}',
-              backgroundColor: const Color(0xFFF2F4F7),
-              textColor: const Color(0xFF344054),
+              backgroundColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7)),
+              textColor: AppearanceColors.onSurfaceVariant(context, const Color(0xFF344054)),
             ),
             UiTag(
               label: '最新版本 ${skill.displayVersion}',
-              backgroundColor: const Color(0xFFF2F4F7),
-              textColor: const Color(0xFF344054),
+              backgroundColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7)),
+              textColor: AppearanceColors.onSurfaceVariant(context, const Color(0xFF344054)),
             ),
             UiTag(
               label: '文件大小 ${skill.displayFileSize}',
-              backgroundColor: const Color(0xFFF2F4F7),
-              textColor: const Color(0xFF344054),
+              backgroundColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7)),
+              textColor: AppearanceColors.onSurfaceVariant(context, const Color(0xFF344054)),
             ),
             if (skill.isInstalled)
               UiTag(
@@ -167,19 +168,19 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppearanceColors.surface(context, Colors.white),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE4E7EC)),
+              border: Border.all(color: AppearanceColors.outlineVariant(context, const Color(0xFFE4E7EC))),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Icon(
                       Icons.description_outlined,
                       size: 16,
-                      color: Color(0xFF667085),
+                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                     ),
                     SizedBox(width: 6),
                     Text(
@@ -187,7 +188,7 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF344054),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF344054)),
                       ),
                     ),
                   ],
@@ -197,10 +198,10 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
                   child: SingleChildScrollView(
                     child: Text(
                       skill.description.isEmpty ? '暂无描述' : skill.description,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         height: 1.7,
-                        color: Color(0xFF475467),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF475467)),
                       ),
                     ),
                   ),
@@ -217,7 +218,7 @@ class _SkillDetailBodyState extends ConsumerState<SkillDetailBody> {
                 height: 44,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFD0D5DD)),
+                    side: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFD0D5DD))),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),

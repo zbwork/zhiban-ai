@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zhiban_client/pages/local_coding_tools/models/local_coding_models.dart';
 
 void main() {
+  test('requirements.get preserves unsupported architecture without a release asset', () {
+    final payload = <String, dynamic>{
+      'target_id': 'codex_desktop', 'version': '', 'platform': 'darwin',
+      'arch': 'unsupported', 'min_os': '11.0', 'download_size_bytes': 0,
+      'required_free_bytes': 0, 'download_host': '',
+      'install_location_kind': 'user_home', 'satisfied': false,
+      'issues': ['UNSUPPORTED_ARCH'],
+    };
+    final requirements = LocalCodingRequirements.fromJson(payload);
+    expect(requirements.satisfied, isFalse);
+    expect(requirements.issues, ['UNSUPPORTED_ARCH']);
+    expect(requirements.arch, 'unsupported');
+    expect(() => LocalCodingRequirements.fromJson({...payload, 'satisfied': true}), throwsFormatException);
+  });
+
   test('M3 · 四个 target 按厂商 / 形态分组,桌面端映射到同厂商 CLI 的授权', () {
     expect(LocalCodingTarget.values.length, 4);
     expect(LocalCodingVendor.codex.targets,

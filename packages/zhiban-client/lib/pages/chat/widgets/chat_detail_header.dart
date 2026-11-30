@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
 import 'package:zhiban_client/pages/chat/providers/chat_providers.dart';
 import 'package:flutter/material.dart';
@@ -43,10 +44,10 @@ class ChatDetailHeader extends ConsumerWidget {
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AppearanceColors.surface(context, Colors.white),
         border: Border(
-          bottom: BorderSide(color: Color(0xFFE8EDF4), width: 0.8),
+          bottom: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFE8EDF4)), width: 0.8),
         ),
       ),
       child: Row(
@@ -60,10 +61,10 @@ class ChatDetailHeader extends ConsumerWidget {
                     agentName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1D2129),
+                      color: AppearanceColors.onSurface(context, const Color(0xFF1D2129)),
                       height: 1.2,
                     ),
                   ),
@@ -164,9 +165,9 @@ class ChatDetailHeader extends ConsumerWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF86909C),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF86909C)),
                         height: 1.2,
                       ),
                     ),

@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -44,7 +45,7 @@ class _DigitalEmployeeSearchFieldState
       hintText: '搜索数字员工',
       controller: _controller,
       focusNode: widget.focusNode,
-      fillColor: const Color(0xFFF3F4F7),
+      fillColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF3F4F7)),
       showBorder: !widget.mobile,
       onChanged: (value) {
         _debounce?.cancel();

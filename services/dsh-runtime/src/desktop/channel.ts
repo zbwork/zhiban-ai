@@ -54,7 +54,7 @@ async function jsonRequest(base: URL, path: string, token: string, body: unknown
   return envelope.data;
 }
 
-export async function registerDesktop(baseURL: string, token: string, platform: 'darwin' | 'win32', installationId: string, engines: Record<string, string> = { dsh: '0.1.0-rc.8' }): Promise<RegisteredDevice> {
+export async function registerDesktop(baseURL: string, token: string, platform: 'darwin' | 'win32', installationId: string, engines: Record<string, string> = { dsh: '0.2.2-rc.5' }): Promise<RegisteredDevice> {
   return deviceSchema.parse(await jsonRequest(apiBase(baseURL), 'local-runtime/devices', token, { platform, installation_id: installationId, protocol_version: 2, engines }));
 }
 

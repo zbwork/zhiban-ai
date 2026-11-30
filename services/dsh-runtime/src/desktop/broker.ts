@@ -97,6 +97,21 @@ export class DesktopBroker {
       this.imageBudgets.set(run, budget);
       return opts.saveImageAttachment(run.task, { ...input, data }, run.controller.signal);
     });
+    // Native Codex approval requests use the same authenticated, revocable App policy.
+    this.app.post('/worker/codex/approval', async (req) => {
+      const run = await authorize(req.headers.authorization);
+      if (run.task.engine !== 'codex_app_server') throw new LocalError('local.tool_unavailable');
+      const input = z.object({ kind: z.enum(['command', 'file']), args: z.record(z.string(), z.unknown()) }).strict().parse(req.body);
+      run.awaitingUserInput = undefined;
+      try {
+        await run.policy.execute({ tool: input.kind === 'command' ? 'codex.commandExecution' : 'codex.fileChange',
+          operation: input.kind === 'command' ? 'shell' : 'overwrite', args: input.args }, async signal => signal.throwIfAborted(), run.controller.signal);
+        return { decision: 'accept' };
+      } catch (error) {
+        if (error instanceof LocalError && error.code === 'local.approval_denied') return { decision: 'decline' };
+        throw error;
+      }
+    });
     const listTools = () => ({ tools: opts.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     this.app.post('/worker/tools/list', async (req) => {
       await authorize(req.headers.authorization);
@@ -111,9 +126,12 @@ export class DesktopBroker {
         ? 'local.invalid_tool_arguments: Office 参数无效，尚未进入审批，未写入文件。生成 Word 必须传 kind="docx"、相对文件名 path、标题 title 和正文段落数组 paragraphs；请补齐参数后重新调用。'
         : `local.invalid_tool_arguments: ${toolArgumentIssues(parsed.error, tool.inputSchema)}。尚未进入审批或执行，请修正这些字段后重试。` }], isError: true };
       const args = parsed.data;
+      // A checkpoint cannot excuse work attempted after asking, including failed writes.
+      const resumesWork = tool.operation !== 'read' || tool.name === 'declare_deliverables';
+      if (resumesWork) run.awaitingUserInput = undefined;
       if (run.requireDeliveryDeclaration && run.deliverables === undefined
-        && ['write_file', 'edit_file', 'publish_artifact'].includes(tool.name)) {
-        return { isError: true, content: [{ type: 'text', text: 'local.delivery_declaration_required: 尚未执行本次文件操作。请先调用 declare_deliverables 声明本轮完整结果清单，单个文件也需要声明；再继续本次操作。不要重做已经成功的文件操作。' }] };
+        && tool.name === 'publish_artifact') {
+        return { isError: true, content: [{ type: 'text', text: 'local.delivery_declaration_required: 尚未发布附件。请先调用 declare_deliverables 声明用户需要的最终交付清单，再发布成品。内部资料、分析、脚本可直接在授权工作目录写入，不必声明或发布。不要重做已经成功的文件操作。' }] };
       }
       if (['write', 'overwrite', 'shell'].includes(tool.operation)) run.attemptedFileDelivery = true;
       if (tool.name === 'office_create') run.attemptedOfficeCreation = true;
@@ -124,7 +142,13 @@ export class DesktopBroker {
         this.repeatedCalls.set(run.task.run, { key: callKey, count });
         if (count >= 6) return { isError: true, content: [{ type: 'text', text: 'local.repeated_tool_call: 相同文件列表查询已连续调用多次且没有新信息。请停止重复探测，改用不同路径或继续执行下一步。' }] };
       }
-      const result = await run.policy.execute({ tool: tool.name, operation: tool.operation, args }, (signal) => tool.call(run, args, signal), run.controller.signal);
+      let result: unknown;
+      try {
+        result = await run.policy.execute({ tool: tool.name, operation: tool.operation, args }, (signal) => tool.call(run, args, signal), run.controller.signal);
+      } finally {
+        // Also clear a checkpoint submitted concurrently with unfinished work.
+        if (resumesWork) run.awaitingUserInput = undefined;
+      }
       return { content: tool.content?.(result) ?? [{ type: 'text', text: JSON.stringify(result) }], isError: tool.isError?.(result) ?? false };
     };
     const callTool = async (run: ActiveLocalRun, body: unknown): Promise<CallToolResult> => {

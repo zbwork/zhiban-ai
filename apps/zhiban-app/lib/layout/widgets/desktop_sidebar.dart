@@ -1,5 +1,5 @@
 import 'package:zhiban_client/config/client_assets.dart';
-import 'sidebar_community_section.dart';
+import 'local_sidebar_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -35,6 +35,8 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   bool _contentCollapsed = false;
   int _transitionGeneration = 0;
 
+  double get _expandedWidth => widget.localWorkspace ? 176 : 180;
+
   void _toggleSidebar() {
     final nextCollapsed = !_collapsed;
     final generation = ++_transitionGeneration;
@@ -54,7 +56,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
 
   @override
   Widget build(BuildContext context) {
-    final sidebarWidth = _collapsed ? 64.0 : 180.0;
+    final sidebarWidth = _collapsed ? 64.0 : _expandedWidth;
     final edgeSpace = _collapsed ? 12.0 : 0.0;
     return AnimatedContainer(
       width: sidebarWidth + edgeSpace,
@@ -86,56 +88,67 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   }
 
   Widget _buildNavigation() {
+    final scheme = Theme.of(context).colorScheme;
     return AnimatedContainer(
       key: const ValueKey('desktop-sidebar'),
-      width: _collapsed ? 64 : 180,
+      width: _collapsed ? 64 : _expandedWidth,
       height: double.infinity,
       duration: _sidebarAnimationDuration,
       curve: Curves.easeOutCubic,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFF7FBFF), Color(0xFFE8F2FF)],
+          colors: widget.localWorkspace
+              ? [
+                  Color.alphaBlend(
+                      scheme.primary.withValues(alpha: scheme.brightness == Brightness.dark ? 0.065 : 0.035), scheme.surface),
+                  Color.alphaBlend(
+                      scheme.primary.withValues(alpha: scheme.brightness == Brightness.dark ? 0.035 : 0.065), scheme.surface),
+                ]
+              : const [Color(0xFFF7FBFF), Color(0xFFE8F2FF)],
         ),
         border: Border(
-          right: BorderSide(color: Color(0xFFE6EEF8)),
+          right: BorderSide(color: scheme.primary.withValues(alpha: scheme.brightness == Brightness.dark ? 0.28 : 0.10)),
         ),
       ),
       padding: const EdgeInsets.only(top: 34, bottom: 12),
-      child: Column(
-        children: [
-          SidebarUserTop(
-            collapsed: _contentCollapsed,
-            localWorkspace: widget.localWorkspace,
-          ),
-          const SizedBox(height: 18),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final item in widget.navItems)
-                    SidebarNavItem(
-                      key: ValueKey(item.path),
-                      iconAsset: item.mobileIconAsset,
-                      iconAssetSelected: item.mobileIconAssetSelected,
-                      label: item.label,
-                      path: item.path,
-                      collapsed: _contentCollapsed,
-                      badgeCount: item.path == RoutePaths.chat
-                          ? widget.chatUnreadCount
-                          : 0,
+      child: widget.localWorkspace
+          ? LocalSidebarContent(
+              navItems: widget.navItems,
+              collapsed: _contentCollapsed,
+              chatUnreadCount: widget.chatUnreadCount,
+            )
+          : Column(
+              children: [
+                SidebarUserTop(
+                  collapsed: _contentCollapsed,
+                  localWorkspace: widget.localWorkspace,
+                ),
+                const SizedBox(height: 18),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final item in widget.navItems)
+                          SidebarNavItem(
+                            key: ValueKey(item.path),
+                            iconAsset: item.mobileIconAsset,
+                            iconAssetSelected: item.mobileIconAssetSelected,
+                            label: item.label,
+                            path: item.path,
+                            collapsed: _contentCollapsed,
+                            badgeCount: item.path == RoutePaths.chat
+                                ? widget.chatUnreadCount
+                                : 0,
+                          ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+                ),
+                SidebarBottomDock(collapsed: _contentCollapsed),
+              ],
             ),
-          ),
-          if (widget.localWorkspace)
-            SidebarCommunitySection(collapsed: _contentCollapsed)
-          else
-            SidebarBottomDock(collapsed: _contentCollapsed),
-        ],
-      ),
     );
   }
 }

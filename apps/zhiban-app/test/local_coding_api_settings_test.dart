@@ -48,6 +48,41 @@ class FakeFactory implements LocalCodingBridgeSessionFactory {
 }
 
 void main() {
+  testWidgets('从服务下拉进入时只选择该服务的模型，不沿用另一服务', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const store = ModelServiceStore();
+    await store.saveProviders(const [
+      AiProviderConfig(id: 'old', name: '旧服务', enabled: true,
+        baseUrl: 'https://model.example/v1', models: [
+          AiModelConfig(id: 'old-model', modelId: 'gpt-demo', displayName: '旧模型')]),
+      AiProviderConfig(id: 'new', name: '新服务', enabled: true,
+        baseUrl: 'https://new.example/v1', models: [
+          AiModelConfig(id: 'new-model', modelId: 'gpt-new', displayName: '新模型')]),
+    ]);
+    final factory = FakeFactory();
+    factory.session.existing = true;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      TextButton(onPressed: () => showLocalCodingApiSettings(context,
+        LocalCodingVendor.codex, sessionFactory: factory, providerId: 'new'),
+        child: const Text('open')))));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('open'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    for (var i = 0; i < 20 && find.byKey(const ValueKey('api-settings-model-button')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('gpt-new'), findsOneWidget);
+    expect(find.text('https://new.example/v1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('api-settings-model-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('旧模型'), findsNothing);
+    expect(factory.session.saved, isNull);
+  });
+
   for (final scenario in [0, 1, 2, 3, 4, 5, 6]) {
     final claude = scenario == 3 || scenario == 4;
     final changeAddress = scenario == 1 || scenario == 2 || scenario == 4;

@@ -1,3 +1,5 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -547,7 +549,7 @@ String formatAssistantElapsed(Duration duration) {
   return '${hours}h ${remainingMinutes}m';
 }
 
-/// AI 气泡外壳：飞书式浅灰底 + 扁平 10px 圆角，不使用阴影。
+/// AI 气泡：日间沿用浅灰底，夜间使用共享的深空面板。
 class _AiBubbleShell extends StatelessWidget {
   const _AiBubbleShell({required this.child});
 
@@ -558,12 +560,14 @@ class _AiBubbleShell extends StatelessWidget {
     return Container(
       key: const ValueKey('assistant-message-bubble'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: ChatTheme.wxAiBubble,
+      decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
+        color: AppearanceColors.surfaceContainerLow(context, ChatTheme.wxAiBubble),
         borderRadius: BorderRadius.circular(10),
-        // border: Border.all(color: ChatTheme.wxAiBubbleBorder),
-        // 助手消息按产品要求去掉阴影，保持更扁平的阅读样式。
-      ),
+        border: Theme.of(context).brightness == Brightness.dark
+            ? Border.all(color: Theme.of(context).colorScheme.outlineVariant)
+            : null,
+        // 日间保持扁平阅读样式；夜间材质由 NightStyle 统一提供。
+      )),
       child: child,
     );
   }
@@ -686,7 +690,7 @@ class _StoppedStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.only(top: 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -702,7 +706,7 @@ class _StoppedStatus extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               height: 1.2,
-              color: Color(0xFF6B7280),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF6B7280)),
             ),
           ),
         ],
@@ -735,9 +739,9 @@ class _AssistantStatusBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: ChatTheme.statusErrorBg,
+          color: AppearanceColors.errorContainer(context, ChatTheme.statusErrorBg),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: ChatTheme.statusErrorBorder),
+          border: Border.all(color: AppearanceColors.error(context, ChatTheme.statusErrorBorder)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -745,9 +749,9 @@ class _AssistantStatusBar extends StatelessWidget {
             Container(
               width: 6,
               height: 6,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: ChatTheme.statusErrorText,
+                color: AppearanceColors.error(context, ChatTheme.statusErrorText),
               ),
             ),
             const SizedBox(width: 6),
@@ -756,7 +760,7 @@ class _AssistantStatusBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: ChatTheme.statusErrorText,
+                color: AppearanceColors.error(context, ChatTheme.statusErrorText),
               ),
             ),
             if (elapsed != null) ...[
@@ -765,7 +769,7 @@ class _AssistantStatusBar extends StatelessWidget {
                 '· ${formatAssistantElapsed(elapsed)}',
                 style: TextStyle(
                   fontSize: 11,
-                  color: ChatTheme.statusErrorText.withValues(alpha: 0.75),
+                  color: AppearanceColors.error(context, ChatTheme.statusErrorText).withValues(alpha: 0.75),
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -951,10 +955,10 @@ class _TimelinePanelState extends State<_TimelinePanel> {
                     enabled: running && !hasTools && !widget.hasResponseText,
                     child: Text(
                       summary,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF6B7280),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF6B7280)),
                       ),
                     ),
                   ),
@@ -1142,7 +1146,7 @@ class _TimelineRowState extends State<_TimelineRow> {
         return const Color(0xFF9CA3AF);
       case ChatTimelineStatus.done:
       case ChatTimelineStatus.running:
-        return const Color(0xFF6B7280); // 比正文轻一档，过程信息不抢正文的戏
+        return AppearanceColors.onSurfaceVariant(context, const Color(0xFF6B7280)); // 比正文轻一档，过程信息不抢正文的戏
     }
   }
 
@@ -1426,17 +1430,17 @@ class _TimelineRowState extends State<_TimelineRow> {
           child: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFB),
+              color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF9FAFB)),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: AppearanceColors.outlineVariant(context, const Color(0xFFE5E7EB))),
             ),
             child: Text(
               detail,
               maxLines: 8,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: Color(0xFF6B7280),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF6B7280)),
                 fontFamily: 'Menlo',
               ),
             ),
@@ -1504,10 +1508,10 @@ class _ShimmerState extends State<_Shimmer>
         shaderCallback: (bounds) {
           // 亮带位置随动画从文字左外侧滑到右外侧（srcIn 用渐变替换文字像素色）。
           final dx = bounds.width * (ctrl.value * 3 - 1.5);
-          return const LinearGradient(
+          return LinearGradient(
             colors: [
               Color(0xFF9CA3AF), // 基底灰
-              Color(0xFFE5E7EB), // 扫过的亮带
+              AppearanceColors.outlineVariant(context, const Color(0xFFE5E7EB)), // 扫过的亮带
               Color(0xFF9CA3AF),
             ],
             stops: [0.35, 0.5, 0.65],
@@ -1618,9 +1622,9 @@ class _ReasoningBlockState extends State<_ReasoningBlock> {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF9FAFB)),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: ChatTheme.timelineBorder),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, ChatTheme.timelineBorder)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1640,12 +1644,12 @@ class _ReasoningBlockState extends State<_ReasoningBlock> {
                     color: ChatTheme.timelineMeta,
                   ),
                   const SizedBox(width: 4),
-                  const Text(
+                  Text(
                     '思考过程',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF4B5563),
+                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563)),
                     ),
                   ),
                 ],
@@ -1657,10 +1661,10 @@ class _ReasoningBlockState extends State<_ReasoningBlock> {
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               child: Text(
                 widget.block.content,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   height: 1.55,
-                  color: Color(0xFF4B5563),
+                  color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563)),
                 ),
               ),
             ),
@@ -1688,36 +1692,36 @@ class _ToolCallBlock extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF9FAFB)),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: ChatTheme.timelineBorder),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, ChatTheme.timelineBorder)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 CupertinoIcons.wrench,
                 size: 12,
-                color: Color(0xFF4B5563),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563)),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   block.toolName,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF111827),
+                    color: AppearanceColors.onSurface(context, const Color(0xFF111827)),
                   ),
                 ),
               ),
               Text(
                 statusLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: Color(0xFF6B7280)
+                  color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF6B7280))
                 ),
               ),
             ],
@@ -1726,10 +1730,10 @@ class _ToolCallBlock extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               block.arguments!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: Color(0xFF374151),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF374151)),
                 fontFamily: 'Menlo',
               ),
             ),
@@ -1738,10 +1742,10 @@ class _ToolCallBlock extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               block.result!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: Color(0xFF374151),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF374151)),
                 fontFamily: 'Menlo',
               ),
             ),
@@ -1763,28 +1767,28 @@ class _OtherBlock extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF9FAFB)),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: ChatTheme.timelineBorder),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, ChatTheme.timelineBorder)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             block.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF4B5563),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563)),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             block.content,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               height: 1.5,
-              color: Color(0xFF374151),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF374151)),
             ),
           ),
         ],

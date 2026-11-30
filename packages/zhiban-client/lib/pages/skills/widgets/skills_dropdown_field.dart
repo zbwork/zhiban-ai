@@ -8,9 +8,11 @@ class SkillsDropdownField<T> extends StatelessWidget {
     required this.items,
     required this.itemLabelBuilder,
     required this.onChanged,
+    this.height,
     super.key,
   });
 
+  final double? height;
   final String label;
   final T value;
   final List<T> items;
@@ -20,6 +22,7 @@ class SkillsDropdownField<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UiSelect<T>(
+      height: height,
       options: items
           .map(
             (item) => UiSelectOption<T>(

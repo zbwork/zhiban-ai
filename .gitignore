@@ -13,3 +13,12 @@ node_modules/
 /apps/agent-bus-admin/dist/
 /apps/agent-bus-admin/dist-community/
 /services/dsh-runtime/dist/
+/services/dsh-runtime/native/python-*/
+/services/dsh-runtime/native/ms-playwright-*/
+
+# Local AI drafts, test outputs, browser captures and machine-specific files.
+/output/
+/.playwright-cli/
+/.claude/launch.json
+.DS_Store
+flutter_*.log

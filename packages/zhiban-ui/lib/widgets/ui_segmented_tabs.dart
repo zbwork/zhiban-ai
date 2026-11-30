@@ -1,3 +1,4 @@
+import 'package:zhiban_ui/themes/night_style.dart';
 import 'package:flutter/material.dart';
 
 /// [UiSegmentedTabs] 的一个分段。
@@ -40,12 +41,12 @@ class UiSegmentedTabs<T> extends StatelessWidget {
     this.groupId,
     this.expand = false,
     this.height = 38,
-    this.trackColor = const Color(0xFFF0F2F5),
+    this.trackColor,
     this.trackRadius = 10,
-    this.pillColor = Colors.white,
+    this.pillColor,
     this.pillRadius,
-    this.activeColor = const Color(0xFF1E66F5),
-    this.inactiveColor = const Color(0xFF4E5969),
+    this.activeColor,
+    this.inactiveColor,
     this.fontSize = 14,
     this.segmentPadding = const EdgeInsets.symmetric(horizontal: 14),
     this.trackPadding = const EdgeInsets.all(3),
@@ -64,12 +65,12 @@ class UiSegmentedTabs<T> extends StatelessWidget {
   final bool expand;
 
   final double height;
-  final Color trackColor;
+  final Color? trackColor;
   final double trackRadius;
-  final Color pillColor;
+  final Color? pillColor;
   final double? pillRadius;
-  final Color activeColor;
-  final Color inactiveColor;
+  final Color? activeColor;
+  final Color? inactiveColor;
   final double fontSize;
   final EdgeInsets segmentPadding;
   final EdgeInsets trackPadding;
@@ -83,6 +84,7 @@ class UiSegmentedTabs<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return _UiSegmentedTabsImpl<T>(
       key: _resolveStateKey(),
       tabs: tabs,
@@ -90,12 +92,12 @@ class UiSegmentedTabs<T> extends StatelessWidget {
       onChanged: onChanged,
       expand: expand,
       height: height,
-      trackColor: trackColor,
+      trackColor: trackColor ?? (scheme.brightness == Brightness.dark ? scheme.surfaceContainerLow : const Color(0xFFF0F2F5)),
       trackRadius: trackRadius,
-      pillColor: pillColor,
+      pillColor: pillColor ?? (scheme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : Colors.white),
       pillRadius: pillRadius,
-      activeColor: activeColor,
-      inactiveColor: inactiveColor,
+      activeColor: activeColor ?? (scheme.brightness == Brightness.dark ? scheme.primary : const Color(0xFF1E66F5)),
+      inactiveColor: inactiveColor ?? (scheme.brightness == Brightness.dark ? scheme.onSurfaceVariant : const Color(0xFF4E5969)),
       fontSize: fontSize,
       segmentPadding: segmentPadding,
       trackPadding: trackPadding,
@@ -211,7 +213,7 @@ class _UiSegmentedTabsImplState<T> extends State<_UiSegmentedTabsImpl<T>> {
               width: _pillRect!.width,
               height: _pillRect!.height,
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
                   color: widget.pillColor,
                   borderRadius: BorderRadius.circular(widget.pillRadius ??
                       (widget.trackRadius - widget.trackPadding.top)
@@ -223,7 +225,7 @@ class _UiSegmentedTabsImplState<T> extends State<_UiSegmentedTabsImpl<T>> {
                       offset: Offset(0, 1),
                     ),
                   ],
-                ),
+                ), selected: true),
               ),
             ),
           row,

@@ -84,7 +84,7 @@ export class ArtifactStore {
     return meta;
   }
 
-  async read(owner: ArtifactOwner, ref: ArtifactRef): Promise<{ meta: ArtifactMeta; bytes: Buffer }> {
+  async read(owner: ArtifactOwner, ref: ArtifactRef): Promise<{ meta: ArtifactMeta; bytes: Buffer; source?: string }> {
     return this.readAuthorized(owner, ref);
   }
 
@@ -104,7 +104,8 @@ export class ArtifactStore {
     return path;
   }
 
-  private async readAuthorized(owner: Partial<ArtifactOwner>, ref: ArtifactRef): Promise<{ meta: ArtifactMeta; bytes: Buffer }> {
+  /** `source` is the workspace-relative path the snapshot was published from (never a host path). */
+  private async readAuthorized(owner: Partial<ArtifactOwner>, ref: ArtifactRef): Promise<{ meta: ArtifactMeta; bytes: Buffer; source?: string }> {
     if (!/^[0-9a-f-]{36}$/.test(ref.artifact_id)) throw new LocalError('local.artifact_not_found');
     const recordPath = await authorizedPath(this.root, `${ref.artifact_id}/record.json`);
     const record = JSON.parse((await readRegularFile(recordPath, 16_384)).toString('utf8')) as RecordFile;
@@ -113,6 +114,6 @@ export class ArtifactStore {
     const contentPath = await authorizedPath(this.root, `${ref.artifact_id}/content`);
     const bytes = await readRegularFile(contentPath, this.maxBytes);
     if (bytes.length !== record.meta.size || createHash('sha256').update(bytes).digest('hex') !== ref.sha256) throw new LocalError('local.artifact_changed');
-    return { meta: record.meta, bytes };
+    return { meta: record.meta, bytes, ...(record.source ? { source: record.source.name } : {}) };
   }
 }

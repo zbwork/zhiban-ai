@@ -35,6 +35,8 @@ export interface ActiveLocalRun {
   /** Host-only notification after a validated immutable snapshot is published. */
   artifactsChanged?: () => void;
   archiveProgress?: (completed: number, total: number) => void;
+  /** Explicit skill confirmation checkpoint, scoped to this turn only. */
+  awaitingUserInput?: { questions: { question: string; options: string[] }[] };
   attemptedFileDelivery?: boolean;
   attemptedOfficeCreation?: boolean;
   deliverables?: DeliverableRequirement[];
@@ -97,7 +99,7 @@ export class LocalSupervisor {
     if (!result.fresh) return result;
     const run: ActiveLocalRun = {
       task: structuredClone(task), config: structuredClone(config), policy: new LocalPolicy(task.run, this.opts.onApproval),
-      credential: `sk-local-${randomBytes(32).toString('base64url')}`, controller: new AbortController(), done: Promise.resolve(), artifacts: [], recovery: recoveryState(), requireDeliveryDeclaration: this.opts.requireDeliveryDeclaration === true,
+      credential: `sk-local-${randomBytes(32).toString('base64url')}`, controller: new AbortController(), done: Promise.resolve(), artifacts: [], recovery: recoveryState(), requireDeliveryDeclaration: task.engine !== 'codex_app_server' && this.opts.requireDeliveryDeclaration === true,
     };
     if (config.mode === 'ask') run.policy.setMode('ask');
     // Config is supplied exclusively by authenticated App preferences after local confirmation.
@@ -196,6 +198,7 @@ export class LocalSupervisor {
           const tool = frame.data['tool_name'];
           pendingTools.set(String(frame.data['tool_call_id']), String(tool));
           if (tool === 'mcp__local__office_create') attemptedOfficeCreation = true;
+          if (['codex.commandExecution', 'codex.fileChange'].includes(String(tool))) run.awaitingUserInput = undefined;
           if (['mcp__local__write_file', 'mcp__local__edit_file', 'mcp__local__local_shell', 'mcp__local__office_create', 'mcp__local__image_generate', 'mcp__local__publish_artifact'].includes(String(tool))) attemptedFileDelivery = true;
         }
         if (frame.event === 'message.tool_result') pendingTools.delete(String(frame.data['tool_call_id']));
@@ -229,7 +232,7 @@ export class LocalSupervisor {
       await this.opts.prepareContext?.(run);
       run.controller.signal.throwIfAborted();
       const outcome = await this.opts.engine.run({
-        task: run.task, ...run.config, credential: run.credential, signal: run.controller.signal,
+        task: run.task, ...run.config, credential: run.credential, mode: run.policy.mode, signal: AbortSignal.any([run.controller.signal, run.policy.signal]),
         onEvent: (event: DshEvent) => write(tr.push(event)),
         onFrame: (frame: ZapFrame) => write([frame]),
         onUsage: (usage) => { knownUsage = usage; },
@@ -268,8 +271,8 @@ export class LocalSupervisor {
             deliveryVerified = this.opts.verifyDeliverables !== undefined;
           }
           if (terminal?.event === 'message.completed') {
-            if (this.opts.requireDeliveryDeclaration && attemptedFileDelivery && run.deliverables === undefined) terminal = failed('zap.deliverable_verification_failed', '尚未确认本轮交付要求，不能确认任务完成。已验证的部分文件仍可查看。');
-            else if (attemptedOfficeCreation && run.artifacts.length === 0) terminal = failed('zap.deliverable_verification_failed', '文档尚未生成，未收到可交付文件。请检查工具参数或审批状态后重试。');
+            if (!run.awaitingUserInput && run.requireDeliveryDeclaration && attemptedFileDelivery && run.deliverables === undefined) terminal = failed('zap.deliverable_verification_failed', '尚未确认本轮交付要求，不能确认任务完成。已验证的部分文件仍可查看。');
+            else if (!run.awaitingUserInput && attemptedOfficeCreation && run.artifacts.length === 0) terminal = failed('zap.deliverable_verification_failed', '文档尚未生成，未收到可交付文件。请检查工具参数或审批状态后重试。');
           }
         } catch (err) {
           if (terminal?.event === 'message.completed') {
@@ -318,6 +321,13 @@ export class LocalSupervisor {
           if (terminal.event !== 'message.completed' && (tr.finalText() || nativeText) && !blocks.some((block) => block['type'] === 'markdown' && block['text'] === (tr.finalText() || nativeText))) blocks.push({ type: 'markdown', text: tr.finalText() || nativeText });
           if (['message.failed', 'message.cancelled'].includes(terminal.event) && run.artifacts.length > 0 && this.opts.verifyDeliverables) {
             blocks.push({ type: 'local_delivery', status: deliveryVerified && (run.deliverables?.length ?? 0) > 0 ? 'complete' : 'partial', verified_count: run.artifacts.length, required_count: run.deliverables?.length ?? 0 });
+          }
+          if (terminal.event === 'message.completed' && run.awaitingUserInput) {
+            for (const [index, { question, options }] of run.awaitingUserInput.questions.entries()) {
+              if (!blocks.some(block => typeof block['text'] === 'string' && block['text'].includes(question))) {
+                blocks.push({ type: 'markdown', text: [`${index + 1}. ${question}`, ...options.map(option => `- ${option}`)].join('\n\n') });
+              }
+            }
           }
           terminal.data['blocks'] = [...blocks, ...run.artifacts.map((meta) => ({ type: meta.mime.startsWith('image/') ? 'image' : 'file', ...meta }))];
           if (run.recovery.usedSlots.some((slot) => slot !== 0)) {

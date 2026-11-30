@@ -7,7 +7,14 @@ import { LocalError } from './ledger.js';
 import type { ArtifactMeta, ArtifactStore } from './artifacts.js';
 import type { ActiveLocalRun } from './supervisor.js';
 
-const name = z.string().min(1).max(255).refine((s) => Buffer.byteLength(s) <= 255 && !/[\\/:]/.test(s) && ![...s].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) && s !== '.' && s !== '..');
+const segment = (s: string) => s.length > 0 && Buffer.byteLength(s) <= 255 && !/[\\:]/.test(s) && ![...s].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) && s !== '.' && s !== '..';
+/** A bare file name, or a workspace-relative path when the same file name appears in several folders. */
+const name = z.string().min(1).max(1024).refine((s) => !s.startsWith('/') && s.split('/').every(segment));
+const isPath = (requirement: string) => requirement.includes('/');
+/** Path declarations match the published relative path; bare names keep matching the file name. */
+function matches(requirement: DeliverableRequirement, meta: Pick<ArtifactMeta, 'name' | 'mime'>, source?: string): boolean {
+  return meta.mime === requirement.mime && (isPath(requirement.name) ? source === requirement.name : meta.name === requirement.name);
+}
 const mime = z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/);
 export const deliveryDeclaration = z.object({ files: z.array(z.object({
   name, mime, min_bytes: z.number().int().min(1).max(128 * 1024 * 1024).default(1),
@@ -19,8 +26,9 @@ export type DeliverableRequirement = z.infer<typeof deliveryDeclaration>['files'
 export async function captureDeclaredDeliverables(run: ActiveLocalRun, capture: (file: DeliverableRequirement) => Promise<unknown>): Promise<void> {
   for (const file of run.deliverables ?? []) {
     if (run.controller.signal.aborted) return;
-    if (run.artifacts.some((meta) => meta.name === file.name && meta.mime === file.mime)) continue;
-    // Declarations have safe basenames only. Nested paths are deliberately not guessed.
+    // Republishing an unchanged path is idempotent, so path declarations are always captured.
+    if (!isPath(file.name) && run.artifacts.some((meta) => meta.name === file.name && meta.mime === file.mime)) continue;
+    // Only the declared relative path is captured; nothing else is guessed or scanned.
     try { name.parse(file.name); await capture(file); }
     catch { /* Missing/invalid outputs are classified by verifyLocalDeliverables. */ }
   }
@@ -40,6 +48,32 @@ export function declareDeliverables(run: ActiveLocalRun, files: DeliverableRequi
   }
   if (merged.size > 32) throw new LocalError('local.deliverable_declaration_limit');
   run.deliverables = [...merged.values()];
+}
+
+const isHtml = (file: string, type?: string) => type === 'text/html' || /\.html?$/i.test(file);
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+/** Text a viewer reads: markup, scripts and styles removed, entities decoded. */
+export function visibleHtmlText(html: string): string {
+  return html.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => code[0] === '#'
+      ? String.fromCodePoint(Number.parseInt(code.slice(code[1] === 'x' || code[1] === 'X' ? 2 : 1), code[1] === 'x' || code[1] === 'X' ? 16 : 10))
+      : entities[code.toLowerCase()] ?? match);
+}
+/** Layout splits phrases across runs/elements; required wording is compared ignoring whitespace. */
+const compact = (text: string) => text.replace(/\s+/g, '');
+export function missingText(text: string, required: string[]): string[] {
+  const body = compact(text);
+  return required.filter(part => !body.includes(compact(part)));
+}
+
+/** Immediate feedback when a declared text deliverable is written, before the final gate. */
+export function writtenDeliveryIssues(run: ActiveLocalRun, path: string, text: string): Record<string, unknown>[] {
+  const name = path.split('/').at(-1)!;
+  return (run.deliverables ?? []).filter(requirement => requirement.name === (isPath(requirement.name) ? path : name) && requirement.text_contains.length)
+    .flatMap(requirement => {
+      const missing = missingText(isHtml(path) ? visibleHtmlText(text) : text, requirement.text_contains);
+      return missing.length ? [{ name: requirement.name, missing_text: missing }] : [];
+    });
 }
 
 const officeMime: Record<string, string> = {
@@ -75,7 +109,7 @@ export function inspectArtifact(meta: Pick<ArtifactMeta, 'name' | 'mime' | 'size
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (!text.trim() || text.includes('\0')) throw new LocalError('local.deliverable_invalid');
     if (ext === '.json' || meta.mime === 'application/json') JSON.parse(text);
-    return text;
+    return isHtml(meta.name, meta.mime) ? visibleHtmlText(text) : text;
   }
   // Other formats retain immutable-file identity checks; their dedicated decoders belong to D-04/D-05.
   return undefined;
@@ -85,6 +119,7 @@ export async function verifyLocalDeliverables(run: ActiveLocalRun, store: Artifa
   const owner = { tenant: run.task.tenant, account: run.task.account, device: run.task.device, employee: run.task.employee, conversation: run.task.conversation, run: run.task.run };
   const valid: ArtifactMeta[] = [];
   const satisfied = new Set<string>();
+  const sources = new Map<string, string | undefined>();
   let invalid = false;
   for (const meta of run.artifacts) {
     try {
@@ -92,13 +127,14 @@ export async function verifyLocalDeliverables(run: ActiveLocalRun, store: Artifa
       if (snapshot.meta.name !== meta.name || snapshot.meta.mime !== meta.mime || snapshot.meta.size !== meta.size) throw new LocalError('local.deliverable_invalid');
       const text = inspectArtifact(meta, snapshot.bytes);
       valid.push(meta);
+      sources.set(meta.local_artifact.artifact_id, snapshot.source);
       for (const requirement of run.deliverables ?? []) {
         // text_contains is meaningful only for formats whose body we can safely
         // extract (plain text and OOXML). Binary/image formats still require
         // identity, MIME, size and hash validation, but must not fail because a
         // model supplied a textual hint that cannot be inspected.
-        const contentMatches = text === undefined || requirement.text_contains.every((part) => text.includes(part));
-        if (meta.name === requirement.name && meta.mime === requirement.mime && meta.size >= requirement.min_bytes && contentMatches) satisfied.add(requirement.name);
+        const contentMatches = text === undefined || missingText(text, requirement.text_contains).length === 0;
+        if (matches(requirement, meta, snapshot.source) && meta.size >= requirement.min_bytes && contentMatches) satisfied.add(requirement.name);
       }
     } catch { invalid = true; }
   }
@@ -107,32 +143,37 @@ export async function verifyLocalDeliverables(run: ActiveLocalRun, store: Artifa
   if (invalid) throw new LocalError('local.deliverable_invalid');
   for (const requirement of run.deliverables ?? []) {
     if (!satisfied.has(requirement.name)) {
-      const exists = valid.some((meta) => meta.name === requirement.name && meta.mime === requirement.mime);
+      const exists = valid.some((meta) => matches(requirement, meta, sources.get(meta.local_artifact.artifact_id)));
+      // Intermediate confirmation is a completed conversational turn, not final delivery.
+      // Existing but invalid/mismatched artifacts must still fail validation.
+      if (!exists && run.awaitingUserInput && !run.controller.signal.aborted) continue;
       throw new LocalError(exists ? 'local.deliverable_content_mismatch' : 'local.deliverable_missing');
     }
   }
 }
 
 /** Feedback while the model can still correct an output; uncreated files are not errors yet. */
-export async function existingDeliveryIssues(run: ActiveLocalRun, store: ArtifactStore, filename?: string): Promise<Record<string, unknown>[]> {
+export async function existingDeliveryIssues(run: ActiveLocalRun, store: ArtifactStore, published?: { name: string; path?: string }): Promise<Record<string, unknown>[]> {
   const owner = { tenant: run.task.tenant, account: run.task.account, device: run.task.device, employee: run.task.employee, conversation: run.task.conversation, run: run.task.run };
   const issues: Record<string, unknown>[] = [];
   for (const requirement of run.deliverables ?? []) {
-    if (filename !== undefined && requirement.name !== filename) continue;
-    const matches = run.artifacts.filter(meta => meta.name === requirement.name && meta.mime === requirement.mime);
-    if (!matches.length) continue;
+    if (published !== undefined && requirement.name !== (isPath(requirement.name) ? published.path : published.name)) continue;
+    const candidates = run.artifacts.filter(meta => meta.mime === requirement.mime && (isPath(requirement.name) || meta.name === requirement.name));
+    if (!candidates.length) continue;
     let issue: Record<string, unknown> = { name: requirement.name, reason: 'invalid_file' };
-    let satisfied = false;
-    for (const meta of matches) {
+    let satisfied = false, found = false;
+    for (const meta of candidates) {
       try {
         const snapshot = await store.read(owner, meta.local_artifact);
+        if (!matches(requirement, snapshot.meta, snapshot.source)) continue;
+        found = true;
         const text = inspectArtifact(snapshot.meta, snapshot.bytes);
-        const missing = text === undefined ? [] : requirement.text_contains.filter(part => !text.includes(part));
+        const missing = text === undefined ? [] : missingText(text, requirement.text_contains);
         if (snapshot.meta.size >= requirement.min_bytes && !missing.length) { satisfied = true; break; }
         issue = { name: requirement.name, missing_text: missing, size: snapshot.meta.size, min_bytes: requirement.min_bytes };
-      } catch { /* Report only a safe category, never filesystem/decoder exceptions. */ }
+      } catch { found = true; /* Report only a safe category, never filesystem/decoder exceptions. */ }
     }
-    if (!satisfied) issues.push(issue);
+    if (found && !satisfied) issues.push(issue);
   }
   return issues;
 }

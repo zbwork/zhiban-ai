@@ -22,6 +22,8 @@ void main() {
       expect(options.headers.keys.map((key) => key.toLowerCase()),
           isNot(contains('authorization')));
       handler.resolve(Response(requestOptions: options, data: {
+        'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'total': 1,
@@ -64,6 +66,8 @@ void main() {
         return;
       }
       handler.resolve(Response(requestOptions: options, data: {
+        'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'total': 1,

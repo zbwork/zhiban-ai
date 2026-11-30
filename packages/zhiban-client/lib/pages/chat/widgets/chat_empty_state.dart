@@ -26,57 +26,63 @@ class ChatEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.only(bottom: bottomInset),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              package: ClientAssets.packageName,
-              'assets/images/chat_empty_illustration.png',
-              width: 184,
-              height: 134,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: 10),
-            if (title != null) ...[
-              Text(
-                title!,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
+    return LayoutBuilder(
+        builder: (context, constraints) => Padding(
+            padding: EdgeInsets.only(
+                bottom: bottomInset.clamp(0.0, constraints.maxHeight)),
+            child: LayoutBuilder(
+              builder: (context, available) => Center(
+                  child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (available.maxHeight >= 150)
+                      Image.asset(
+                        package: ClientAssets.packageName,
+                        'assets/images/chat_empty_illustration.png',
+                        width: 184,
+                        height: available.maxHeight < 230 ? 80 : 134,
+                        fit: BoxFit.contain,
+                      ),
+                    const SizedBox(height: 10),
+                    if (title != null) ...[
+                      Text(
+                        title!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF8B98AD),
+                        height: 1.2,
+                      ),
                     ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF8B98AD),
-                height: 1.2,
-              ),
-            ),
-            if (actions != null) ...[
-              const SizedBox(height: 24),
-              actions!,
-            ] else ...[
-              const SizedBox(height: 16),
-              Container(
-                width: 34,
-                height: 2,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDDE5F2),
-                  borderRadius: BorderRadius.circular(999),
+                    if (actions != null) ...[
+                      const SizedBox(height: 24),
+                      actions!,
+                    ] else ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: 34,
+                        height: 2,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDDE5F2),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+              )),
+            )));
   }
 }

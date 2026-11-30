@@ -1,0 +1,422 @@
+{
+  "baoyu-slide-deck": {
+    "title": "晚安面包 · 天使轮融资路演",
+    "prompt": "请使用 baoyu skill 帮我做一份融资路演 PPT。\n场景：创业公司「晚安面包」向天使投资人做 10 分钟路演，会议室投影，目标是争取 300 万元天使轮融资。\n以下是全部资料，数据均为测试用的虚构数据，请原样使用，不要增删，也不要另外编造数据：\n1. 痛点：社区烘焙店每天晚 8 点后的面包基本卖不掉，平均每家店每天倒掉约 30 个面包，一年浪费约 4 万元；消费者想买便宜面包，却不知道哪家店有。\n2. 方案：「晚安面包」小程序，门店晚 8 点后把当天剩余面包以 5 折上架，用户下单后 2 小时内到店自提，面包不浪费，用户买到便宜的好面包。\n3. 产品：三个页面——附近门店剩余清单、下单自提码、门店后台一键上架。没有真实截图，请用简洁的手机界面示意图代替，不要使用网上图片。\n4. 数据：已入驻 86 家社区烘焙店，累计挽救面包 12 万个，用户复购率 41%，门店平均每月多增收 2800 元。\n5. 市场：全国约有 30 万家烘焙门店，先从一线城市的 3 万家社区店切入。\n6. 商业模式：每笔订单收取 8% 服务费。\n7. 团队：创始人在连锁烘焙品牌做运营 6 年；技术负责人来自本地生活平台；另有 2 名运营同事。\n8. 融资：本轮融资 300 万元，50% 用于拓展门店，30% 用于产品研发，20% 用于运营。\n页数 12 页，每页只讲一个重点，标题必须是一句结论，不要写「产品介绍」「市场分析」这种标签。\n版式：封面和最后一页做成整页大图（用面包主题的插画或渐变色块，不要用网上照片）；内页不要全是左文右图，至少用 3 种不同版式（大数字页、三栏对比页、手机界面示意页）。\n每句话不超过 20 个字，每页正文不超过 60 字。文字全部用可编辑文本框，不要整页做成图片。",
+    "files": {
+      "pptx": {
+        "asset": "baoyu-slide-deck.pptx",
+        "name": "晚安面包 · 天使轮融资路演.pptx",
+        "sha256": "68adc1d5036f63e14d6ed89eb4017a6c64684449803fb6870bc3068a5e01e95b"
+      },
+      "pdf": {
+        "asset": "baoyu-slide-deck.pdf",
+        "name": "晚安面包 · 天使轮融资路演.pdf",
+        "sha256": "8671d3fddcf3324c0d4056492e6d4a50e53a5048d9f5ccb7d7e3cbbd19771230"
+      }
+    },
+    "pages": [
+      {
+        "image": "baoyu-slide-deck-01.webp",
+        "thumbnail": "baoyu-slide-deck-01-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-02.webp",
+        "thumbnail": "baoyu-slide-deck-02-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-03.webp",
+        "thumbnail": "baoyu-slide-deck-03-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-04.webp",
+        "thumbnail": "baoyu-slide-deck-04-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-05.webp",
+        "thumbnail": "baoyu-slide-deck-05-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-06.webp",
+        "thumbnail": "baoyu-slide-deck-06-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-07.webp",
+        "thumbnail": "baoyu-slide-deck-07-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-08.webp",
+        "thumbnail": "baoyu-slide-deck-08-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-09.webp",
+        "thumbnail": "baoyu-slide-deck-09-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-10.webp",
+        "thumbnail": "baoyu-slide-deck-10-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-11.webp",
+        "thumbnail": "baoyu-slide-deck-11-thumb.webp"
+      },
+      {
+        "image": "baoyu-slide-deck-12.webp",
+        "thumbnail": "baoyu-slide-deck-12-thumb.webp"
+      }
+    ]
+  },
+  "dashi-ppt": {
+    "title": "每周留半天，不开会",
+    "prompt": "请使用大师 skill 做一份线下沙龙分享 PPT。\n场景：我受邀在一场 40 人的校友线下沙龙上做 25 分钟分享，主题是「每周留半天，不开会」，现场用大屏投影，听众是各行业的管理者。\n以下是全部资料，数据均为测试用的虚构数据，请原样使用，不要另外编造数据：\n1. 开场提问：你上一次连续 3 小时不被打断，是什么时候？\n2. 问题：我们团队每周平均开 14 个会，员工说一天下来没有完整的时间写东西、想问题，只能晚上加班补。\n3. 做法：从去年 4 月起，每周五下午定为无会议日，三条规则——这半天不约会、不发需要立刻回复的消息、每人自己决定做什么。\n4. 结果：试行 6 个月，团队人均每周加班时长下降 27%，需求按时交付率从 68% 升到 85%，员工满意度从 3.9 分升到 4.4 分（满分 5 分）。\n5. 两个小故事：设计师小林在无会议日一口气完成了拖了三周的改版方案；产品经理老周把这半天用来逐条回看用户反馈，发现了一个被忽略的问题。\n6. 踩过的坑：前两周总有人忍不住约会；后来由我带头，紧急事项统一走电话。\n7. 结尾：回去先试 4 周，只定一个半天。\n页数 15 页，每页一个重点，标题写成结论或观点句。\n风格：杂志感，大留白，主色深蓝，辅色米白；全套只用深蓝和米白两种底色，按固定节奏交替，不要忽深忽浅。\n大屏要求：标题不小于 36pt，正文不小于 20pt，线条加粗到远处看得见，不用过细的衬线字体。\n每隔 4 页放 1 页只有一句话的金句页，一共 3 页，给听众喘口气。\n文字全部是可编辑文本框；整页背景图只用在封面和金句页（用抽象色块或插画，不要用网上照片），正文页不要用整页图。",
+    "files": {
+      "pptx": {
+        "asset": "dashi-ppt.pptx",
+        "name": "每周留半天，不开会.pptx",
+        "sha256": "8ac213c66175b4defcf746914da96466d846900bfa4a4cb79cec6d7ca3f530f0"
+      },
+      "pdf": {
+        "asset": "dashi-ppt.pdf",
+        "name": "每周留半天，不开会.pdf",
+        "sha256": "8b3c6303c7e63c9c6c63f65f8cb967490ec4c18cc5c9f818e15c9668450e85c3"
+      }
+    },
+    "pages": [
+      {
+        "image": "dashi-ppt-01.webp",
+        "thumbnail": "dashi-ppt-01-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-02.webp",
+        "thumbnail": "dashi-ppt-02-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-03.webp",
+        "thumbnail": "dashi-ppt-03-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-04.webp",
+        "thumbnail": "dashi-ppt-04-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-05.webp",
+        "thumbnail": "dashi-ppt-05-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-06.webp",
+        "thumbnail": "dashi-ppt-06-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-07.webp",
+        "thumbnail": "dashi-ppt-07-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-08.webp",
+        "thumbnail": "dashi-ppt-08-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-09.webp",
+        "thumbnail": "dashi-ppt-09-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-10.webp",
+        "thumbnail": "dashi-ppt-10-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-11.webp",
+        "thumbnail": "dashi-ppt-11-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-12.webp",
+        "thumbnail": "dashi-ppt-12-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-13.webp",
+        "thumbnail": "dashi-ppt-13-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-14.webp",
+        "thumbnail": "dashi-ppt-14-thumb.webp"
+      },
+      {
+        "image": "dashi-ppt-15.webp",
+        "thumbnail": "dashi-ppt-15-thumb.webp"
+      }
+    ]
+  },
+  "huashu-design": {
+    "title": "青禾家居｜第三季度运营复盘",
+    "prompt": "请使用 huashu-design skill 帮我做一份内部工作汇报 PPT。\n场景：电商公司「青禾家居」的运营经理，向运营总监汇报第三季度复盘，时长 15 分钟，会议室投影。汇报后会按总监意见改几轮，所以文字要好改。\n以下是全部资料，数据均为测试用的虚构数据，请原样使用，不要增删，也不要另外编造数据：\n1. 总览：第三季度销售额 1860 万元，同比增长 18%；订单量 9.2 万单；客单价 202 元；新客占比 38%；复购率 24%；退货率从 7.8% 降到 5.6%。\n2. 渠道占比：天猫 52%，抖音 28%，小红书 12%，私域 8%。\n3. 亮点：小红书种草笔记带来的订单环比增长 65%；退货率下降，主要因为详情页尺寸说明改版。\n4. 问题：抖音投流投入产出比从 2.8 降到 2.1；物流时效投诉环比增加 30%，集中在大件家具。\n5. 原因判断：抖音竞品加大补贴，我们的素材更新慢；大件家具只有一家合作快递。\n6. 第四季度计划：目标销售额 2400 万元，预算 120 万元，分配为抖音 50 万、小红书 40 万、物流升级 30 万。\n7. 需要总监决策：是否批准物流增加第二家合作快递。\n没有真实截图，数据图请用可编辑的原生图表，做不了图表的地方用表格，不要用网上图片。\n页数 12 页，每页一个重点，标题直接写结论，例如「抖音投产比下滑，是素材更新慢，不是预算少」。\n风格：沉稳商务，主色深蓝，强调色用橙色；全套至少用 4 种版式（大数字页、对比页、图表页、流程页），不要 12 页都是同一个模板。\n文字全部用可编辑文本框，正文不小于 14pt，每页文字不超过 120 字。",
+    "files": {
+      "pptx": {
+        "asset": "huashu-design.pptx",
+        "name": "青禾家居｜第三季度运营复盘.pptx",
+        "sha256": "7bb2902a2b4741157145b78fc94d430fa433500bbcf1e85178df3224b089018e"
+      },
+      "pdf": {
+        "asset": "huashu-design.pdf",
+        "name": "青禾家居｜第三季度运营复盘.pdf",
+        "sha256": "9259ca008cf5f72d1a586c8ab4b4d145734bf289ea18dbe76f4b8b001a4287c0"
+      }
+    },
+    "pages": [
+      {
+        "image": "huashu-design-01.webp",
+        "thumbnail": "huashu-design-01-thumb.webp"
+      },
+      {
+        "image": "huashu-design-02.webp",
+        "thumbnail": "huashu-design-02-thumb.webp"
+      },
+      {
+        "image": "huashu-design-03.webp",
+        "thumbnail": "huashu-design-03-thumb.webp"
+      },
+      {
+        "image": "huashu-design-04.webp",
+        "thumbnail": "huashu-design-04-thumb.webp"
+      },
+      {
+        "image": "huashu-design-05.webp",
+        "thumbnail": "huashu-design-05-thumb.webp"
+      },
+      {
+        "image": "huashu-design-06.webp",
+        "thumbnail": "huashu-design-06-thumb.webp"
+      },
+      {
+        "image": "huashu-design-07.webp",
+        "thumbnail": "huashu-design-07-thumb.webp"
+      },
+      {
+        "image": "huashu-design-08.webp",
+        "thumbnail": "huashu-design-08-thumb.webp"
+      },
+      {
+        "image": "huashu-design-09.webp",
+        "thumbnail": "huashu-design-09-thumb.webp"
+      },
+      {
+        "image": "huashu-design-10.webp",
+        "thumbnail": "huashu-design-10-thumb.webp"
+      },
+      {
+        "image": "huashu-design-11.webp",
+        "thumbnail": "huashu-design-11-thumb.webp"
+      },
+      {
+        "image": "huashu-design-12.webp",
+        "thumbnail": "huashu-design-12-thumb.webp"
+      }
+    ]
+  },
+  "gorden-ppt-skill": {
+    "title": "老街面馆·新员工上岗培训",
+    "prompt": "请使用 GordenPPT skill 帮我做一份新员工培训 PPT。\n场景：连锁面馆「老街面馆」给新入职的店员做 20 分钟上岗培训，会议室投影，培训后材料会发给大家自学。\n以下是全部资料，内容均为测试用的虚构资料，请原样使用，不要另外编造数据：\n1. 为什么要学：新店员第一周的出错，七成来自没记住流程；学完这套流程，第一周就能独立接待顾客。\n2. 一天的节奏：10:00 开店准备，11:30 午高峰，14:00 午休整理，17:00 晚高峰，21:30 收档。\n3. 接待顾客四步：问候、点单确认、上餐、收尾。问候 3 秒内完成，点单必须复述一遍，上餐要报菜名，收尾要说「慢走，欢迎下次再来」。\n4. 出餐标准：一碗牛肉面，面 150 克，汤 400 毫升，牛肉 5 片，出餐时间不超过 6 分钟；超过 6 分钟要主动向顾客说明。\n5. 食品安全：生熟分开，手上有伤口不能碰食材，冷藏温度保持在 4 度以下，每 2 小时记录一次温度。\n6. 常见问题处理：顾客说面太咸，先道歉，再送一份免费小菜，并告诉店长；顾客对价格有疑问，请店长来解释，不要自己争辩。\n7. 考核方式：培训后一周内，店长抽查 3 项——接待话术、出餐标准、食品安全，三项都通过才能独立上岗。\n没有真实照片，请用简洁的图形和图标，不要使用网上图片。\n页数 14 页，每页一个重点，标题直接写结论，不要只写「接待流程」这种栏目标签。\n风格：规整稳重，白底，主色深蓝，辅色橙色，全套保持一致的页眉、页脚和页码。\n纯文字页不要连续出现：每个流程、清单、对比页都配一个图形（编号圆点、流程箭头、色块或表格）。\n字号：标题不小于 28pt，正文不小于 16pt，页脚说明不小于 12pt，不允许出现 10pt 的字。每个文本框留出 20% 的空余，防止改字后溢出。\n字体统一用微软雅黑，保证 Windows 和 Mac 显示一致。文字全部可编辑，不要整页图片。",
+    "files": {
+      "pptx": {
+        "asset": "gorden-ppt-skill.pptx",
+        "name": "老街面馆·新员工上岗培训.pptx",
+        "sha256": "db5f25902deff6a9bbe0ce25180d531f75be0b8deea7b04730536db58db2e2c0"
+      },
+      "pdf": {
+        "asset": "gorden-ppt-skill.pdf",
+        "name": "老街面馆·新员工上岗培训.pdf",
+        "sha256": "b8b6c7c76eb9a53f767e2c9d45c2e901bc84defb34c6e041e62004d0596f3703"
+      }
+    },
+    "pages": [
+      {
+        "image": "gorden-ppt-skill-01.webp",
+        "thumbnail": "gorden-ppt-skill-01-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-02.webp",
+        "thumbnail": "gorden-ppt-skill-02-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-03.webp",
+        "thumbnail": "gorden-ppt-skill-03-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-04.webp",
+        "thumbnail": "gorden-ppt-skill-04-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-05.webp",
+        "thumbnail": "gorden-ppt-skill-05-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-06.webp",
+        "thumbnail": "gorden-ppt-skill-06-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-07.webp",
+        "thumbnail": "gorden-ppt-skill-07-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-08.webp",
+        "thumbnail": "gorden-ppt-skill-08-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-09.webp",
+        "thumbnail": "gorden-ppt-skill-09-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-10.webp",
+        "thumbnail": "gorden-ppt-skill-10-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-11.webp",
+        "thumbnail": "gorden-ppt-skill-11-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-12.webp",
+        "thumbnail": "gorden-ppt-skill-12-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-13.webp",
+        "thumbnail": "gorden-ppt-skill-13-thumb.webp"
+      },
+      {
+        "image": "gorden-ppt-skill-14.webp",
+        "thumbnail": "gorden-ppt-skill-14-thumb.webp"
+      }
+    ]
+  },
+  "ppt-master": {
+    "title": "燃动健身－2027年度推广方案初稿",
+    "prompt": "请使用 ppt-master skill 帮我做一份年度推广方案初稿 PPT。\n场景：连锁健身品牌「燃动健身」的市场经理，明天上午要先给市场总监看明年品牌推广方案的框架和各页标题，时长 15 分钟，会议室投影。总监认可框架后，我会自己在 PowerPoint 里再精修版式，所以结构和标题要写准。\n以下是全部资料，数据均为测试用的虚构数据，请原样使用，不要增删，也不要另外编造数据：\n1. 现状：全国 42 家门店，会员 6.8 万人，会员年续费率 52%，新会员月均增长 2100 人；线上获客占 35%，线下传单与地推占 65%。\n2. 问题：新会员入会后前 30 天内有 38% 不再到店；线下获客成本约 180 元每人，线上约 95 元每人。\n3. 目标：明年会员数增长到 9 万人，续费率提升到 62%，线上获客占比提升到 55%。\n4. 三个重点动作：一是「首月陪练计划」，新会员前 4 周每周 1 次免费教练陪练；二是「社群打卡挑战」，每季度一次 21 天打卡，完成者返还 100 元课程券；三是「老带新」，老会员每介绍 1 人，双方各得 2 次私教体验课。\n5. 预算：全年推广预算 480 万元，分配为陪练计划 180 万、打卡挑战 120 万、老带新 100 万、线上投放 80 万。\n6. 时间表：第一季度准备并在 5 家试点门店启动陪练计划；第二季度扩展到 20 家；第三季度覆盖全部门店；第四季度复盘并制定下一年计划。\n7. 风险：教练人手不足，计划招聘 30 名兼职教练；打卡奖励被重复领取，设置每人每年最多领 2 次。\n8. 需要总监确认：预算分配比例，以及试点门店名单。\n没有真实照片，请用简洁的图形和色块，不要使用网上图片。\n页数 13 页，每页一个重点，标题写成一句完整的结论，例如「新会员前 30 天流失 38%，是明年最该堵的口子」，不要只写栏目词。\n为了避免文字重叠，请遵守这几条：标题不超过 18 个汉字，必须一行放得下，放不下就缩短标题，不要折行；副标题和标题之间留出至少一行的空隙；页码、页脚统一放在固定角落，不要压在正文上；每页文字不超过 120 字，超过就拆成两页；字体统一用微软雅黑，正文不小于 14pt。\n做完后请自己逐页检查一遍：有没有文字重叠、遮挡、超出边框，发现问题先修好再交给我，并告诉我修了哪几页。\n文字全部可编辑，不要整页图片。",
+    "files": {
+      "pptx": {
+        "asset": "ppt-master.pptx",
+        "name": "燃动健身－2027年度推广方案初稿.pptx",
+        "sha256": "71476b79b3ef44f6be951bb2e3827aa40b09aef16c72ea5437ef40e101740439"
+      },
+      "pdf": {
+        "asset": "ppt-master.pdf",
+        "name": "燃动健身－2027年度推广方案初稿.pdf",
+        "sha256": "c55ec40bfc07cf7924bf2bf6ca92c36c8e9491bad0d186339271f7fe5b1d8436"
+      }
+    },
+    "pages": [
+      {
+        "image": "ppt-master-01.webp",
+        "thumbnail": "ppt-master-01-thumb.webp"
+      },
+      {
+        "image": "ppt-master-02.webp",
+        "thumbnail": "ppt-master-02-thumb.webp"
+      },
+      {
+        "image": "ppt-master-03.webp",
+        "thumbnail": "ppt-master-03-thumb.webp"
+      },
+      {
+        "image": "ppt-master-04.webp",
+        "thumbnail": "ppt-master-04-thumb.webp"
+      },
+      {
+        "image": "ppt-master-05.webp",
+        "thumbnail": "ppt-master-05-thumb.webp"
+      },
+      {
+        "image": "ppt-master-06.webp",
+        "thumbnail": "ppt-master-06-thumb.webp"
+      },
+      {
+        "image": "ppt-master-07.webp",
+        "thumbnail": "ppt-master-07-thumb.webp"
+      },
+      {
+        "image": "ppt-master-08.webp",
+        "thumbnail": "ppt-master-08-thumb.webp"
+      },
+      {
+        "image": "ppt-master-09.webp",
+        "thumbnail": "ppt-master-09-thumb.webp"
+      },
+      {
+        "image": "ppt-master-10.webp",
+        "thumbnail": "ppt-master-10-thumb.webp"
+      },
+      {
+        "image": "ppt-master-11.webp",
+        "thumbnail": "ppt-master-11-thumb.webp"
+      },
+      {
+        "image": "ppt-master-12.webp",
+        "thumbnail": "ppt-master-12-thumb.webp"
+      },
+      {
+        "image": "ppt-master-13.webp",
+        "thumbnail": "ppt-master-13-thumb.webp"
+      }
+    ]
+  },
+  "codex-ppt": {
+    "title": "山茶记秋冬新品直播发布",
+    "prompt": "请使用 codex-ppt-skill 帮我做一份直播展示 PPT。\n场景：新茶饮品牌「山茶记」在一场线上直播里发布秋冬新品，观众会在手机或大屏上观看，内容定稿后不再修改，一次性播放。\n以下是全部资料，内容和数据均为测试用的虚构资料，请原样使用，不要增删，也不要另外编造数据：\n1. 品牌：山茶记，主打现泡茶底加新鲜水果，全国 320 家门店。\n2. 秋冬新品共 3 款：「烤梨桂花乌龙」，28 元；「红枣姜撞奶」，26 元；「黑糖桂圆热奶茶」，24 元。三款都支持热饮，也可选少糖。\n3. 制作流程（必须单独一页）：现泡茶底 4 分钟，加入当季食材，手工现做，全程不使用预制浆。\n4. 价格与优惠（必须单独一页）：直播间专享，三款任选 2 杯立减 10 元；直播期间下单，赠送一张 5 元无门槛券，7 天内有效。\n5. 数据：夏季爆款「杨梅冰茶」上市 30 天卖出 85 万杯，复购率 36%。\n6. 活动时间：直播当天 20:00 到 22:00，在小程序下单。\n7. 结尾：扫码进入小程序，领取新品券。\n没有真实照片，请用插画、色块和图标来表现饮品，不要使用网上图片。\n每一块都必须出现，不能省略。页数 12 页，每页一个重点，标题直接写结论。\n风格：深色底、高对比、大字，标题不小于 48pt，正文不小于 24pt，远处也能看清；每页文字不超过 40 字，用大数字、图标、插画代替长句。\n图片分辨率用 2560×1440 或更高，保证投屏不糊。\n因为文字会做进图片里，请先在对话里把每一页的标题和全部文字列成清单，同时另存为一份文本文件，再生成图片，不需要等我确认。",
+    "files": {
+      "pptx": {
+        "asset": "codex-ppt.pptx",
+        "name": "山茶记秋冬新品直播发布.pptx",
+        "sha256": "504e825679236e790cf1fb2bc3fec33b3f64c65e2af42926ca7da11c3569fe43"
+      },
+      "pdf": {
+        "asset": "codex-ppt.pdf",
+        "name": "山茶记秋冬新品直播发布.pdf",
+        "sha256": "7daef7e7bd1de5c49ffa7f0d0e6b68b5339db2ad5c2d2ebb27a2bd129dd789cf"
+      }
+    },
+    "pages": [
+      {
+        "image": "codex-ppt-01.webp",
+        "thumbnail": "codex-ppt-01-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-02.webp",
+        "thumbnail": "codex-ppt-02-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-03.webp",
+        "thumbnail": "codex-ppt-03-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-04.webp",
+        "thumbnail": "codex-ppt-04-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-05.webp",
+        "thumbnail": "codex-ppt-05-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-06.webp",
+        "thumbnail": "codex-ppt-06-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-07.webp",
+        "thumbnail": "codex-ppt-07-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-08.webp",
+        "thumbnail": "codex-ppt-08-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-09.webp",
+        "thumbnail": "codex-ppt-09-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-10.webp",
+        "thumbnail": "codex-ppt-10-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-11.webp",
+        "thumbnail": "codex-ppt-11-thumb.webp"
+      },
+      {
+        "image": "codex-ppt-12.webp",
+        "thumbnail": "codex-ppt-12-thumb.webp"
+      }
+    ]
+  }
+}

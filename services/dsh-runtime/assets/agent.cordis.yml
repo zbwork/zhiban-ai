@@ -1,5 +1,5 @@
 # dsh-runtime 员工装配基座（P1 可干活版）。
-# assemble/cordis.ts 只覆盖三处：system-prompt.persona（员工人设）、
+# assemble/cordis.ts 只覆盖三处：system-prompt.personaPrefix（员工人设）、
 # session-persistence-jsonl.root（会话落点）、skill-filesystem.customSkillDirs（P3）。
 # 纪律：不挂 stdout logger（stdout 只走协议帧）；jsonrpc 必须最后一行。
 #
@@ -8,6 +8,12 @@
 #   （每会话的 initialize.cwd = /data/tenants/<t>/<u>）内，kernel 强制。
 # - approval policy=never：P1 的 JSON-RPC wire 无 HITL 审批回传（P3 的已知开口），
 #   保留 'ask' 会让工具卡在等审批直到 turn 超时。因此 P1 用 never + 沙箱写边界兜底。
+- id: session-projection
+  name: '@deepseek-ai/dsh-session-projection'
+- id: working-directory
+  name: '@deepseek-ai/dsh-working-directory'
+- id: tool-executor-native
+  name: '@deepseek-ai/dsh-tool-executor-native'
 - id: llm
   name: '@deepseek-ai/dsh-llm'
 - id: session
@@ -84,7 +90,7 @@
 - id: system-prompt
   name: '@deepseek-ai/dsh-system-prompt'
   config:
-    persona: ''
+    personaPrefix: ''
 - id: agent-loop
   name: '@deepseek-ai/dsh-agent-loop'
   config:

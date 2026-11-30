@@ -20,6 +20,7 @@ void main() {
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode({
         'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {'items': [], 'categories': [], 'total': valid ? 0 : 10}
       }));
@@ -38,6 +39,7 @@ void main() {
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       handler.resolve(Response(requestOptions: options, data: {
         'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'items': [
@@ -70,6 +72,7 @@ void main() {
         if (options.path.endsWith('skills.json')) {
           handler.resolve(Response(requestOptions: options, data: {
             'format_version': 1,
+        'collection_version': 2,
             'success': true,
             'data': {
               'total': 1,
@@ -128,6 +131,7 @@ void main() {
         requests++;
         handler.resolve(Response(requestOptions: options, data: {
           'format_version': 1,
+        'collection_version': 2,
           'success': true,
           'data': {
             'total': 1,

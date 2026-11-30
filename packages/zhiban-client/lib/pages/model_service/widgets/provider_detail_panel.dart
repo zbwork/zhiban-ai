@@ -1,3 +1,5 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/onboarding/task_guide_target.dart';
 import 'package:zhiban_client/config/app_config.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/cupertino.dart';
@@ -29,6 +31,8 @@ import 'group_header.dart';
 import 'model_list_item.dart';
 import '../providers/managed_model_service_provider.dart';
 import 'request_config_dialog.dart';
+import '../services/beebridge_authorization.dart';
+import 'beebridge_account_card.dart';
 
 /// Provider 详情面板：改名/开关/API Key/API 地址/模型列表增删。
 ///
@@ -318,7 +322,23 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     if (current == null) return;
     await ref
         .read(modelProvidersProvider.notifier)
-        .updateProvider(current.copyWith(baseUrl: next));
+        .updateProvider(current.copyWith(baseUrl: next,
+          authorizedAccountId: '', authorizedAccountName: ''));
+  }
+
+  Future<void> _connectBeeBridge(BeeBridgeAuthorizationResult result) async {
+    if (!mounted) throw StateError('Provider panel closed');
+    final selection = _selectionIdentity;
+    final id = await ref.read(modelProvidersProvider.notifier)
+        .connectBeeBridgeAccount(result);
+    if (!mounted || selection != _selectionIdentity) return;
+    setState(() {
+      _localId = id;
+      _apiKeyController.text = result.apiKey;
+      _lastSavedApiKey = result.apiKey.trim();
+      _loadingKey = false;
+    });
+    widget.onMaterialized(id);
   }
 
   Future<void> _testApiKey() async {
@@ -654,6 +674,8 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
   @override
   Widget build(BuildContext context) {
     var provider = _displayProvider;
+    final beeBridge = AppConfig.communityEdition && !AppConfig.serverWorkspace &&
+        (provider.catalogId == 'beebridge' || widget.catalogEntry?.id == 'beebridge');
     final managed = !AppConfig.communityEdition &&
         (provider.catalogId == 'beebridge' ||
             widget.catalogEntry?.id == 'beebridge');
@@ -689,15 +711,18 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
         children: [
           Row(
             children: [
-              ProviderIcon(
-                iconAssetPath: _catalogIconFor(provider),
-                name: provider.name,
-                size: 40,
-              ),
-              const SizedBox(width: 12),
+              if (!beeBridge) ...[
+                ProviderIcon(
+                  iconAssetPath: _catalogIconFor(provider),
+                  name: provider.name,
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: Text(
-                  provider.name,
+                  provider.catalogId == 'beebridge' && provider.name == 'BeeBridge'
+                      ? '蜂桥 BeeBridge' : provider.name,
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -715,6 +740,25 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
             ],
           ),
           const SizedBox(height: 20),
+          if (beeBridge) ...[
+            BeeBridgeAccountCard(
+              leading: ProviderIcon(
+                iconAssetPath: _catalogIconFor(provider),
+                name: provider.name,
+                size: 36,
+              ),
+              connected: provider.authorizedAccountId.isNotEmpty,
+              accountName: provider.authorizedAccountName,
+              onAuthorized: _connectBeeBridge,
+              onManualConfiguration: () => _apiKeyFocusNode.requestFocus(),
+            ),
+            const SizedBox(height: 20),
+          ],
+          TaskGuideTarget(
+            id: beeBridge ? 'bee.manual' : 'provider.credentials',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
           Row(
             children: [
               Text(
@@ -830,6 +874,9 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
             hintText: 'https://api.example.com',
             onSubmitted: (_) => _saveBaseUrl(),
           ),
+              ],
+            ),
+          ),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -895,12 +942,12 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
           ],
           const SizedBox(height: 4),
           Container(
-            decoration: BoxDecoration(
+            decoration: NightStyle.glass(scheme, BoxDecoration(
               border: Border.all(
                 color: scheme.outlineVariant.withValues(alpha: 0.4),
               ),
               borderRadius: BorderRadius.circular(10),
-            ),
+            )),
             clipBehavior: Clip.antiAlias,
             child: provider.models.isEmpty
                 ? Padding(
@@ -977,20 +1024,20 @@ class _ApiKeyField extends StatelessWidget {
           hintText: hintText,
           hintStyle: TextStyle(
             fontSize: 14,
-            color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+            color: scheme.onSurfaceVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.45),
           ),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
             borderSide: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.5),
+              color: scheme.outlineVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.5),
             ),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
             borderSide: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.5),
+              color: scheme.outlineVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.5),
             ),
           ),
           focusedBorder: OutlineInputBorder(

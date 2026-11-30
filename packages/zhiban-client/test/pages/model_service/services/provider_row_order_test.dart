@@ -31,7 +31,7 @@ void main() {
       persistedOrder: const [],
     );
     expect(rows.map((row) => row.key), ['personal-bee']);
-    expect(rows.last.name, 'BeeBridge');
+    expect(rows.last.name, '蜂桥 BeeBridge');
     expect(rows.last.provider, same(personal));
     expect(rows.last.enabled, isTrue);
   });

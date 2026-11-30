@@ -12,6 +12,7 @@ import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
 import '../models/catalog_entry.dart';
 import '../services/model_catalog_loader.dart';
+import '../services/beebridge_authorization.dart';
 import '../services/model_modality_classifier.dart';
 import '../services/provider_model_fetcher.dart';
 import '../services/model_service_store.dart';
@@ -108,7 +109,12 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     state = AsyncData(next);
     final token = await tokenFuture;
     if (!ref.mounted) return;
-    await _store.saveProviders(next);
+    try {
+      await _store.saveProviders(next);
+    } catch (_) {
+      if (ref.mounted && identical(state.value, next)) state = AsyncData(previous);
+      rethrow;
+    }
     if (changes.isNotEmpty) await _publishConfiguration(changes, token);
   }
 
@@ -193,6 +199,9 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
   Future<AiProviderConfig> addProvider({
     required String name,
     String baseUrl = '',
+    String remark = '',
+    String website = '',
+    bool enabled = false,
     String? apiKey,
     String? catalogId,
   }) async {
@@ -201,14 +210,21 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
       id: _uuid.v4(),
       name: name,
       baseUrl: baseUrl,
-      enabled: false,
+      enabled: enabled,
+      remark: remark,
+      website: website,
       models: const <AiModelConfig>[],
       catalogId: catalogId,
     );
     if (apiKey != null && apiKey.trim().isNotEmpty) {
       await _store.setApiKey(provider.id, apiKey.trim());
     }
-    await _persist([...current, provider]);
+    try {
+      await _persist([...current, provider]);
+    } catch (_) {
+      await _store.deleteApiKey(provider.id);
+      rethrow;
+    }
     return provider;
   }
 
@@ -235,6 +251,65 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
   Future<void> updateProvider(AiProviderConfig updated) async {
     final current = state.value ?? const <AiProviderConfig>[];
     await _persist([for (final p in current) p.id == updated.id ? updated : p]);
+  }
+
+  /// Applies a verified browser authorization to the existing single provider
+  /// store. A failed metadata save restores the previous inference credential.
+  Future<String> connectBeeBridgeAccount(
+      BeeBridgeAuthorizationResult result) async {
+    if (!AppConfig.communityEdition || AppConfig.serverWorkspace) {
+      throw StateError('Account authorization is local-workspace only');
+    }
+    if (result.apiKey.trim().isEmpty || result.accountId.trim().isEmpty) {
+      throw const FormatException('Incomplete authorization result');
+    }
+    final catalog = await ref.read(modelCatalogProvider.future);
+    if (!ref.mounted) throw StateError('Configuration scope changed');
+    final entry = catalog.providers.firstWhere((p) => p.id == 'beebridge');
+    final current = state.value ?? const <AiProviderConfig>[];
+    final existing = current.where((p) => p.catalogId == 'beebridge').firstOrNull;
+    final provider = existing ?? AiProviderConfig(
+      id: _uuid.v4(), name: entry.name, catalogId: entry.id);
+    final seen = <String>{};
+    final connected = provider.copyWith(
+      baseUrl: entry.baseUrl,
+      customHeaders: const {},
+      imageGenerationBaseUrl: '',
+      imageEditBaseUrl: '',
+      enabled: true,
+      authorizedAccountId: result.accountId,
+      authorizedAccountName: result.accountName.trim().isEmpty
+          ? '蜂桥账号' : result.accountName,
+      // Do not retain models belonging to the previously authorized account.
+      models: [for (final model in result.models)
+        if (model.modelId.trim().isNotEmpty && seen.add(model.modelId))
+          AiModelConfig(id: _uuid.v4(), modelId: model.modelId,
+            displayName: model.displayName, groupName: model.groupName,
+            capabilities: model.capabilities)],
+    );
+    final store = _store;
+    final previousKey = await store.getApiKey(provider.id);
+    if (!ref.mounted) throw StateError('Configuration scope changed');
+    await store.setApiKey(provider.id, result.apiKey);
+    try {
+      if (!ref.mounted) throw StateError('Configuration scope changed');
+      final next = [
+        for (final p in (state.value ?? current))
+          p.id == provider.id ? connected : p,
+        if (existing == null) connected,
+      ];
+      // Local-only commit: no session-token await or optimistic success state.
+      await store.saveProviders(next);
+      if (ref.mounted) state = AsyncData(next);
+    } catch (_) {
+      if (previousKey == null) {
+        await store.deleteApiKey(provider.id);
+      } else {
+        await store.setApiKey(provider.id, previousKey);
+      }
+      rethrow;
+    }
+    return provider.id;
   }
 
   /// 未启用->启用这一跳变会把它挪到列表最前面（[ProviderOrderNotifier.
@@ -332,6 +407,12 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
   Future<void> setApiKey(String providerId, String apiKey) async {
     final token = await const SessionService().getToken();
     await _store.setApiKey(providerId, apiKey);
+    final previous = (state.value ?? const <AiProviderConfig>[])
+        .where((p) => p.id == providerId).firstOrNull;
+    if (previous != null && previous.authorizedAccountId.isNotEmpty) {
+      await updateProvider(previous.copyWith(
+        authorizedAccountId: '', authorizedAccountName: ''));
+    }
     if (AppConfig.communityEdition && apiKey.trim().isNotEmpty) {
       final providers = state.value ?? const <AiProviderConfig>[];
       final catalog = await ref.read(modelCatalogProvider.future);

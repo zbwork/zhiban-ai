@@ -201,6 +201,93 @@ void main() {
     expect(iconAsset(), endsWith('sidebar_collapse.svg'));
   });
 
+  testWidgets('local sidebar exposes tools and preserves them when collapsed',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final localItems = items
+        .where((item) => [
+              RoutePaths.chat,
+              RoutePaths.digitalEmployee,
+              RoutePaths.inspire,
+              RoutePaths.task,
+            ].contains(item.path))
+        .toList();
+    final router = GoRouter(initialLocation: RoutePaths.chat, routes: [
+      ShellRoute(
+        builder: (_, __, child) => Scaffold(
+            body: Row(children: [
+          DesktopSidebar(
+              navItems: localItems, localWorkspace: true, chatUnreadCount: 2),
+          Expanded(child: child),
+        ])),
+        routes: [
+          for (final path in [
+            ...localItems.map((item) => item.path),
+            RoutePaths.modelService,
+            RoutePaths.localCodingTools,
+          ])
+            GoRoute(path: path, builder: (_, __) => Text('page:$path')),
+        ],
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    final logo = tester.widget<Image>(find.byWidgetPredicate(
+      (widget) => widget is Image && widget.semanticLabel == '知办应用图标',
+    ));
+    expect((logo.image as AssetImage).assetName, 'assets/app_logo.png');
+    expect(find.text('知办'), findsOneWidget);
+    for (final removed in ['社区版', '设置', '本地用户', '连接服务器', '接入指南']) {
+      expect(find.text(removed), findsNothing);
+    }
+    for (final label in ['模型服务', '本地开发工具', '官方社群']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('模型服务'));
+    await tester.pumpAndSettle();
+    expect(find.text('page:${RoutePaths.modelService}'), findsOneWidget);
+    expect(router.canPop(), isTrue);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('page:${RoutePaths.chat}'), findsOneWidget);
+    await tester.tap(find.text('本地开发工具'));
+    await tester.pumpAndSettle();
+    expect(find.text('page:${RoutePaths.localCodingTools}'), findsOneWidget);
+    await tester.tap(find.text('官方社群'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OfficialCommunityDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(OfficialCommunityDialog))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('收起菜单'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (final label in ['模型服务', '本地开发工具', '官方社群']) {
+      expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('对话'));
+    await tester.pumpAndSettle();
+    expect(find.text('page:${RoutePaths.chat}'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byTooltip('展开菜单'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // At shorter heights the full menu scrolls instead of overflowing.
+    await tester.binding.setSurfaceSize(const Size(900, 420));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('官方社群'), 100,
+        scrollable: find.descendant(
+            of: find.byKey(const ValueKey('desktop-sidebar')),
+            matching: find.byType(Scrollable)));
+    await tester.pumpAndSettle();
+    expect(find.text('官方社群').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('official community card opens the QR dialog', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

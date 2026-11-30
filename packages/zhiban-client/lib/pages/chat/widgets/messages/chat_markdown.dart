@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'dart:io' show File;
 
 import 'package:flutter/cupertino.dart';
@@ -176,10 +177,10 @@ class _ChatMarkdownBody extends StatelessWidget {
 
   // 紧凑模式样式表：统一字号、降低标题层级感，行高与正文一致；
   // 用于详情弹框等需要"看起来还是一段文字"的渲染场景。
-  static MarkdownStyleSheet _applyCompactStyle(MarkdownStyleSheet base) {
-    const bodyColor = Color(0xFF475467);
-    const headerColor = Color(0xFF101828);
-    const bodyStyle = TextStyle(
+  static MarkdownStyleSheet _applyCompactStyle(BuildContext context, MarkdownStyleSheet base) {
+    final bodyColor = AppearanceColors.onSurface(context, const Color(0xFF475467));
+    final headerColor = AppearanceColors.onSurface(context, const Color(0xFF101828));
+    final bodyStyle = TextStyle(
       fontSize: 15,
       height: 1.7,
       color: bodyColor
@@ -223,19 +224,19 @@ class _ChatMarkdownBody extends StatelessWidget {
       ),
       italicStyle: bodyStyle.copyWith(fontStyle: FontStyle.italic),
       linkStyle: bodyStyle.copyWith(
-        color: const Color(0xFF3B6FE5),
+        color: AppearanceColors.primary(context, const Color(0xFF3B6FE5)),
         decoration: TextDecoration.underline,
-        decorationColor: const Color(0xFF3B6FE5),
+        decorationColor: AppearanceColors.primary(context, const Color(0xFF3B6FE5)),
       ),
       inlineCodeStyle: bodyStyle.copyWith(
         fontFamily: 'monospace',
-        backgroundColor: const Color(0xFFF2F4F7),
+        backgroundColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7)),
       ),
       blockquoteStyle: bodyStyle,
       tableHeaderStyle: bodyStyle.copyWith(fontWeight: FontWeight.w700),
       listBulletStyle: bodyStyle.copyWith(
         fontSize: 13,
-        color: const Color(0xFF98A2B3),
+        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
       ),
       listIndent: 20,
     );
@@ -317,7 +318,7 @@ class _ChatMarkdownBody extends StatelessWidget {
       ),
     );
     if (compact) {
-      styleSheet = _applyCompactStyle(styleSheet);
+      styleSheet = _applyCompactStyle(context, styleSheet);
     }
 
     final renderer = MarkdownRenderer(styleSheet: styleSheet);
@@ -627,7 +628,7 @@ class _MarkdownFileChip extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _maxWidth),
         child: Material(
-          color: Colors.white.withValues(alpha: 0.92),
+          color: AppearanceColors.surface(context, Colors.white).withValues(alpha: 0.92),
           borderRadius: radius,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -670,11 +671,11 @@ class _MarkdownFileChip extends StatelessWidget {
                               safeDisplayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 height: 1.2,
-                                color: _nameColor,
+                                color: AppearanceColors.onSurface(context, _nameColor),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -684,20 +685,20 @@ class _MarkdownFileChip extends StatelessWidget {
                                   : '${ext.toUpperCase()} · 点击下载',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 height: 1.2,
-                                color: _subtitleColor,
+                                color: AppearanceColors.onSurfaceVariant(context, _subtitleColor),
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.download_rounded,
                         size: 18,
-                        color: _subtitleColor,
+                        color: AppearanceColors.onSurfaceVariant(context, _subtitleColor),
                       ),
                     ],
                   ),
@@ -840,12 +841,12 @@ class _CodeBlockBuilder extends MarkdownWidgetBuilder {
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: brightness == Brightness.dark
-              ? const Color(0xFF1E1E1E)
+              ? Theme.of(ctx).colorScheme.surfaceContainerLow
               : const Color(0xFFF5F7FA),
           borderRadius: const BorderRadius.all(Radius.circular(8)),
           border: Border.all(
             color: brightness == Brightness.dark
-                ? const Color(0xFF344054)
+                ? AppearanceColors.outlineVariant(ctx, const Color(0xFF344054))
                 : const Color(0xFFE4E7EC),
           ),
         ),
@@ -867,8 +868,8 @@ class _CodeBlockBuilder extends MarkdownWidgetBuilder {
                           CupertinoTheme.of(ctx).textTheme.textStyle.copyWith(
                                 fontWeight: FontWeight.bold,
                                 color: brightness == Brightness.dark
-                                    ? const Color(0xFFD0D5DD)
-                                    : const Color(0xFF344054),
+                                    ? Theme.of(ctx).colorScheme.onSurfaceVariant
+                                    : AppearanceColors.onSurfaceVariant(ctx, const Color(0xFF344054)),
                               ),
                     ),
                   ),

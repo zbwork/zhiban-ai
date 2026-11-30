@@ -110,6 +110,10 @@ def bundle_arch(arch, destination, package=PACKAGE):
         try:
             (stage / "node/bin").mkdir(parents=True)
             shutil.copy2(node, stage / "node/bin/node")
+            # Skills use npm/npx for project-local dependencies, not only the Node binary.
+            shutil.copytree(node_root / "lib/node_modules/npm", stage / "node/lib/node_modules/npm", symlinks=True)
+            for name in ["npm", "npx"]:
+                (stage / "node/bin" / name).symlink_to(f"../lib/node_modules/npm/bin/{name}-cli.js")
             shutil.copy2(node_root / "LICENSE", stage / "node/LICENSE")
             helper = stage / "dsh-runtime"
             helper.mkdir()
@@ -117,6 +121,15 @@ def bundle_arch(arch, destination, package=PACKAGE):
             shutil.copy2(package / "package-lock.json", helper / "package-lock.json")
             shutil.copytree(work / "dist", helper / "dist")
             shutil.copytree(package / "assets", helper / "assets")
+            skill_python = PACKAGE / "native" / f"python-darwin-{arch}"
+            if not skill_python.is_dir():
+                raise RuntimeError(f"Missing {arch} skill Python. Run services/dsh-runtime/scripts/prepare-skill-python.py on that architecture first.")
+            shutil.copytree(skill_python, helper / "native" / skill_python.name, symlinks=True)
+            # Skill rendering (HTML decks, screenshots, PDF) uses Playwright's pinned headless shell.
+            skill_browser = PACKAGE / "native" / f"ms-playwright-darwin-{arch}"
+            if not (skill_browser / "chromium_headless_shell-1243" / "INSTALLATION_COMPLETE").is_file():
+                raise RuntimeError(f"Missing {arch} skill browser. Run services/dsh-runtime/scripts/prepare-skill-browser.py --platform darwin --arch {arch} first.")
+            shutil.copytree(skill_browser, helper / "native" / skill_browser.name, symlinks=True)
             shutil.copytree(production / "node_modules", helper / "node_modules", symlinks=True)
             prune_pty_prebuilds(helper, arch)
             run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-O", "-target", f"{'arm64' if arch == 'arm64' else 'x86_64'}-apple-macosx13.0", helper / "assets/bridge/local-media.swift", "-o", helper / "assets/bridge/local-media"])
@@ -137,12 +150,12 @@ def bundle_arch(arch, destination, package=PACKAGE):
             # can start it. This build-only --version check uses no account or user config.
             # Runtime execution still has to pass the unchanged OS-confined probe below.
             if arch == "x64" and platform.machine() in ["arm64", "aarch64"]:
-                binary = helper / "node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/codex/codex"
+                binary = helper / "node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex"
                 with tempfile.TemporaryDirectory(prefix="codex-rosetta-version-") as probe_home:
                     version = subprocess.check_output([binary, "--version"], cwd=probe_home,
                         env={"PATH": env["PATH"], "HOME": probe_home, "TMPDIR": probe_home},
                         stdin=subprocess.DEVNULL, timeout=90, text=True).strip()
-                    if version != "codex-cli 0.132.0":
+                    if version != "codex-cli 0.172.0":
                         raise RuntimeError("Pinned Intel Codex version mismatch")
             # The worker must resolve its imports with only bundled production dependencies.
             report = json.loads(subprocess.check_output([stage / "node/bin/node", helper / "dist/desktop/main.js", "--self-check"], cwd=helper, env=env, stdin=subprocess.DEVNULL, timeout=SELF_CHECK_TIMEOUT_SECONDS))
@@ -156,7 +169,7 @@ p.onData(data => output += data);
 const timer = setTimeout(() => process.exit(2), 10000);
 p.onExit(({exitCode}) => { clearTimeout(timer); process.exit(exitCode === 0 && output.includes('pty-architecture-ok') ? 0 : 1); });
 """], cwd=helper, env=env, stdin=subprocess.DEVNULL, timeout=20)
-            manifest = {"version": 1, "node": NODE_VERSION, "platform": "darwin", "arch": arch, "lock_sha256": lock, "dsh": "0.1.0-rc.8", "codex_app_server": "0.132.0" if report["checks"].get("codex") else None}
+            manifest = {"version": 1, "node": NODE_VERSION, "platform": "darwin", "arch": arch, "lock_sha256": lock, "dsh": "0.2.2-rc.5", "codex_app_server": "0.172.0" if report["checks"].get("codex") else None}
             (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
             # Only this script's dedicated generated subtree is replaced.
             if destination.exists():

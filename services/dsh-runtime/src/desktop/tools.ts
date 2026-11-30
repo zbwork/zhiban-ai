@@ -1,5 +1,5 @@
 import { desktopEnvironment, desktopShell, persistenceDenyPaths } from './platform.js';
-import { declareDeliverables, deliveryDeclaration, existingDeliveryIssues, inspectArtifact } from './deliverables.js';
+import { declareDeliverables, deliveryDeclaration, existingDeliveryIssues, inspectArtifact, writtenDeliveryIssues } from './deliverables.js';
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { open, realpath } from 'node:fs/promises';
@@ -8,12 +8,14 @@ import { z } from 'zod';
 import { type ArtifactStore, type ArtifactOwner, validateRelativePath } from './artifacts.js';
 import type { DesktopTool } from './broker.js';
 import { confineDesktop } from './confinement.js';
-import { PartialStopError, runOwnedCommand } from './process.js';
+import { CommandTimeoutError, PartialStopError, runOwnedCommand } from './process.js';
 import type { ActiveLocalRun } from './supervisor.js';
 import { LocalError } from './ledger.js';
 import { writeWorkspaceBytes } from './workspace-files.js';
+import { skillRuntime } from './skill-runtime.js';
+import { pptxQualityFeedback } from './deck-quality.js';
 
-export interface LocalToolOptions { privateRoot: string; artifacts: ArtifactStore; brokerPort: number; runtimeReadRoots?: string[]; moduleRoot?: string }
+export interface LocalToolOptions { privateRoot: string; artifacts: ArtifactStore; brokerPort: number; runtimeReadRoots?: string[]; moduleRoot?: string; bundledSkillsRoot?: string; packageRoot?: string }
 
 // Include snapshot validation and registration in the lock, including Office's publisher.
 const publications = new WeakMap<ActiveLocalRun, Promise<unknown>>();
@@ -28,8 +30,21 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
   const schemaFor = (schema: z.ZodType) => z.toJSONSchema(schema) as Record<string, unknown>;
   const file = z.object({ path: z.string().min(1).max(2048) }).strict();
   const skillFile = z.object({ skill_code: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), path: z.string().min(1).max(2048).default('SKILL.md') }).strict();
+  const confirmationQuestion = z.object({ question: z.string().trim().min(1).max(4000), options: z.array(z.string().trim().min(1).max(500)).max(6).default([]) }).strict();
+  // MCP requires an object at the schema root; a root union makes DSH reject the entire tool catalog.
+  const confirmation = z.object({ questions: z.array(confirmationQuestion).min(1).max(8).optional(),
+    question: confirmationQuestion.shape.question.optional(), options: confirmationQuestion.shape.options.removeDefault().optional(),
+  }).strict().refine(input => input.questions !== undefined
+    ? input.question === undefined && input.options === undefined : input.question !== undefined,
+  { message: 'Provide questions, or a single question/options pair, exclusively.' });
   const write = file.extend({ text: z.string().max(2_000_000) });
   const edit = write.extend({ expected_sha256: z.string().regex(/^[0-9a-f]{64}$/) });
+  /** A successful write stays successful; declared wording gaps are reported while they can still be fixed. */
+  function withDraftFeedback(run: ActiveLocalRun, args: Record<string, unknown>, result: unknown) {
+    const delivery_issues = writtenDeliveryIssues(run, String(args['path']), String(args['text']));
+    return delivery_issues.length ? { ...(result as Record<string, unknown>), delivery_issues,
+      next_step: '文件已写入，但正文缺少本轮声明的 text_contains 短语。请补回这些原样短语，或在措辞确有调整时重新 declare_deliverables 更新完整清单；不要删除用户要求的内容。' } : result;
+  }
   async function execute(run: ActiveLocalRun, script: string, args: Record<string, unknown>, signal: AbortSignal, writable: boolean) {
     const workspace = await realpath(run.config.workspace);
     const errorCodes: Record<string, string> = { ENOENT: 'local.file_missing', ENOTDIR: 'local.file_not_directory', EISDIR: 'local.file_not_regular', EACCES: 'local.file_access_denied', EPERM: 'local.file_access_denied', EEXIST: 'local.file_exists', FILE_LIMIT: 'local.file_size_limit', FILE_CHANGED: 'local.file_changed' };
@@ -53,7 +68,17 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
   const prelude = "const fs=require('node:fs'); const crypto=require('node:crypto'); const path=require('node:path'); const a=JSON.parse(process.argv[1]??fs.readFileSync(0,'utf8')); const out=v=>process.stdout.write(JSON.stringify(v));";
   return [
     {
-      name: 'declare_deliverables', description: '生成结果文件前（单个文件也包括）声明本轮完整清单（只填文件名，不填目录）。后一次非空清单替换旧清单，修正另存时更新完整清单，仍列出用户要求的全部结果。纯问答无需调用，已有非空清单不能改为空。Office/生图工具自动发布，不必重复 publish_artifact；其他文件完成后再发布。text_contains 是必须实际写入可读正文的内容要求；已有文件不满足时返回 delivery_issues，先修正再结束，不用于排版或公式验收。', operation: 'read',
+      name: 'request_user_input', description: '技能流程需要用户确认或选择时调用。多个独立问题使用 questions 数组，每项包含 question 和 options（推荐项在前）；不能把不同问题的答案捆绑为套餐。单个问题也兼容 question/options。用户已经指定的页数、受众等是约束，不要在其他选项中擅自改动。调用后简短提示并结束本轮，等待用户下一条消息；这不是用户批准，不得自行视为确认。仅暂停最终产物的缺失检查，已发布文件仍会校验。后续恢复制作时重新声明完整交付清单。', operation: 'read',
+      schema: confirmation, inputSchema: schemaFor(confirmation),
+      call: async (run, args, signal) => {
+        signal.throwIfAborted();
+        const input = confirmation.parse(args);
+        run.awaitingUserInput = { questions: input.questions ?? [{ question: input.question!, options: input.options ?? [] }] };
+        return { status: 'awaiting_user_input', ...run.awaitingUserInput };
+      },
+    },
+    {
+      name: 'declare_deliverables', description: '发布成品前声明用户要求的完整交付清单。内部 source.md、analysis.md、脚本等准备文件可直接写入，不需要声明或发布；只有用户或技能明确要求作为交付物时才列入。name 填文件名；同名文件分布在不同子目录（如 design-demos/dir-1/index.html）时填工作目录内相对路径，发布时 path 与之一致。后一次非空清单替换旧清单，修正另存时更新完整清单，仍列出用户要求的全部结果。纯问答无需调用，已有非空清单不能改为空。Office/生图工具自动发布，不必重复 publish_artifact；其他文件完成后再发布。text_contains 是必须实际写入可读正文的内容要求，只选用户原文中的关键事实短语，不填可能改写的设计措辞；HTML 按页面可见文字比对、忽略空格。后续改写正文时保留这些短语或同步更新声明；已有文件不满足时返回 delivery_issues，先修正再结束，不用于排版或公式验收。', operation: 'read',
       schema: deliveryDeclaration, inputSchema: schemaFor(deliveryDeclaration),
       call: async (run, args, signal) => {
         signal.throwIfAborted();
@@ -64,19 +89,25 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
       isError: result => Array.isArray((result as Record<string, unknown>)['delivery_issues']) && ((result as Record<string, unknown>)['delivery_issues'] as unknown[]).length > 0,
     },
     {
-      name: 'read_skill_file', description: '读取本轮已加载关联技能的 SKILL.md 或参考文本，最多 256 KB。skill_code 使用可用关联技能清单中的 code；path 为包内相对路径，默认 SKILL.md。无需切换工作目录，不使用市场 code 猜原生 skill 名称。', operation: 'read',
+      name: 'read_skill_file', description: '读取本轮已加载关联技能及内置 office-local、visual-materials 的 SKILL.md 或参考文本，最多 256 KB。skill_code 使用可用关联技能清单中的 code 或上述内置 code；path 为包内相对路径，默认 SKILL.md。无需切换工作目录，不使用市场 code 猜原生 skill 名称。', operation: 'read',
       schema: skillFile, inputSchema: schemaFor(skillFile),
       call: async (run, args, signal) => {
         signal.throwIfAborted();
-        if (!run.config.skillsDir) throw new LocalError('local.skill_unavailable');
         const input = skillFile.parse(args);
+        // Built-ins are host-owned and explicitly allowlisted, never caller paths.
+        const base = opts.bundledSkillsRoot && ['office-local', 'visual-materials'].includes(input.skill_code)
+          ? opts.bundledSkillsRoot : run.config.skillsDir;
+        if (!base) throw new LocalError('local.skill_unavailable');
         validateRelativePath(input.skill_code); validateRelativePath(input.path);
-        const root = await realpath(join(run.config.skillsDir, input.skill_code)).catch((error: NodeJS.ErrnoException) => {
+        const root = await realpath(join(base, input.skill_code)).catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') throw new LocalError('local.skill_unavailable');
           throw error;
         });
-        validateRelativePath(relative(await realpath(run.config.skillsDir), root).split(sep).join('/'));
-        const source = await realpath(join(root, input.path));
+        validateRelativePath(relative(await realpath(base), root).split(sep).join('/'));
+        const source = await realpath(join(root, input.path)).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new LocalError('local.skill_file_missing');
+          throw error;
+        });
         validateRelativePath(relative(root, source).split(sep).join('/'));
         const fd = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW);
         try {
@@ -85,7 +116,7 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
           const bytes = await fd.readFile();
           signal.throwIfAborted();
           if (bytes.length !== st.size) throw new LocalError('local.file_changed');
-          return { skill_code: input.skill_code, path: input.path, text: bytes.toString('utf8') };
+          return { skill_code: input.skill_code, skill_dir: root, absolute_path: source, path: input.path, text: bytes.toString('utf8') };
         } finally { await fd.close(); }
       },
     },
@@ -127,14 +158,14 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
       name: 'write_file', description: '在工作目录创建新文本文件，拒绝覆盖已有文件；修改已有文件使用 edit_file。', operation: 'write', schema: write, inputSchema: schemaFor(write),
       call: async (run, args, signal) => {
         validateRelativePath(String(args['path']));
-        return execute(run, prelude + "fs.mkdirSync(path.dirname(a.path),{recursive:true}); fs.writeFileSync(a.path,a.text,{flag:'wx'}); out({ok:true,path:a.path});", args, signal, true);
+        return withDraftFeedback(run, args, await execute(run, prelude + "fs.mkdirSync(path.dirname(a.path),{recursive:true}); fs.writeFileSync(a.path,a.text,{flag:'wx'}); out({ok:true,path:a.path});", args, signal, true));
       },
     },
     {
       name: 'edit_file', description: '按读取时的 SHA-256 修改已有文本文件；内容已变化则拒绝覆盖。ask/assist 需要批准。', operation: 'overwrite', schema: edit, inputSchema: schemaFor(edit),
       call: async (run, args, signal) => {
         validateRelativePath(String(args['path']));
-        return execute(run, prelude + "const fd=fs.openSync(a.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW); let old; try{const st=fs.fstatSync(fd);if(!st.isFile()||st.nlink!==1||st.size>2000000)throw Error('limit');old=fs.readFileSync(fd);}finally{fs.closeSync(fd);} if(crypto.createHash('sha256').update(old).digest('hex')!==a.expected_sha256)throw Error('conflict'); const temp=a.path+'.'+crypto.randomUUID()+'.tmp'; fs.writeFileSync(temp,a.text,{flag:'wx'}); try{if(crypto.createHash('sha256').update(fs.readFileSync(a.path)).digest('hex')!==a.expected_sha256)throw Error('conflict');fs.renameSync(temp,a.path);out({ok:true,path:a.path});}finally{try{fs.unlinkSync(temp);}catch{}}", args, signal, true);
+        return withDraftFeedback(run, args, await execute(run, prelude + "const fd=fs.openSync(a.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW); let old; try{const st=fs.fstatSync(fd);if(!st.isFile()||st.nlink!==1||st.size>2000000)throw Error('limit');old=fs.readFileSync(fd);}finally{fs.closeSync(fd);} if(crypto.createHash('sha256').update(old).digest('hex')!==a.expected_sha256)throw Error('conflict'); const temp=a.path+'.'+crypto.randomUUID()+'.tmp'; fs.writeFileSync(temp,a.text,{flag:'wx'}); try{if(crypto.createHash('sha256').update(fs.readFileSync(a.path)).digest('hex')!==a.expected_sha256)throw Error('conflict');fs.renameSync(temp,a.path);out({ok:true,path:a.path});}finally{try{fs.unlinkSync(temp);}catch{}}", args, signal, true));
       },
     },
     {
@@ -147,24 +178,30 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
         const full = run.policy.mode === 'full';
         const home = full ? await realpath(homedir()) : undefined;
         const roots = home ? [workspace, home] : [workspace];
+        const runtime = opts.packageRoot ? skillRuntime(opts.packageRoot) : undefined;
         // Full widens reads/writes to the home directory, but never to paths that would outlive the
         // session that granted it (Q1: denied outright, no per-task approval path).
         const argv = confineDesktop(desktopShell(String(args['command'])), {
-          readOnly: [...roots, ...(opts.runtimeReadRoots ?? [])], readWrite: roots,
-          brokerPort: opts.brokerPort, network: full,
+          readOnly: [...roots, ...(opts.runtimeReadRoots ?? []), ...(runtime?.readOnly ?? []), ...(run.config.skillsDir ? [run.config.skillsDir] : []), ...(opts.bundledSkillsRoot ? [opts.bundledSkillsRoot] : [])], readWrite: roots,
+          brokerPort: opts.brokerPort, network: full, localPreview: full, skillBrowser: runtime?.browser === true,
           deny: [opts.privateRoot, ...(home ? persistenceDenyPaths(home) : [])],
         });
         try {
-          return await runOwnedCommand(argv, { cwd: workspace, env: { ...desktopEnvironment(workspace), ...(opts.moduleRoot ? { NODE_PATH: opts.moduleRoot } : {}) }, timeoutMs: Number(args['timeout_ms']), signal });
+          const base = { ...desktopEnvironment(workspace), ...(opts.moduleRoot ? { NODE_PATH: opts.moduleRoot } : {}) };
+          return await runOwnedCommand(argv, { cwd: workspace, env: runtime ? runtime.environment(base) : base, timeoutMs: Number(args['timeout_ms']), signal });
         } catch (err) {
           // Unreaped descendants are recorded on the run so settling can lock this workspace (Q5).
           if (err instanceof PartialStopError) run.stopResidual = (run.stopResidual ?? 0) + err.residual;
+          if (err instanceof CommandTimeoutError) return {
+            ...err.output, error: err.code, timeout_ms: err.timeoutMs,
+            message: '命令超过执行时限，进程已停止。stdout/stderr 是停止前的输出，不代表任务成功；检查最后完成的步骤和已有文件，不要原样反复重试。',
+          };
           throw err;
         }
       },
     },
     {
-      name: 'publish_artifact', description: '发布已完成的结果文件：保留本机文件卡片，并自动归档到该员工的云盘结果文件目录。仅发布需交付的结果，不发布临时文件。', operation: 'read',
+      name: 'publish_artifact', description: '发布已完成的结果文件：保留本机文件卡片，并按当前运行配置归档。仅发布需交付的结果，不发布临时文件。返回 delivery_issues 时，文件快照已保留但不满足声明要求，须修正 missing_text 或大小问题并重新发布后再结束。PPTX 另返回 quality_issues 自动质检（文字与底色对比不足、小于 14pt 的文字、原始资料中没有的数字），据此修正后重新发布；确属误报可说明理由。', operation: 'read',
       schema: file.extend({ mime: z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i) }),
       inputSchema: { type: 'object', properties: { path: { type: 'string' }, mime: { type: 'string' } }, required: ['path', 'mime'] },
       call: (run, args, signal) => publishSerially(run, async () => {
@@ -186,8 +223,13 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
           run.artifactsChanged?.();
         }
         signal.throwIfAborted();
-        return artifact;
+        const delivery_issues = await existingDeliveryIssues(run, opts.artifacts, { name: artifact.name, path: String(args['path']) });
+        // Quality feedback never makes publication an error: identical retries would trip the repeated-failure stop.
+        return { ...artifact, delivery_issues, ...pptxQualityFeedback(run, artifact.name, snapshot.bytes), ...(delivery_issues.length ? {
+          next_step: '文件快照已保留，但未满足本轮声明。请根据 missing_text 和大小要求修正实际内容，重新发布；不要降低要求或直接结束。',
+        } : {}) };
       }),
+      isError: result => ((result as { delivery_issues: unknown[] }).delivery_issues).length > 0,
     },
   ];
 }

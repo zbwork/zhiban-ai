@@ -11,9 +11,9 @@ import sys
 import tarfile
 import urllib.request
 
-VERSION = '0.132.0'
-TOOLCHAIN = '1.93.0'
-SOURCE_SHA256 = '770f09cd9a98f4145ddca1f26343c0c0602c622ec1ebb0e5c0457206ff1efa73'
+VERSION = '0.172.0'
+TOOLCHAIN = '1.99.1'
+SOURCE_SHA256 = '8a4a4bd174f87394ed7a63c8fe1bf8207d9d691468e465fe56e418018ecc5549'
 RUNTIME = Path(__file__).resolve().parents[1]
 PATCH = RUNTIME / 'native/windows/codex-appcontainer.patch'
 
@@ -37,7 +37,7 @@ def find_cargo():
     if candidate.is_file():
         return str(candidate)
     raise RuntimeError('Windows builder requires Rustup/Cargo for the build-runner account; '
-                       'install Rustup, then run: rustup toolchain install 1.93.0 '
+                       'install Rustup, then run: rustup toolchain install 1.99.1 '
                        '--profile minimal --target x86_64-pc-windows-msvc. End users do not need Rust')
 
 
@@ -84,8 +84,13 @@ def build(destination, cache):
         if digest(temporary) != SOURCE_SHA256:
             raise RuntimeError('Codex source checksum mismatch')
         temporary.replace(archive)
-    assembly = cache / identity['patch_sha256'][:20]
+    # A patch can remain unchanged across Codex upgrades. Include the source and
+    # toolchain identity so an older .patched marker cannot hide the new source.
+    assembly_key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:20]
+    assembly = cache / assembly_key
     source = assembly / f'codex-rust-v{VERSION}'
+    if (assembly / '.patched').is_file() and not (source / 'codex-rs/Cargo.lock').is_file():
+        raise RuntimeError(f'Incomplete build cache: {source}; inspect it before retrying')
     if not (assembly / '.patched').is_file():
         if source.exists():
             raise RuntimeError(f'Incomplete build source exists: {source}; inspect it before retrying')

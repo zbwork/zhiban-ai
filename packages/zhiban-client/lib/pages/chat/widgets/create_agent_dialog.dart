@@ -27,8 +27,10 @@ const _cloudCreationUnavailable = '云端创建暂未开放，请在电脑端创
 
 /// Local persistence/capabilities without initializing any session services.
 class LocalAgentEditorOptions {
-  const LocalAgentEditorOptions(
-      {required this.skills, required this.saveAvatar});
+  const LocalAgentEditorOptions({
+    required this.skills,
+    required this.saveAvatar,
+  });
   final List<Skill> skills;
   final Future<String> Function(String path) saveAvatar;
 }
@@ -163,7 +165,8 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   void initState() {
     super.initState();
     final initial = widget.initialDraft;
-    _localEngine = initial?.localEngine ?? 'dsh';
+    _localEngine = initial?.localEngine ??
+        (widget.localOptions != null ? 'codex_app_server' : 'dsh');
     _executionLocus = initial?.executionLocus ??
         (PlatformUtils.isDesktop
             ? 'local'
@@ -178,8 +181,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       text: initial?.internalDescription ?? '',
     );
     _welcomeController = TextEditingController(text: initial?.welcomeMsg ?? '');
-    _systemPromptController =
-        TextEditingController(text: initial?.systemPrompt ?? '');
+    _systemPromptController = TextEditingController(
+      text: initial?.systemPrompt ?? '',
+    );
     _tagsController = TextEditingController(
       text: (initial?.tags ?? const <String>[]).join('，'),
     );
@@ -198,8 +202,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
     _avatarDisplayUrl = initial?.avatarDisplayUrl ?? '';
     _selectedSkillLabels = Map<String, String>.from(initial?.skillLabels ?? {});
     _selectedAppLabels = Map<String, String>.from(initial?.appLabels ?? {});
-    _selectedKnowledgeBaseLabels =
-        Map<String, String>.from(initial?.knowledgeBaseLabels ?? {});
+    _selectedKnowledgeBaseLabels = Map<String, String>.from(
+      initial?.knowledgeBaseLabels ?? {},
+    );
     // Runtime selection does not change the member model catalogue.
     if (widget.localOptions == null) {
       _loadRuntimeEnvironments();
@@ -240,8 +245,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
         if (widget.initialDraft == null &&
             _runtimeEnvironmentUuid.isEmpty &&
             _runtimeEnvironments.isNotEmpty) {
-          _runtimeEnvironmentUuid =
-              _preferredRuntimeEnvironment(_runtimeEnvironments).uuid;
+          _runtimeEnvironmentUuid = _preferredRuntimeEnvironment(
+            _runtimeEnvironments,
+          ).uuid;
         }
       });
     } catch (_) {
@@ -314,8 +320,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
           icon: _agentTypeIcon(option),
           group: option.agentGroup,
           description: ordered
-                      .where((item) =>
-                          item.agentTypeLabel == option.agentTypeLabel)
+                      .where(
+                        (item) => item.agentTypeLabel == option.agentTypeLabel,
+                      )
                       .length >
                   1
               ? option.name
@@ -326,21 +333,28 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
 
   Widget _buildCloudRuntime() {
     if (_loadingRuntimeEnvironments) {
-      return const Row(children: [
-        CupertinoActivityIndicator(radius: 8),
-        SizedBox(width: 8),
-        Expanded(child: Text('正在加载 Agent 类型…')),
-      ]);
+      return const Row(
+        children: [
+          CupertinoActivityIndicator(radius: 8),
+          SizedBox(width: 8),
+          Expanded(child: Text('正在加载 Agent 类型…')),
+        ],
+      );
     }
     if (_runtimeLoadError != null || _runtimeEnvironments.isEmpty) {
-      return Row(children: [
-        Expanded(child: Text(_runtimeLoadError ?? '暂无可用的 Agent 类型')),
-        TextButton(
-            onPressed: _loadRuntimeEnvironments, child: const Text('重试')),
-      ]);
+      return Row(
+        children: [
+          Expanded(child: Text(_runtimeLoadError ?? '暂无可用的 Agent 类型')),
+          TextButton(
+            onPressed: _loadRuntimeEnvironments,
+            child: const Text('重试'),
+          ),
+        ],
+      );
     }
-    final available = _runtimeEnvironments
-        .any((option) => option.uuid == _runtimeEnvironmentUuid);
+    final available = _runtimeEnvironments.any(
+      (option) => option.uuid == _runtimeEnvironmentUuid,
+    );
     return _FieldBlock(
       label: 'Agent 类型',
       child: UiSelect<String>(
@@ -456,7 +470,10 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
           transitionsBuilder: (_, animation, __, child) => SlideTransition(
             position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
                 .animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+              CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              ),
             ),
             child: child,
           ),
@@ -604,7 +621,8 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       navigator.pop();
       navigator.pop();
       unawaited(
-          _jumpToAgentChat(currentAgentId, createSkill: true, router: router));
+        _jumpToAgentChat(currentAgentId, createSkill: true, router: router),
+      );
       return;
     }
     final agents = <String, String>{};
@@ -621,8 +639,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       final router = GoRouter.of(context);
       navigator.pop();
       navigator.pop();
-      unawaited(_jumpToAgentChat(agents.keys.first,
-          createSkill: true, router: router));
+      unawaited(
+        _jumpToAgentChat(agents.keys.first, createSkill: true, router: router),
+      );
       return;
     }
     if (!mounted) return;
@@ -736,8 +755,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
         skillLabels: _selectedSkillLabels,
         appUuids: _selectedAppLabels.keys.toList(growable: false),
         appLabels: _selectedAppLabels,
-        knowledgeBaseUuids:
-            _selectedKnowledgeBaseLabels.keys.toList(growable: false),
+        knowledgeBaseUuids: _selectedKnowledgeBaseLabels.keys.toList(
+          growable: false,
+        ),
         knowledgeBaseLabels: _selectedKnowledgeBaseLabels,
       ),
     );
@@ -830,19 +850,20 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       ),
     ];
     final capabilityFields = <Widget>[
-      _FieldBlock(
-        label: '核心技能',
-        child: _CapabilityAssemblyRow(
-          buttonLabel: '选择技能',
-          selectedLabels: _selectedSkillLabels,
-          onTap: _pickSkills,
-          onRemove: (id) {
-            setState(() {
-              _selectedSkillLabels = Map.of(_selectedSkillLabels)..remove(id);
-            });
-          },
+      if (widget.localOptions == null)
+        _FieldBlock(
+          label: '核心技能',
+          child: _CapabilityAssemblyRow(
+            buttonLabel: '选择技能',
+            selectedLabels: _selectedSkillLabels,
+            onTap: _pickSkills,
+            onRemove: (id) {
+              setState(() {
+                _selectedSkillLabels = Map.of(_selectedSkillLabels)..remove(id);
+              });
+            },
+          ),
         ),
-      ),
       if (widget.localOptions == null) ...[
         const SizedBox(height: 14),
         _FieldBlock(
@@ -867,8 +888,9 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
             onTap: _pickKnowledgeBases,
             onRemove: (id) {
               setState(() {
-                _selectedKnowledgeBaseLabels =
-                    Map.of(_selectedKnowledgeBaseLabels)..remove(id);
+                _selectedKnowledgeBaseLabels = Map.of(
+                  _selectedKnowledgeBaseLabels,
+                )..remove(id);
               });
             },
           ),
@@ -902,125 +924,141 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       _FieldBlock(
         label: '备注（可选）',
         child: UiInputField(
-            controller: _internalDescriptionController,
-            hintText: '补充给团队成员或维护者看的配置说明，可选',
-            minLines: 2,
-            maxLines: 3,
-            maxLength: 300,
-            showCounter: true,
-            borderRadius: 10),
+          controller: _internalDescriptionController,
+          hintText: '补充给团队成员或维护者看的配置说明，可选',
+          minLines: 2,
+          maxLines: 3,
+          maxLength: 300,
+          showCounter: true,
+          borderRadius: 10,
+        ),
       ),
     ];
-    final runtimeFields =
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const _FieldLabel('运行位置'),
-      const SizedBox(height: 10),
-      LayoutBuilder(builder: (context, constraints) {
-        final choices = <Widget>[
-          if (PlatformUtils.isDesktop || _executionLocus == 'local')
-            _ExecutionChoice(
-              label: '这台电脑',
-              subtitle: widget.localOptions == null
-                  ? '处理本机文件、办公和编程'
-                  : '使用已配置模型在本机保存对话',
-              badge: '默认',
-              icon: CupertinoIcons.desktopcomputer,
-              selected: _executionLocus == 'local',
-              onTap: _canSelectLocal
-                  ? () => setState(() {
-                        _executionLocus = 'local';
-                        _errorText = null;
-                      })
-                  : null,
-            ),
-          if (widget.localOptions == null)
-            _ExecutionChoice(
-              label: '云端',
-              subtitle: '在云端持续运行',
-              badge: AppConfig.cloudAgentCreationEnabled ? null : '暂未开放',
-              icon: CupertinoIcons.cloud,
-              selected: _executionLocus == 'cloud',
-              onTap: widget.localOptions == null &&
-                      AppConfig.cloudAgentCreationEnabled
-                  ? () => setState(() {
-                        _executionLocus = 'cloud';
-                        _errorText = null;
-                      })
-                  : null,
-            ),
-        ];
-        if (constraints.maxWidth < 400 ||
-            MediaQuery.textScalerOf(context).scale(14) > 21) {
-          return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    final runtimeFields = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _FieldLabel('运行位置'),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final choices = <Widget>[
+              if (PlatformUtils.isDesktop || _executionLocus == 'local')
+                _ExecutionChoice(
+                  label: '这台电脑',
+                  subtitle: widget.localOptions == null
+                      ? '处理本机文件、办公和编程'
+                      : '使用已配置模型在本机保存对话',
+                  badge: '默认',
+                  icon: CupertinoIcons.desktopcomputer,
+                  selected: _executionLocus == 'local',
+                  onTap: _canSelectLocal
+                      ? () => setState(() {
+                            _executionLocus = 'local';
+                            _errorText = null;
+                          })
+                      : null,
+                ),
+              if (widget.localOptions == null)
+                _ExecutionChoice(
+                  label: '云端',
+                  subtitle: '在云端持续运行',
+                  badge: AppConfig.cloudAgentCreationEnabled ? null : '暂未开放',
+                  icon: CupertinoIcons.cloud,
+                  selected: _executionLocus == 'cloud',
+                  onTap: widget.localOptions == null &&
+                          AppConfig.cloudAgentCreationEnabled
+                      ? () => setState(() {
+                            _executionLocus = 'cloud';
+                            _errorText = null;
+                          })
+                      : null,
+                ),
+            ];
+            if (constraints.maxWidth < 400 ||
+                MediaQuery.textScalerOf(context).scale(14) > 21) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < choices.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    choices[i],
+                  ],
+                ],
+              );
+            }
+            return Row(
               children: [
                 for (var i = 0; i < choices.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  choices[i],
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(child: choices[i]),
                 ],
-              ]);
-        }
-        return Row(children: [
-          for (var i = 0; i < choices.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            Expanded(child: choices[i]),
-          ],
-        ]);
-      }),
-      if (!_canSubmitExecution) ...[
-        const SizedBox(height: 8),
-        Text(_cloudCreationUnavailable,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      ],
-      if (_executionLocus == 'local') ...[
-        const SizedBox(height: 14),
-        const _FieldLabel('本地引擎'),
-        const SizedBox(height: 8),
-        UiSelect<String>(
-          key: const ValueKey('local-engine-select'),
-          value: _localEngine,
-          enabled: (widget.localOptions != null ||
-                  widget.initialDraft?.executionLocus != 'local') &&
-              PlatformUtils.isDesktop,
-          options: [
-            const UiSelectOption(value: 'dsh', label: 'DeepSeek Harness'),
-            const UiSelectOption(
-                value: 'codex_app_server', label: 'Codex App Server'),
-            if (!['dsh', 'codex_app_server'].contains(_localEngine))
-              UiSelectOption(value: _localEngine, label: '当前版本不支持的引擎'),
-          ],
-          onChanged: (value) {
-            if (value != null) setState(() => _localEngine = value);
+              ],
+            );
           },
         ),
-        const SizedBox(height: 6),
-        Text(
+        if (!_canSubmitExecution) ...[
+          const SizedBox(height: 8),
+          Text(
+            _cloudCreationUnavailable,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ],
+        if (_executionLocus == 'local') ...[
+          const SizedBox(height: 14),
+          const _FieldLabel('本地引擎'),
+          const SizedBox(height: 8),
+          UiSelect<String>(
+            key: const ValueKey('local-engine-select'),
+            value: _localEngine,
+            enabled: (widget.localOptions != null ||
+                    widget.initialDraft?.executionLocus != 'local') &&
+                PlatformUtils.isDesktop,
+            options: [
+              const UiSelectOption(value: 'dsh', label: 'DeepSeek Harness'),
+              const UiSelectOption(
+                value: 'codex_app_server',
+                label: 'Codex App Server',
+              ),
+              if (!['dsh', 'codex_app_server'].contains(_localEngine))
+                UiSelectOption(value: _localEngine, label: '当前版本不支持的引擎'),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _localEngine = value);
+            },
+          ),
+          const SizedBox(height: 6),
+          Text(
             widget.localOptions != null
                 ? '使用自己的 API Key 在本机执行，模型在对话中选择。文件修改和命令执行沿用本机权限审批。'
                 : widget.initialDraft?.executionLocus == 'local'
                     ? '创建后引擎固定，如需更换请创建新的数字员工。'
                     : '由这台电脑运行，模型和工作目录在对话中选择。',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      ],
-      if (_executionLocus == 'cloud') ...[
-        const SizedBox(height: 14),
-        FormField<String>(
-          validator: (_) => _status == 'published' &&
-                  (_loadingRuntimeEnvironments ||
-                      _runtimeLoadError != null ||
-                      !_runtimeEnvironments.any(
-                          (option) => option.uuid == _runtimeEnvironmentUuid))
-              ? '请选择可用的 Agent 类型'
-              : null,
-          builder: (field) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [_buildCloudRuntime(), UiFormError(field.errorText)],
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
-        ),
+        ],
+        if (_executionLocus == 'cloud') ...[
+          const SizedBox(height: 14),
+          FormField<String>(
+            validator: (_) => _status == 'published' &&
+                    (_loadingRuntimeEnvironments ||
+                        _runtimeLoadError != null ||
+                        !_runtimeEnvironments.any(
+                          (option) => option.uuid == _runtimeEnvironmentUuid,
+                        ))
+                ? '请选择可用的 Agent 类型'
+                : null,
+            builder: (field) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [_buildCloudRuntime(), UiFormError(field.errorText)],
+            ),
+          ),
+        ],
       ],
-    ]);
+    );
     Widget fields(List<Widget> children) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: children,
@@ -1044,7 +1082,8 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
           if (widget.compact) ...[
             UiFormSection(title: '基础信息', child: fields(basicFields)),
             const SizedBox(height: 16),
-            UiFormSection(title: '能力装配', child: fields(capabilityFields)),
+            if (capabilityFields.isNotEmpty)
+              UiFormSection(title: '能力装配', child: fields(capabilityFields)),
             const SizedBox(height: 16),
             UiFormSection(title: '对话设置', child: fields(welcomeFields)),
             const SizedBox(height: 16),
@@ -1069,8 +1108,10 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 border: Border.all(
-                    color: UiFieldStyle.enabledBorderColor(
-                        Theme.of(context).colorScheme)),
+                  color: UiFieldStyle.enabledBorderColor(
+                    Theme.of(context).colorScheme,
+                  ),
+                ),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: runtimeFields,
@@ -1498,7 +1539,10 @@ class _FieldLabel extends StatelessWidget {
     return UiFieldStyle.labelText(
       requiredMark ? '$text *' : text,
       TextStyle(
-          fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: scheme.onSurface,
+      ),
       scheme,
     );
   }
@@ -1590,16 +1634,17 @@ class _SkillChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-              child: Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 13,
-              color: Color(0xFF1D2129),
-              fontWeight: FontWeight.w500,
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF1D2129),
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          )),
+          ),
           const SizedBox(width: 4),
           GestureDetector(
             onTap: onRemove,
@@ -1715,8 +1760,11 @@ class _SecondaryOutlineButton extends StatelessWidget {
 
 /// 能力选择按钮：跟随已选 chip 的轻量 pill。
 class AgentCapabilitySelectorButton extends StatelessWidget {
-  const AgentCapabilitySelectorButton(
-      {super.key, required this.label, required this.onTap});
+  const AgentCapabilitySelectorButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
 
   final String label;
   final VoidCallback onTap;
@@ -1730,7 +1778,9 @@ class AgentCapabilitySelectorButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: CustomPaint(
         painter: _DashedRectPainter(
-            color: scheme.primary.withValues(alpha: 0.35), radius: 8),
+          color: scheme.primary.withValues(alpha: 0.35),
+          radius: 8,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 118, minHeight: 40),
           child: Padding(
@@ -1742,12 +1792,16 @@ class AgentCapabilitySelectorButton extends StatelessWidget {
                 Icon(Icons.add, size: 14, color: scheme.primary),
                 const SizedBox(width: 4),
                 Flexible(
-                    child: Text(label,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 13,
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w600))),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -2393,13 +2447,14 @@ class _DefaultAvatarTile extends StatelessWidget {
 }
 
 class _ExecutionChoice extends StatelessWidget {
-  const _ExecutionChoice(
-      {required this.label,
-      required this.icon,
-      required this.selected,
-      this.subtitle,
-      this.badge,
-      this.onTap});
+  const _ExecutionChoice({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    this.subtitle,
+    this.badge,
+    this.onTap,
+  });
   final String label;
   final IconData icon;
   final bool selected;
@@ -2421,13 +2476,15 @@ class _ExecutionChoice extends StatelessWidget {
                 ? scheme.primaryContainer.withValues(alpha: .22)
                 : scheme.surface,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(
-                color: !enabled
-                    ? UiFieldStyle.disabledBorderColor(scheme)
-                    : selected
-                        ? scheme.primary
-                        : UiFieldStyle.enabledBorderColor(scheme))),
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: !enabled
+                ? UiFieldStyle.disabledBorderColor(scheme)
+                : selected
+                    ? scheme.primary
+                    : UiFieldStyle.enabledBorderColor(scheme),
+          ),
+        ),
         child: InkWell(
           onTap: onTap,
           canRequestFocus: enabled,
@@ -2437,68 +2494,87 @@ class _ExecutionChoice extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                        color: selected && enabled
-                            ? scheme.primary.withValues(alpha: .06)
-                            : null,
-                        shape: BoxShape.circle),
-                    child: Icon(icon,
-                        size: 28,
-                        color: enabled
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant)),
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: selected && enabled
+                        ? scheme.primary.withValues(alpha: .06)
+                        : null,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 28,
+                    color: enabled ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(width: 10),
                 Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(label,
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: onTap == null
+                                  ? scheme.onSurfaceVariant
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                          if (badge != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: enabled
+                                    ? scheme.primaryContainer
+                                    : UiFieldStyle.disabledFillColor(scheme),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                badge!,
                                 style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: onTap == null
-                                        ? scheme.onSurfaceVariant
-                                        : scheme.onSurface)),
-                            if (badge != null)
-                              Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 5, vertical: 1),
-                                  decoration: BoxDecoration(
-                                      color: enabled
-                                          ? scheme.primaryContainer
-                                          : UiFieldStyle.disabledFillColor(
-                                              scheme),
-                                      borderRadius: BorderRadius.circular(4)),
-                                  child: Text(badge!,
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          color: enabled
-                                              ? scheme.onPrimaryContainer
-                                              : scheme.onSurfaceVariant))),
-                          ]),
+                                  fontSize: 10,
+                                  color: enabled
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 5),
-                        Text(subtitle!,
-                            style: TextStyle(
-                                fontSize: 12, color: scheme.onSurfaceVariant))
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
-                    ])),
+                    ],
+                  ),
+                ),
                 ...[
                   const SizedBox(width: 8),
                   Icon(
-                      selected
-                          ? CupertinoIcons.largecircle_fill_circle
-                          : CupertinoIcons.circle,
-                      size: 18,
-                      color: selected && enabled
-                          ? scheme.primary
-                          : scheme.outlineVariant)
+                    selected
+                        ? CupertinoIcons.largecircle_fill_circle
+                        : CupertinoIcons.circle,
+                    size: 18,
+                    color: selected && enabled
+                        ? scheme.primary
+                        : scheme.outlineVariant,
+                  ),
                 ],
               ],
             ),

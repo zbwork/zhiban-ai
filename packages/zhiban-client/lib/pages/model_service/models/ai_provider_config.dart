@@ -9,6 +9,10 @@ class AiProviderConfig {
     required this.id,
     required this.name,
     this.baseUrl = '',
+    this.remark = '',
+    this.website = '',
+    this.authorizedAccountId = '',
+    this.authorizedAccountName = '',
     this.enabled = false,
     this.models = const <AiModelConfig>[],
     this.catalogId,
@@ -21,6 +25,11 @@ class AiProviderConfig {
   final String id;
   final String name;
   final String baseUrl;
+  final String remark;
+  final String website;
+  /// Display metadata only; the inference credential stays in ModelServiceStore.
+  final String authorizedAccountId;
+  final String authorizedAccountName;
   final bool enabled;
   final List<AiModelConfig> models;
 
@@ -39,6 +48,10 @@ class AiProviderConfig {
   AiProviderConfig copyWith({
     String? name,
     String? baseUrl,
+    String? remark,
+    String? website,
+    String? authorizedAccountId,
+    String? authorizedAccountName,
     bool? enabled,
     List<AiModelConfig>? models,
     String? catalogId,
@@ -51,6 +64,10 @@ class AiProviderConfig {
       id: id,
       name: name ?? this.name,
       baseUrl: baseUrl ?? this.baseUrl,
+      remark: remark ?? this.remark,
+      website: website ?? this.website,
+      authorizedAccountId: authorizedAccountId ?? this.authorizedAccountId,
+      authorizedAccountName: authorizedAccountName ?? this.authorizedAccountName,
       enabled: enabled ?? this.enabled,
       models: models ?? this.models,
       catalogId: catalogId ?? this.catalogId,
@@ -63,18 +80,23 @@ class AiProviderConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'baseUrl': baseUrl,
-        'enabled': enabled,
-        'models': models.map((m) => m.toJson()).toList(),
-        'catalogId': catalogId,
-        'imageGenerationBaseUrl': imageGenerationBaseUrl,
-        'imageEditBaseUrl': imageEditBaseUrl,
-        'customHeaders': customHeaders,
-        if (managedSetupScopes.isNotEmpty)
-          'managedSetupScopes': managedSetupScopes.toList(),
-      };
+    'id': id,
+    'name': name,
+    'baseUrl': baseUrl,
+    'remark': remark,
+    'website': website,
+    if (authorizedAccountId.isNotEmpty) 'authorizedAccountId': authorizedAccountId,
+    if (authorizedAccountName.isNotEmpty)
+      'authorizedAccountName': authorizedAccountName,
+    'enabled': enabled,
+    'models': models.map((m) => m.toJson()).toList(),
+    'catalogId': catalogId,
+    'imageGenerationBaseUrl': imageGenerationBaseUrl,
+    'imageEditBaseUrl': imageEditBaseUrl,
+    'customHeaders': customHeaders,
+    if (managedSetupScopes.isNotEmpty)
+      'managedSetupScopes': managedSetupScopes.toList(),
+  };
 
   factory AiProviderConfig.fromJson(Map<String, dynamic> json) {
     final rawModels = json['models'];
@@ -83,12 +105,16 @@ class AiProviderConfig {
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
       baseUrl: json['baseUrl'] as String? ?? '',
+      remark: json['remark'] as String? ?? '',
+      website: json['website'] as String? ?? '',
+      authorizedAccountId: json['authorizedAccountId'] as String? ?? '',
+      authorizedAccountName: json['authorizedAccountName'] as String? ?? '',
       enabled: json['enabled'] as bool? ?? false,
       models: rawModels is List
           ? rawModels
-              .whereType<Map<String, dynamic>>()
-              .map(AiModelConfig.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(AiModelConfig.fromJson)
+                .toList()
           : const <AiModelConfig>[],
       catalogId: json['catalogId'] as String?,
       managedSetupScopes: (json['managedSetupScopes'] as List? ?? const [])

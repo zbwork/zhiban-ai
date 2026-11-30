@@ -15,6 +15,18 @@
 
 本表不是全部直接和传递依赖的许可证审计报告。包管理器依赖以各模块锁文件确定版本，保留上游版权与许可；完整依赖清单、原生 SDK 和镜像底座的最终声明仍需在对应制品构建时整理。本候选未发布签名安装包或预构建镜像，不将源码资产授权确认表述为这些制品已经完成审查。
 
+## 本地运行时技能渲染组件（2026-11-29 新增，macOS arm64 已验证）
+
+本地 Agent 运行时为 HTML 幻灯片导出、截图和 PDF 合并新增以下组件，随 `local-agent/<arch>/dsh-runtime` 分发。版本由 `services/dsh-runtime/package-lock.json`、`scripts/skill-python-requirements.txt` 与 `scripts/prepare-skill-browser.py`（固定 SHA-256）确定。
+
+| 组件及版本 | 公开来源 | 许可证 | 分发位置 | 须保留的声明 |
+|---|---|---|---|---|
+| pdf-lib 1.17.1（含 @pdf-lib/standard-fonts、@pdf-lib/upng） | https://github.com/Hopding/pdf-lib | MIT | `node_modules/pdf-lib` | 包内 LICENSE.md |
+| Chrome Headless Shell 153.0.8010.12（Playwright chromium-headless-shell r1243） | https://cdn.playwright.dev/builds/cft/ | BSD-3-Clause（Chromium）及其第三方组件许可 | `native/ms-playwright-<platform>-<arch>/` | 包内 `LICENSE.headless_shell`、`ABOUT` |
+| playwright（Python）1.63.0 | https://pypi.org/project/playwright/ | Apache-2.0 | 随包 Python `site-packages/playwright` | 包内 LICENSE 与 NOTICE |
+| greenlet 3.5.6 | https://pypi.org/project/greenlet/ | MIT 与 PSF-2.0 | 随包 Python `site-packages` | 包内 LICENSE、LICENSE.PSF |
+| pyee 13.0.1 | https://pypi.org/project/pyee/ | MIT | 随包 Python `site-packages` | 包内 LICENSE |
+
 ## 管理台锁文件依赖清单（2026-10-16）
 
 以下为公开候选执行 frozen-lockfile 安装后由 pnpm licenses list 读取的 267 个包记录，包含构建依赖；许可证字段为上游包元数据，不等同于逐项文本审查完成。JSZip 可选择 MIT 分支；caniuse-lite 的 CC-BY-4.0 及 lightningcss 的 MPL-2.0 声明须随对应分发保留。完整文本整理仍待完成。
@@ -48722,3 +48734,59 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+
+## 精选 PPT 技能快照（2026-11-28）
+
+本地客户端的六个技能包及宝玉生图依赖记录来源于 `packages/zhiban-client/assets/community_skills/catalog.json`，每包保留提供的上游授权文件与署名，详细清单、模板限制和依赖见 [精选工作区说明](docs/design/curated-community-workspace.md)。这些第三方内容不自动适用本项目许可证；未附独立许可文件的快照需在公开发布前补齐分发许可材料。Gorden 不随包分发上游限制商用的模板视觉资产。
+
+### 技能目录图标（2026-11-28）
+
+仅作为第三方项目或作者的来源标识，不表示原作者背书。图标离线保存在 `packages/zhiban-client/assets/images/skill-*.png`；未找到独立技能图标的项目使用原作者公开头像，`catalog.json` 的 `icon_kind` 区分 `project` 与 `author`。
+
+| 技能 | 类型 | 原始资源地址 |
+| --- | --- | --- |
+| dashi-ppt | 项目专用图标 | https://raw.githubusercontent.com/chuspeeism/dashi-ppt-skill/HEAD/skills/dashi-ppt/assets/skill/dashi-ppt-favicon.png |
+| ppt-master | 项目 Logo | https://raw.githubusercontent.com/hugohe3/ppt-master/HEAD/docs/assets/brand/ppt-master-logo.png |
+| baoyu-slide-deck | 原作者头像 | https://github.com/JimLiu.png?size=160 |
+| huashu-design | 原作者头像 | https://github.com/alchaincyf.png?size=160 |
+| gorden-ppt-skill | 原作者头像 | https://github.com/GordenSun.png?size=160 |
+| codex-ppt | 原作者头像 | https://github.com/ningzimu.png?size=160 |
+
+### GitHub source-link mark
+
+`packages/zhiban-client/assets/images/skill-source-github.png` is the GitHub Mark from https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png, used to identify links to upstream GitHub repositories. GitHub trademarks remain the property of GitHub, Inc.
+
+
+## GitHub Octicons mark-github
+
+`packages/zhiban-client/assets/images/skill-source-github.svg` is from https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg.
+
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+## 本地技能 Python 运行时（2026-11-29）
+
+构建脚本 `services/dsh-runtime/scripts/prepare-skill-python.py` 使用 uv 安装 CPython 3.12.12 standalone 发行版，并按 `skill-python-requirements.txt` 锁定 Python 依赖。解释器自带许可证和各包的 `.dist-info/licenses` 随完整目录保留，禁止在打包时丢弃。PyMuPDF / MuPDF 使用其上游 AGPL / 商业双许可条款；其他依赖以各包自带许可证为准。该目录不提交源码仓库。
+
+本机 Microsoft Office 字体与 LibreOffice 仅在已安装时被调用，不随技能运行时复制或分发。当前实际验证平台是 macOS arm64；其他平台须单独构建并验证其依赖制品。

@@ -18,6 +18,7 @@ Map<String, dynamic> employee(String id) => {
       'local_engine': 'dsh',
     };
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   test('anonymous static snapshot caches the complete official catalog',
       () async {
@@ -30,6 +31,7 @@ void main() {
       requests++;
       handler.resolve(Response(requestOptions: options, data: {
         'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'total': 51,
@@ -50,6 +52,7 @@ void main() {
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       handler.resolve(Response(requestOptions: options, data: {
         'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'total': 1,
@@ -71,6 +74,7 @@ void main() {
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       handler.resolve(Response(requestOptions: options, data: {
         'format_version': 1,
+        'collection_version': 2,
         'success': true,
         'data': {
           'total': invalid ? 2 : 1,

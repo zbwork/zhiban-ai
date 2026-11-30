@@ -1,3 +1,4 @@
+import 'selected_skill_tag.dart';
 import 'dart:async';
 import 'package:zhiban_client/config/app_config.dart';
 
@@ -13,7 +14,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'components/emoji_picker_sheet.dart';
-import '../compact_capability_icon.dart';
 import 'rich_prompt_controller.dart';
 
 class PromptInputOverlayMetrics {
@@ -68,8 +68,20 @@ class PromptInput extends StatefulWidget {
     this.onOpenApps,
     this.showServerTools = true,
     this.sentTextHistory = const [],
+    this.taskComposer = false,
+    this.taskSkillsPanel,
+    this.taskSkillSelection,
+    this.taskSuggestions,
+    this.onSkillShortcut,
+    this.onDismissTaskSkills,
   });
 
+  final bool taskComposer;
+  final Widget? taskSkillsPanel;
+  final Widget? taskSkillSelection;
+  final Widget? taskSuggestions;
+  final VoidCallback? onSkillShortcut;
+  final VoidCallback? onDismissTaskSkills;
   final FocusNode focusNode;
   final bool showServerTools;
   final TextEditingController controller;
@@ -202,14 +214,18 @@ class PromptInputState extends State<PromptInput> {
       _historyDraft = value;
     }
     final history = _historySnapshot!;
-    _historyIndex =
-        (_historyIndex + (previous ? -1 : 1)).clamp(0, history.length);
+    _historyIndex = (_historyIndex + (previous ? -1 : 1)).clamp(
+      0,
+      history.length,
+    );
     final next = _historyIndex == history.length
         ? _historyDraft!
         : TextEditingValue(
             text: history[_historyIndex],
-            selection:
-                TextSelection.collapsed(offset: history[_historyIndex].length));
+            selection: TextSelection.collapsed(
+              offset: history[_historyIndex].length,
+            ),
+          );
     _historyText = next.text;
     _restoringHistory = true;
     try {
@@ -270,9 +286,21 @@ class PromptInputState extends State<PromptInput> {
     });
   }
 
+  bool _dismissedSkillsOutside = false;
+
   @override
   void didUpdateWidget(covariant PromptInput oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.taskComposer &&
+        oldWidget.taskSkillsPanel != null &&
+        widget.taskSkillsPanel == null) {
+      if (!_dismissedSkillsOutside) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.focusNode.requestFocus();
+        });
+      }
+      _dismissedSkillsOutside = false;
+    }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onHistoryEdit);
       widget.controller.addListener(_onHistoryEdit);
@@ -289,7 +317,8 @@ class PromptInputState extends State<PromptInput> {
       oldWidget.focusNode.removeListener(_onFocusChange);
       widget.focusNode.addListener(_onFocusChange);
     }
-    if (oldWidget.overlayBuilder != widget.overlayBuilder) {
+    if (oldWidget.overlayBuilder != widget.overlayBuilder ||
+        oldWidget.taskSkillsPanel != widget.taskSkillsPanel) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _syncOverlayPortal());
     }
   }
@@ -312,7 +341,10 @@ class PromptInputState extends State<PromptInput> {
 
   void _syncOverlayPortal() {
     if (!mounted) return;
-    if (widget.overlayBuilder == null) {
+    final visible = widget.taskComposer
+        ? widget.taskSkillsPanel != null
+        : widget.overlayBuilder != null;
+    if (!visible) {
       _overlayController.hide();
     } else {
       _overlayController.show();
@@ -392,8 +424,10 @@ class PromptInputState extends State<PromptInput> {
       return;
     }
     // 「应用」→ 应用广场（会话维度可用应用 + 启动）。
-    await showAppsPlazaSheet(context,
-        conversationUuid: widget.conversationUuid);
+    await showAppsPlazaSheet(
+      context,
+      conversationUuid: widget.conversationUuid,
+    );
   }
 
   void _comingSoon() {
@@ -402,8 +436,9 @@ class PromptInputState extends State<PromptInput> {
       notifier('敬请期待');
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('敬请期待')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('敬请期待')));
   }
 
   void _insertNewLine() {
@@ -424,6 +459,18 @@ class PromptInputState extends State<PromptInput> {
 
   KeyEventResult _handleInputKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final cursor = widget.controller.selection;
+    final offset =
+        cursor.isValid ? cursor.start : widget.controller.text.length;
+    if (widget.onSkillShortcut != null &&
+        event.character == '/' &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        (offset == 0 ||
+            RegExp(r'\s').hasMatch(widget.controller.text[offset - 1]))) {
+      widget.onSkillShortcut!();
+      return KeyEventResult.handled;
+    }
     if ((event.logicalKey == LogicalKeyboardKey.arrowUp ||
             event.logicalKey == LogicalKeyboardKey.arrowDown) &&
         _restoreHistory(event.logicalKey == LogicalKeyboardKey.arrowUp)) {
@@ -459,10 +506,12 @@ class PromptInputState extends State<PromptInput> {
     }
     if (_pasteImageInFlight) return KeyEventResult.handled;
     _pasteImageInFlight = true;
-    unawaited(_handlePasteShortcut().catchError((Object _) {
-      final notifier = widget.onNotify;
-      if (notifier != null) notifier('粘贴失败');
-    }).whenComplete(() => _pasteImageInFlight = false));
+    unawaited(
+      _handlePasteShortcut().catchError((Object _) {
+        final notifier = widget.onNotify;
+        if (notifier != null) notifier('粘贴失败');
+      }).whenComplete(() => _pasteImageInFlight = false),
+    );
     return KeyEventResult.handled;
   }
 
@@ -508,8 +557,9 @@ class PromptInputState extends State<PromptInput> {
       if (notifier != null) {
         notifier('有文件上传失败，请移除后重试');
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('有文件上传失败，请移除后重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('有文件上传失败，请移除后重试')));
       }
       return;
     }
@@ -523,6 +573,12 @@ class PromptInputState extends State<PromptInput> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.taskComposer) {
+      return ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.controller,
+        builder: (context, _, __) => _buildTaskComposer(context),
+      );
+    }
     final focused = widget.focusNode.hasFocus;
 
     // 外层用 pageBg 同色 ColoredBox 兜底，避免消息列表向下滚时
@@ -574,27 +630,31 @@ class PromptInputState extends State<PromptInput> {
                   border: Border.all(
                     color: focused
                         ? UiFieldStyle.focusBorderColor(
-                            Theme.of(context).colorScheme)
+                            Theme.of(context).colorScheme,
+                          )
                         : UiFieldStyle.enabledBorderColor(
-                            Theme.of(context).colorScheme),
+                            Theme.of(context).colorScheme,
+                          ),
                     width: 0.5,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF0F172A)
-                          .withValues(alpha: focused ? 0.09 : 0.06),
+                      color: const Color(
+                        0xFF0F172A,
+                      ).withValues(alpha: focused ? 0.09 : 0.06),
                       blurRadius: focused ? 24 : 20,
                       spreadRadius: focused ? 0.5 : 0,
                       offset: const Offset(0, 8),
                     ),
                     BoxShadow(
-                      color: const Color(0xFF475467)
-                          .withValues(alpha: focused ? 0.035 : 0.025),
+                      color: const Color(
+                        0xFF475467,
+                      ).withValues(alpha: focused ? 0.035 : 0.025),
                       blurRadius: 3,
                       offset: const Offset(0, 1),
                     ),
                   ],
-                ),
+                ).copyWith(gradient: NightStyle.enabled(Theme.of(context).colorScheme) ? NightStyle.panel(Theme.of(context).colorScheme) : null),
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: _focusEditorTail,
@@ -621,73 +681,70 @@ class PromptInputState extends State<PromptInput> {
                               10,
                             ),
                             child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                    minHeight: widget.runtimeControls == null
-                                        ? 0
-                                        : _desktopInputMinHeight - 18),
-                                child: Column(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          _ComposerToolBar(
-                                            showServerTools:
-                                                widget.showServerTools,
-                                            onPickEmoji: _pickEmoji,
-                                            onUpload: () =>
-                                                widget.onPickAttachment(
-                                                    ChatAttachmentPickKind
-                                                        .files),
-                                            onPickFromDrive:
-                                                widget.onPickFromDrive,
-                                            onOpenAppPlaza: _openAppPlaza,
-                                            onVoiceCall: widget.onVoiceCall,
-                                            voiceCallActive:
-                                                widget.voiceCallActive,
-                                            voiceCallEnabled:
-                                                widget.voiceCallEnabled,
-                                            onVideoCall: widget.onVideoCall,
-                                            videoCallActive:
-                                                widget.videoCallActive,
-                                            videoCallEnabled:
-                                                widget.videoCallEnabled,
-                                            onComingSoon: _comingSoon,
-                                          ),
-                                          if (_selectedSkills.isNotEmpty) ...[
-                                            const SizedBox(height: 10),
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 6,
-                                              children: [
-                                                for (final s in _selectedSkills)
-                                                  _SelectedSkillTag(
-                                                    label: s.name,
-                                                    iconUrl:
-                                                        widget.skillIconUrls[
-                                                                s.slug] ??
-                                                            '',
-                                                    onRemove: () =>
-                                                        _removeSkillTag(s.slug),
-                                                  ),
-                                              ],
-                                            ),
+                              constraints: BoxConstraints(
+                                minHeight: widget.runtimeControls == null
+                                    ? 0
+                                    : _desktopInputMinHeight - 18,
+                              ),
+                              child: Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      _ComposerToolBar(
+                                        showServerTools: widget.showServerTools,
+                                        onPickEmoji: _pickEmoji,
+                                        onUpload: () => widget.onPickAttachment(
+                                          ChatAttachmentPickKind.files,
+                                        ),
+                                        onPickFromDrive: widget.onPickFromDrive,
+                                        onOpenAppPlaza: _openAppPlaza,
+                                        onVoiceCall: widget.onVoiceCall,
+                                        voiceCallActive: widget.voiceCallActive,
+                                        voiceCallEnabled:
+                                            widget.voiceCallEnabled,
+                                        onVideoCall: widget.onVideoCall,
+                                        videoCallActive: widget.videoCallActive,
+                                        videoCallEnabled:
+                                            widget.videoCallEnabled,
+                                        onComingSoon: _comingSoon,
+                                      ),
+                                      if (_selectedSkills.isNotEmpty) ...[
+                                        const SizedBox(height: 10),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: [
+                                            for (final s in _selectedSkills)
+                                              SelectedSkillTag(
+                                                label: s.name,
+                                                iconUrl: widget.skillIconUrls[
+                                                        s.slug] ??
+                                                    '',
+                                                onRemove: () =>
+                                                    _removeSkillTag(s.slug),
+                                              ),
                                           ],
-                                          const SizedBox(height: 8),
-                                          _buildComposerEditor(rich),
-                                        ]),
-                                    if (widget.runtimeControls != null)
-                                      Padding(
-                                          padding:
-                                              const EdgeInsets.only(right: 42),
-                                          child: widget.runtimeControls!),
-                                  ],
-                                )),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 8),
+                                      _buildComposerEditor(rich),
+                                    ],
+                                  ),
+                                  if (widget.runtimeControls != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 42),
+                                      child: widget.runtimeControls!,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                           Positioned(
                             right: 16,
@@ -707,9 +764,9 @@ class PromptInputState extends State<PromptInput> {
                                         color: Colors.white,
                                       ),
                                       style: IconButton.styleFrom(
-                                        backgroundColor: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
+                                        backgroundColor: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
                                         padding: EdgeInsets.zero,
                                       ),
                                     ),
@@ -728,10 +785,12 @@ class PromptInputState extends State<PromptInput> {
                                         color: Colors.white,
                                       ),
                                       style: IconButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF0F72FF),
-                                        disabledBackgroundColor:
-                                            const Color(0xFFE1E4EA),
+                                        backgroundColor: const Color(
+                                          0xFF0F72FF,
+                                        ),
+                                        disabledBackgroundColor: const Color(
+                                          0xFFE1E4EA,
+                                        ),
                                         padding: EdgeInsets.zero,
                                       ),
                                     ),
@@ -752,10 +811,9 @@ class PromptInputState extends State<PromptInput> {
                 style: TextStyle(
                   fontSize: 10,
                   height: 1.0,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant
-                      .withValues(alpha: .65),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant.withValues(alpha: .65),
                 ),
               ),
             ],
@@ -765,12 +823,178 @@ class PromptInputState extends State<PromptInput> {
     );
   }
 
+  Widget _buildTaskComposer(BuildContext context) {
+    final base = Theme.of(context);
+    final scheme = base.brightness == Brightness.dark
+        ? base.colorScheme
+        : base.colorScheme.copyWith(
+            primary: const Color(0xFF0066FF),
+            onPrimary: Colors.white,
+          );
+    return Theme(
+        data: base.copyWith(colorScheme: scheme),
+        child: TapRegion(
+          groupId: this,
+          onTapOutside: widget.taskSkillsPanel == null || widget.onDismissTaskSkills == null
+              ? null
+              : (_) {
+                  _dismissedSkillsOutside = true;
+                  widget.onDismissTaskSkills!();
+                },
+          child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.taskSuggestions != null &&
+                  widget.taskSkillsPanel == null)
+                widget.taskSuggestions!,
+              OverlayPortal.overlayChildLayoutBuilder(
+                key: const ValueKey('local-task-composer-anchor'),
+                controller: _overlayController,
+                overlayChildBuilder: (context, info) {
+                  final panel = widget.taskSkillsPanel;
+                  if (panel == null) return const SizedBox.shrink();
+                  final origin = MatrixUtils.transformPoint(
+                      info.childPaintTransform, Offset.zero);
+                  final preferredHeight =
+                      (MediaQuery.sizeOf(context).height * .38)
+                          .clamp(220.0, 320.0);
+                  final availableHeight =
+                      (origin.dy - MediaQuery.paddingOf(context).top - 72)
+                          .clamp(0.0, preferredHeight);
+                  return Positioned(
+                    left: origin.dx,
+                    top: origin.dy - availableHeight,
+                    width: info.childSize.width,
+                    // Overlap the shared 1px border so the seam stays a single line.
+                    height: availableHeight + 1,
+                    child: Material(
+                      key: const ValueKey('local-task-skill-popover'),
+                      color: UiFieldStyle.defaultFillColor(scheme),
+                      elevation: 0,
+                      surfaceTintColor: Colors.transparent,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24)),
+                        side: BorderSide(
+                            color: UiFieldStyle.enabledBorderColor(scheme)),
+                      ),
+                      child: TapRegion(groupId: this, child: panel),
+                    ),
+                  );
+                },
+                child: Container(
+                  key: _inputCardKey,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: UiFieldStyle.defaultFillColor(scheme),
+                    borderRadius: widget.taskSkillsPanel == null
+                        ? BorderRadius.circular(24)
+                        : const BorderRadius.vertical(
+                            bottom: Radius.circular(24)),
+                    border: Border.all(
+                      color: UiFieldStyle.enabledBorderColor(scheme),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: scheme.shadow.withValues(alpha: .06),
+                        blurRadius: 18,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ).copyWith(gradient: NightStyle.enabled(scheme) ? NightStyle.panel(scheme) : null),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.taskSkillSelection != null)
+                              widget.taskSkillSelection!,
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: 62,
+                                maxHeight:
+                                    (MediaQuery.sizeOf(context).height * .28)
+                                        .clamp(62.0, 220.0),
+                              ),
+                              child: SingleChildScrollView(
+                                child: _buildComposerEditor(_richController),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (widget.runtimeControls != null)
+                                  Expanded(child: widget.runtimeControls!),
+                                const SizedBox(width: 8),
+                                ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: widget.controller,
+                                  builder: (context, value, _) {
+                                    final rich = _richController;
+                                    final canSend = widget.enabled &&
+                                        widget.sendReady &&
+                                        !(rich?.hasUploading ?? false) &&
+                                        ((rich?.hasRichContent ??
+                                                value.text.trim().isNotEmpty) ||
+                                            (rich?.hasAttachments ?? false));
+                                    return IconButton.filled(
+                                      key: const ValueKey(
+                                          'local-task-send-button'),
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: scheme.primary,
+                                        foregroundColor: scheme.onPrimary,
+                                        disabledBackgroundColor: scheme
+                                            .onSurface
+                                            .withValues(alpha: .12),
+                                        disabledForegroundColor: scheme.surface,
+                                        minimumSize: const Size(40, 40),
+                                        visualDensity: VisualDensity.standard,
+                                      ),
+                                      tooltip: widget.isSending ? '停止生成' : '发送',
+                                      onPressed: widget.isSending
+                                          ? widget.onStop
+                                          : canSend
+                                              ? _trySend
+                                              : null,
+                                      icon: Icon(
+                                        widget.isSending
+                                            ? CupertinoIcons.stop_fill
+                                            : CupertinoIcons.paperplane_fill,
+                                        size: 20,
+                                        color: canSend || widget.isSending
+                                            ? scheme.onPrimary
+                                            : scheme.surface,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        )));
+  }
+
   Widget _buildComposerEditor(RichPromptController? rich) {
     Widget buildField({required bool reserveSendArea}) {
       return Padding(
         padding: EdgeInsets.only(
-          right: reserveSendArea ? 58 : 0,
-          bottom: reserveSendArea ? 42 : 8,
+          right: reserveSendArea && !widget.taskComposer ? 58 : 0,
+          bottom: reserveSendArea && !widget.taskComposer ? 42 : 8,
         ),
         child: Focus(
           onKeyEvent: _handleInputKey,
@@ -801,16 +1025,15 @@ class PromptInputState extends State<PromptInput> {
                 onSubmitted: (_) => _trySend(),
                 decoration: InputDecoration(
                   hintStyle: TextStyle(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withValues(alpha: 0.45),
+                    color: UiFieldStyle.hintColor(Theme.of(context).colorScheme),
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
-                  hintText: widget.runtimeControls != null
-                      ? '发消息，让数字员工帮你处理文件、制作内容或编程...'
-                      : '输入消息...',
+                  hintText: widget.taskComposer
+                      ? '发消息，或输入 / 选择技能…'
+                      : widget.runtimeControls != null
+                          ? '发消息，让数字员工帮你处理文件、制作内容或编程...'
+                          : '输入消息...',
                   filled: false,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
@@ -835,82 +1058,13 @@ class PromptInputState extends State<PromptInput> {
       controller: rich,
       activeTextFieldBuilder: buildField,
       onFocusTrailingText: _focusEditorTail,
-      textTrailingPadding: 58,
+      textTrailingPadding: widget.taskComposer ? 0 : 58,
     );
   }
 }
 
 class _InsertNewLineIntent extends Intent {
   const _InsertNewLineIntent();
-}
-
-/// 输入框内部展示的"已选技能"小标签：浅紫底 + 关闭按钮。
-/// 与 conversations.html 的 `.chat-skill-tag` 视觉对齐。
-class _SelectedSkillTag extends StatelessWidget {
-  const _SelectedSkillTag({
-    required this.label,
-    required this.iconUrl,
-    required this.onRemove,
-  });
-
-  final String label;
-  final String iconUrl;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFEEF0FF),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFFD7DBF7)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const SizedBox(width: 8),
-          CompactCapabilityIcon(
-            iconUrl: iconUrl,
-            size: 16,
-            borderRadius: 4,
-            fallback: const Icon(
-              CupertinoIcons.sparkles,
-              size: 13,
-              color: Color(0xFF7079C8),
-            ),
-          ),
-          const SizedBox(width: 5),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF4F58B8),
-              ),
-            ),
-          ),
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onRemove,
-              child: const Padding(
-                padding: EdgeInsets.fromLTRB(6, 8, 10, 8),
-                child: Icon(
-                  CupertinoIcons.xmark,
-                  size: 12,
-                  color: Color(0xFF7079C8),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class IconButtonSized extends StatelessWidget {
@@ -1105,7 +1259,8 @@ class _ComposerToolButtonState extends State<_ComposerToolButton> {
                   ? Theme.of(context).colorScheme.primaryContainer
                   : (_hover
                       ? UiFieldStyle.hoverFillColor(
-                          Theme.of(context).colorScheme)
+                          Theme.of(context).colorScheme,
+                        )
                       : Colors.transparent),
               borderRadius: BorderRadius.circular(8),
             ),
@@ -1116,10 +1271,9 @@ class _ComposerToolButtonState extends State<_ComposerToolButton> {
                 widget.icon,
                 size: 21,
                 color: !widget.enabled
-                    ? Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withValues(alpha: .35)
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.onSurfaceVariant.withValues(alpha: .35)
                     : (widget.active
                         ? Theme.of(context).colorScheme.primary
                         : Theme.of(context).colorScheme.onSurfaceVariant),

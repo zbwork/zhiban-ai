@@ -1,3 +1,4 @@
+import 'package:zhiban_ui/themes/night_style.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -70,8 +71,20 @@ class ChatSessionView extends StatefulWidget {
     this.showAiDisclaimer = true,
     this.sentTextHistory = const [],
     this.autoScrollOnMessageUpdate = true,
+    this.taskComposer = false,
+    this.taskSkillsPanel,
+    this.taskSkillSelection,
+    this.taskSuggestions,
+    this.onSkillShortcut,
+    this.onDismissTaskSkills,
   });
 
+  final bool taskComposer;
+  final Widget? taskSkillsPanel;
+  final Widget? taskSkillSelection;
+  final Widget? taskSuggestions;
+  final VoidCallback? onSkillShortcut;
+  final VoidCallback? onDismissTaskSkills;
   final ChatState state;
   final bool showServerTools;
   final bool showAiDisclaimer;
@@ -375,11 +388,13 @@ class _ChatSessionViewState extends State<ChatSessionView> {
           : (item.skillName.trim().isEmpty
               ? item.slug.trim()
               : item.skillName.trim());
-      skillBlocks.add(ImMessageBlock(
-        kind: ImMessageBlockKind.skill,
-        skillSlug: slug,
-        name: name,
-      ));
+      skillBlocks.add(
+        ImMessageBlock(
+          kind: ImMessageBlockKind.skill,
+          skillSlug: slug,
+          name: name,
+        ),
+      );
     }
     if (skillBlocks.isEmpty) return blocks;
     return [...skillBlocks, ...blocks];
@@ -445,8 +460,8 @@ class _ChatSessionViewState extends State<ChatSessionView> {
     };
     final disabledComposer =
         widget.composerEnabled ? null : const _DeletedAgentReadOnlyComposer();
-    return ColoredBox(
-      color: ChatTheme.pageBg,
+    return NightBackdrop(
+      dayColor: ChatTheme.pageBg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -527,25 +542,27 @@ class _ChatSessionViewState extends State<ChatSessionView> {
                                   children: [
                                     if (widget.runtimeApprovals != null)
                                       widget.runtimeApprovals!,
-                                    AgentCapabilityChipRow(
-                                      leading: PlatformUtils.isMobile
-                                          ? widget.runtimeControls
-                                          : null,
-                                      skills: widget.agentSkills,
-                                      apps: widget.agentApps,
-                                      supportsSkillBindings:
-                                          widget.supportsSkillBindings,
-                                      onAddSkill: widget.onAddSkill,
-                                      onSelectSkill: _selectSkill,
-                                      onSelectApp: _selectApp,
-                                      launchingAppId: _launchingAppId,
-                                      appLaunchLocked:
-                                          _launchingAppId != null ||
-                                              _activeAppId != null,
-                                    ),
+                                    if (!widget.taskComposer)
+                                      AgentCapabilityChipRow(
+                                        leading: PlatformUtils.isMobile
+                                            ? widget.runtimeControls
+                                            : null,
+                                        skills: widget.agentSkills,
+                                        apps: widget.agentApps,
+                                        supportsSkillBindings:
+                                            widget.supportsSkillBindings,
+                                        onAddSkill: widget.onAddSkill,
+                                        onSelectSkill: _selectSkill,
+                                        onSelectApp: _selectApp,
+                                        launchingAppId: _launchingAppId,
+                                        appLaunchLocked:
+                                            _launchingAppId != null ||
+                                                _activeAppId != null,
+                                      ),
                                     if (PlatformUtils.isMobile)
-                                      ChatPlatformWidgets.of(context)
-                                          .promptInput(
+                                      ChatPlatformWidgets.of(
+                                        context,
+                                      ).promptInput(
                                         sendReady: widget.sendReady,
                                         key: _mobilePromptInputKey,
                                         enabled: widget.composerEnabled,
@@ -580,6 +597,13 @@ class _ChatSessionViewState extends State<ChatSessionView> {
                                       )
                                     else
                                       PromptInput(
+                                        taskComposer: widget.taskComposer,
+                                        taskSkillsPanel: widget.taskSkillsPanel,
+                                        taskSkillSelection:
+                                            widget.taskSkillSelection,
+                                        taskSuggestions: widget.taskSuggestions,
+                                        onSkillShortcut: widget.onSkillShortcut,
+                                        onDismissTaskSkills: widget.onDismissTaskSkills,
                                         showAiDisclaimer:
                                             widget.showAiDisclaimer,
                                         showServerTools: widget.showServerTools,

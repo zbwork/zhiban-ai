@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_client/config/catalog_layout.dart';
 import 'dart:async';
 
@@ -32,6 +33,8 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
     required this.onOpenConversation,
     this.mobile = false,
     this.mobileFilterEnabled = true,
+    this.desktopFilterEnabled = true,
+    this.desktopFilterTabs,
     this.filterTrailing,
     this.localCatalog,
     this.onLocalCreate,
@@ -58,6 +61,10 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
 
   /// 关闭时移动端不显示分类 Tab，并始终展示当前目录响应的全部来源。
   final bool mobileFilterEnabled;
+  final bool desktopFilterEnabled;
+
+  /// 自定义桌面来源分类；未指定时沿用服务器目录的来源分类。
+  final List<UiSegmentedTab<DigitalEmployeeCatalogFilter>>? desktopFilterTabs;
 
   /// 桌面端过滤 tab 行右侧的操作区（搜索框 + 新建按钮），与 tab 同一行。
   final Widget? filterTrailing;
@@ -707,8 +714,15 @@ class OpenClawDigitalEmployeeGalleryState
       return const DigitalEmployeeGallerySkeleton(mobile: false);
     }
 
-    final filter = ref.watch(digitalEmployeeFilterProvider);
-    final filtered = catalog.itemsFor(filter);
+    final filterTabs = widget.desktopFilterTabs ?? [
+      for (final filter in DigitalEmployeeCatalogFilter.values)
+        UiSegmentedTab(value: filter, label: filter.label),
+    ];
+    final requestedFilter = ref.watch(digitalEmployeeFilterProvider);
+    final filter = filterTabs.any((tab) => tab.value == requestedFilter)
+        ? requestedFilter
+        : DigitalEmployeeCatalogFilter.all;
+    final filtered = widget.desktopFilterEnabled ? catalog.itemsFor(filter) : catalog.all;
     final publicLoading = widget.publicTemplatesLoading &&
         (filter == DigitalEmployeeCatalogFilter.all ||
             filter == DigitalEmployeeCatalogFilter.platform);
@@ -726,9 +740,10 @@ class OpenClawDigitalEmployeeGalleryState
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Expanded(
-                      child: _DigitalEmployeeFilterBar(catalog: catalog),
-                    ),
+                    if (widget.desktopFilterEnabled)
+                      Expanded(child: _DigitalEmployeeFilterBar(tabs: filterTabs, selected: filter))
+                    else
+                      const Spacer(),
                     if (widget.filterTrailing != null) widget.filterTrailing!,
                   ],
                 ),
@@ -762,10 +777,13 @@ class OpenClawDigitalEmployeeGalleryState
                         width: cardWidth,
                         child: AgentCard(
                           agent: entry.agent,
-                          sourceLabel: entry.sourceLabel,
-                          canEdit: entry.canEdit,
+                          sourceLabel: widget.localCatalog != null && entry.agent.isDefault
+                              ? '内置助手' : entry.sourceLabel,
+                          canEdit: entry.canEdit &&
+                              !(widget.localCatalog != null && entry.agent.isDefault),
                           onTap: () => _openAgentDetail(
-                              context, entry.agent, entry.sourceLabel),
+                              context, entry.agent, widget.localCatalog != null && entry.agent.isDefault
+                                  ? '内置助手' : entry.sourceLabel),
                           onEdit: () => _editAgent(entry.agent),
                           onDelete: () => _deleteAgent(entry.agent),
                         ),
@@ -805,12 +823,12 @@ class OpenClawDigitalEmployeeGalleryState
               top: 12,
               bottom: MediaQuery.of(context).padding.bottom + 10,
             ),
-            children: const [
+            children: [
               SizedBox(height: 96),
               Center(
                 child: Text(
                   '暂无数字员工',
-                  style: TextStyle(color: Color(0xFF86909C), fontSize: 14),
+                  style: TextStyle(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF86909C)), fontSize: 14),
                 ),
               ),
             ],
@@ -827,12 +845,15 @@ class OpenClawDigitalEmployeeGalleryState
               final entry = visible[index];
               return AgentCard(
                 agent: entry.agent,
-                sourceLabel: entry.sourceLabel,
-                canEdit: entry.canEdit,
+                sourceLabel: widget.localCatalog != null && entry.agent.isDefault
+                              ? '内置助手' : entry.sourceLabel,
+                canEdit: entry.canEdit &&
+                              !(widget.localCatalog != null && entry.agent.isDefault),
                 mobile: true,
                 menuAlwaysVisible: true,
                 onTap: () =>
-                    _openAgentDetail(context, entry.agent, entry.sourceLabel),
+                    _openAgentDetail(context, entry.agent, widget.localCatalog != null && entry.agent.isDefault
+                                  ? '内置助手' : entry.sourceLabel),
                 onEdit: () => _editAgent(entry.agent),
                 onDelete: () => _deleteAgent(entry.agent),
               );
@@ -943,7 +964,7 @@ class _AgentFilterSkeleton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0F2F5),
+          color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF0F2F5)),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Row(
@@ -971,8 +992,8 @@ class _DigitalEmployeeMobileFilterBar extends ConsumerWidget {
       onChanged: (filter) =>
           ref.read(digitalEmployeeFilterProvider.notifier).state = filter,
       selectionColor: Colors.white,
-      activeColor: const Color(0xFF111111),
-      inactiveColor: const Color(0xFF111111),
+      activeColor: AppearanceColors.onSurface(context, const Color(0xFF111111)),
+      inactiveColor: AppearanceColors.onSurface(context, const Color(0xFF111111)),
       tabs: [
         for (final filter in DigitalEmployeeCatalogFilter.values)
           UiSlantedTab(value: filter, label: filter.label),
@@ -982,13 +1003,13 @@ class _DigitalEmployeeMobileFilterBar extends ConsumerWidget {
 }
 
 class _DigitalEmployeeFilterBar extends ConsumerWidget {
-  const _DigitalEmployeeFilterBar({required this.catalog});
+  const _DigitalEmployeeFilterBar({required this.tabs, required this.selected});
 
-  final DigitalEmployeeCatalog? catalog;
+  final List<UiSegmentedTab<DigitalEmployeeCatalogFilter>> tabs;
+  final DigitalEmployeeCatalogFilter selected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(digitalEmployeeFilterProvider);
     final primary = Theme.of(context).colorScheme.primary;
     return UiSegmentedTabs<DigitalEmployeeCatalogFilter>(
       current: selected,
@@ -997,10 +1018,7 @@ class _DigitalEmployeeFilterBar extends ConsumerWidget {
       activeColor: primary,
       segmentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       trackRadius: 10,
-      tabs: [
-        for (final filter in DigitalEmployeeCatalogFilter.values)
-          UiSegmentedTab(value: filter, label: filter.label),
-      ],
+      tabs: tabs,
     );
   }
 }
@@ -1057,10 +1075,10 @@ class _AddMoreCardState extends State<_AddMoreCard> {
         child: Container(
           constraints: BoxConstraints(minHeight: agentCardHeight(context)),
           decoration: BoxDecoration(
-            color: _hover ? const Color(0xFFF1F2F4) : Colors.white,
+            color: _hover ? AppearanceColors.surfaceContainerLow(context, const Color(0xFFF1F2F4)) : AppearanceColors.surface(context, Colors.white),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: _hover ? const Color(0xFFCBD5E1) : const Color(0xFFE5E7EB),
+              color: _hover ? AppearanceColors.outlineVariant(context, const Color(0xFFCBD5E1)) : AppearanceColors.outlineVariant(context, const Color(0xFFE5E7EB)),
             ),
           ),
           padding: const EdgeInsets.all(16),
@@ -1071,24 +1089,24 @@ class _AddMoreCardState extends State<_AddMoreCard> {
               Container(
                 width: 38,
                 height: 38,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF0F6FF),
+                decoration: BoxDecoration(
+                  color: AppearanceColors.primaryContainer(context, const Color(0xFFF0F6FF)),
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
+                child: Icon(
                   Icons.add,
                   size: 24,
-                  color: Color(0xFF165DFF),
+                  color: AppearanceColors.primary(context, const Color(0xFF165DFF)),
                 ),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 '添加更多',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF165DFF),
+                  color: AppearanceColors.primary(context, const Color(0xFF165DFF)),
                 ),
               ),
             ],

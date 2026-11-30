@@ -8,6 +8,7 @@ class UiInputField extends StatefulWidget {
   const UiInputField({
     super.key,
     this.label,
+    this.labelStyle,
     this.controller,
     this.initialValue,
     this.focusNode,
@@ -45,6 +46,7 @@ class UiInputField extends StatefulWidget {
   }) : assert(controller == null || initialValue == null);
 
   final String? label;
+  final TextStyle? labelStyle;
   final TextEditingController? controller;
   final String? initialValue;
   final FocusNode? focusNode;
@@ -238,7 +240,7 @@ class _UiInputFieldState extends State<UiInputField> {
       hintStyle: resolvedTextStyle?.copyWith(
         color:
             theme.inputDecorationTheme.hintStyle?.color ??
-            scheme.onSurfaceVariant.withValues(alpha: 0.45),
+            UiFieldStyle.hintColor(scheme),
       ),
       errorText: isFixedSingleLine ? null : errorText,
       errorMaxLines: 3,
@@ -433,7 +435,7 @@ class _UiInputFieldState extends State<UiInputField> {
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: scheme.onSurfaceVariant,
-          ),
+          ).merge(widget.labelStyle),
           scheme,
         ),
         const SizedBox(height: 6),

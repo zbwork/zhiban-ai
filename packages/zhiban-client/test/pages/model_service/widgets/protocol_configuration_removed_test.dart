@@ -22,8 +22,8 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('添加自定义服务商'), findsOneWidget);
-    expect(find.text('API 地址'), findsOneWidget);
+    expect(find.text('添加模型服务'), findsOneWidget);
+    expect(find.text('请求地址 *'), findsOneWidget);
     expect(find.text('协议类型'), findsNothing);
   });
 
@@ -46,30 +46,31 @@ void main() {
 
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加'));
+    await tester.tap(find.text('保存并启用'));
     await tester.pump();
 
     expect(find.text('请输入服务商名称'), findsOneWidget);
-    expect(find.text('请输入 API 地址'), findsOneWidget);
-    expect(find.text('添加自定义服务商'), findsOneWidget);
+    expect(find.text('请输入请求地址'), findsOneWidget);
+    expect(find.text('添加模型服务'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Example Provider');
     await tester.pump();
 
     expect(find.text('请输入服务商名称'), findsNothing);
-    expect(find.text('请输入 API 地址'), findsOneWidget);
+    expect(find.text('请输入请求地址'), findsOneWidget);
 
     await tester.enterText(
-      find.byType(TextField).last,
+      find.descendant(of: find.byKey(const ValueKey('provider-base-url')), matching: find.byType(TextField)),
       'https://api.example.com/v1',
     );
     await tester.pump();
-    await tester.tap(find.text('添加'));
+    await tester.enterText(find.descendant(of: find.byKey(const ValueKey('provider-api-key')), matching: find.byType(TextField)), 'test-key');
+    await tester.tap(find.text('保存并启用'));
     await tester.pumpAndSettle();
 
     expect(submittedInput?.name, 'Example Provider');
     expect(submittedInput?.baseUrl, 'https://api.example.com/v1');
-    expect(find.text('添加自定义服务商'), findsNothing);
+    expect(find.text('添加模型服务'), findsNothing);
   });
 
   testWidgets('request config dialog does not expose multi-endpoint controls',

@@ -1,3 +1,4 @@
+import { fixPptxParagraphSpacing } from './pptx-spacing-patch.mjs';
 import { build } from "esbuild";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,15 @@ const out = "../../assets/file_preview";
 const result = await build({
   entryPoints: ["viewer.js"],
   bundle: true,
+  plugins: [{
+    name: 'pptx-paragraph-spacing',
+    setup(build) {
+      build.onLoad({filter: /aiden0z-pptx-renderer\.es\.js$/}, async ({path}) => ({
+        contents: fixPptxParagraphSpacing(await readFile(path, 'utf8')),
+        loader: 'js',
+      }));
+    },
+  }],
   write: false,
   minify: true,
   format: "iife",

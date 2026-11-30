@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:flutter/material.dart';
 
 class PageHeader extends StatelessWidget {
@@ -19,7 +20,7 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: backgroundColor,
+      color: AppearanceColors.surface(context, backgroundColor),
       padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -30,19 +31,19 @@ class PageHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1D2129),
+                    color: AppearanceColors.onSurface(context, const Color(0xFF1D2129)),
                     height: 1.2,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    color: Color(0xFF666666),
+                    color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF666666)),
                     height: 1.4,
                   ),
                 ),

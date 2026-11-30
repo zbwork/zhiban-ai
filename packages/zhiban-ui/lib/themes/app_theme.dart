@@ -1,3 +1,4 @@
+import 'night_style.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -130,6 +131,7 @@ class AppTheme {
         },
       ),
       colorScheme: scheme,
+      primaryColor: brightness == Brightness.dark ? scheme.primary : base.primaryColor,
       scaffoldBackgroundColor: scheme.surface,
       canvasColor: scheme.surface,
       cardColor: scheme.surface,
@@ -191,6 +193,9 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+        ).copyWith(
+          backgroundBuilder: brightness == Brightness.dark ? NightStyle.buttonBackground : null,
+          foregroundColor: brightness == Brightness.dark ? WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? scheme.onSurface.withValues(alpha: .38) : Colors.white) : null,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -206,6 +211,9 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+        ).copyWith(
+          backgroundBuilder: brightness == Brightness.dark ? NightStyle.buttonBackground : null,
+          foregroundColor: brightness == Brightness.dark ? WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? scheme.onSurface.withValues(alpha: .38) : Colors.white) : null,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -483,7 +491,7 @@ class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: _alpha(scheme.outlineVariant, 0.5),
+        color: _alpha(scheme.outlineVariant, brightness == Brightness.dark ? 1 : 0.5),
         thickness: 1,
         space: 1,
       ),
@@ -608,6 +616,38 @@ class AppTheme {
     required Color seedColor,
     required Brightness brightness,
   }) {
+    if (brightness == Brightness.dark) {
+      // First Light: ink-blue surfaces, cool text and restrained cyan accents.
+      return ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness)
+          .copyWith(
+        primary: const Color(0xFF66D8FF),
+        onPrimary: const Color(0xFF04131F),
+        primaryContainer: const Color(0xFF143B5E),
+        onPrimaryContainer: const Color(0xFFE3F2FF),
+        secondary: const Color(0xFF96BBD5),
+        onSecondary: const Color(0xFF07131F),
+        secondaryContainer: const Color(0xFF182F44),
+        onSecondaryContainer: const Color(0xFFDCEBFA),
+        tertiary: const Color(0xFF49D8EF),
+        onTertiary: const Color(0xFF031B23),
+        surface: const Color(0xFF070E18),
+        surfaceDim: const Color(0xFF04090F),
+        surfaceBright: const Color(0xFF22344A),
+        surfaceContainerLowest: const Color(0xFF04090F),
+        surfaceContainerLow: const Color(0xFF0D1B2C),
+        surfaceContainer: const Color(0xFF11283E),
+        surfaceContainerHigh: const Color(0xFF193650),
+        surfaceContainerHighest: const Color(0xFF244761),
+        onSurface: const Color(0xFFE4F0FF),
+        onSurfaceVariant: const Color(0xFFABC1D9),
+        outline: const Color(0xFF5C88AC),
+        outlineVariant: const Color(0xFF476987),
+        inverseSurface: const Color(0xFFE4F0FF),
+        onInverseSurface: const Color(0xFF101B29),
+        inversePrimary: const Color(0xFF176594),
+        surfaceTint: Colors.transparent,
+      );
+    }
     return ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
@@ -625,14 +665,14 @@ class AppTheme {
   ) {
     final radius = BorderRadius.circular(10);
     final enabledBorderSide =
-        BorderSide(color: _alpha(scheme.outlineVariant, 0.5));
+        BorderSide(color: _alpha(scheme.outlineVariant, scheme.brightness == Brightness.dark ? 1 : 0.5));
     return InputDecorationThemeData(
       filled: true,
-      fillColor: scheme.surface,
+      fillColor: scheme.brightness == Brightness.dark ? scheme.surfaceContainerLow : scheme.surface,
       focusColor: _alpha(scheme.primary, 0.12),
       hoverColor: Colors.transparent,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      hintStyle: TextStyle(color: _alpha(scheme.onSurfaceVariant, 0.45)),
+      hintStyle: TextStyle(color: _alpha(scheme.onSurfaceVariant, scheme.brightness == Brightness.dark ? 1 : 0.45)),
       labelStyle: TextStyle(color: scheme.onSurfaceVariant),
       floatingLabelStyle: TextStyle(
         color: scheme.primary,

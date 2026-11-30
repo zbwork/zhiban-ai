@@ -6,6 +6,13 @@ import { COMMAND_LIMITS, livePids, sampleOwnedTree, watchOwnedTree, type Command
 
 export interface CommandResult { code: number; stdout: string; stderr: string }
 
+/** Only captured subprocess output, never the host environment or broker credentials. */
+export class CommandTimeoutError extends LocalError {
+  constructor(readonly output: CommandResult, readonly timeoutMs: number) {
+    super('local.command_timeout');
+  }
+}
+
 /**
  * Stop was requested but descendants outlived both SIGTERM and SIGKILL.
  *
@@ -128,7 +135,12 @@ export async function runOwnedCommand(argv: string[], opts: { cwd: string; env: 
       }
       void startReap().then((residual) => {
         if (residual > 0) { reject(new PartialStopError(residual, failure?.code ?? 'local.command_completed')); return; }
-        if (failure) { reject(failure); return; }
+        if (failure) {
+          reject(failure.code === 'local.command_timeout'
+            ? new CommandTimeoutError({ code: 124, stdout: stdout + outputDecoder.end(), stderr: stderr + errorDecoder.end() }, opts.timeoutMs ?? 60_000)
+            : failure);
+          return;
+        }
         resolve({ code: code ?? -1, stdout: stdout + outputDecoder.end(), stderr: stderr + errorDecoder.end() });
       }, () => {
         if (failure) reject(failure);

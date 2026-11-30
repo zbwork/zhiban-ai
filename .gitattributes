@@ -1,0 +1,4 @@
+# Preserve packaged documents byte-for-byte; never normalize or text-diff them.
+*.pdf binary
+*.pptx binary
+*.zip binary

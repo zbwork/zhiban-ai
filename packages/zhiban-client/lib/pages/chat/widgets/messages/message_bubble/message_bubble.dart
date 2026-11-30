@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart' show Theme;
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:zhiban_ui/widgets/ui_ai_generated_label.dart';
@@ -10,7 +13,7 @@ import 'components/message_bubble_file_attachments.dart';
 
 /// 用户/智能体消息气泡（办公协作风格）。
 ///
-/// - 右侧：用户消息气泡，飞书式浅蓝 [ChatTheme.wxUserBubble]，头像放在气泡右侧。
+/// - 右侧：用户消息气泡，飞书式浅蓝 [AppearanceColors.primaryContainer(context, ChatTheme.wxUserBubble)]，头像放在气泡右侧。
 /// - 左侧：智能体兜底气泡（常规情况下 assistant 走 [ChatAssistantMessageView]，
 ///   这里仅作为非典型场景兜底），浅灰气泡，头像放左侧。
 class MessageBubble extends StatefulWidget {
@@ -88,10 +91,10 @@ class _MessageBubbleState extends State<MessageBubble> {
             child: isQuestion
                 ? Text(
                     item.content,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       height: 1.45,
-                      color: ChatTheme.wxUserBubbleText,
+                      color: AppearanceColors.onSurface(context, ChatTheme.wxUserBubbleText),
                     ),
                   )
                 : ChatMarkdownWidget(content: item.content, selectable: false),
@@ -161,9 +164,9 @@ class _SentSkillTag extends StatelessWidget {
         key: ValueKey('chat_message_skill_tag_$label'),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFEEF0FF),
+          color: AppearanceColors.primaryContainer(context, const Color(0xFFEEF0FF)),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: const Color(0xFFD7DBF7)),
+          border: Border.all(color: AppearanceColors.outlineVariant(context, const Color(0xFFD7DBF7))),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -172,19 +175,19 @@ class _SentSkillTag extends StatelessWidget {
               iconUrl: iconUrl,
               size: 16,
               borderRadius: 4,
-              fallback: const Icon(
+              fallback: Icon(
                 CupertinoIcons.sparkles,
                 size: 13,
-                color: Color(0xFF7079C8),
+                color: AppearanceColors.primary(context, const Color(0xFF7079C8)),
               ),
             ),
             const SizedBox(width: 4),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF4F58B8),
+                color: AppearanceColors.primary(context, const Color(0xFF4F58B8)),
               ),
             ),
           ],
@@ -216,7 +219,7 @@ class _CallEventBubble extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F3F5),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F3F5)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -225,8 +228,8 @@ class _CallEventBubble extends StatelessWidget {
           Container(
             width: 24,
             height: 24,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE8F0FF),
+            decoration: BoxDecoration(
+              color: AppearanceColors.primaryContainer(context, const Color(0xFFE8F0FF)),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
@@ -239,10 +242,10 @@ class _CallEventBubble extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             displayText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               height: 1.35,
-              color: Color(0xFF1F2329),
+              color: AppearanceColors.onSurface(context, const Color(0xFF1F2329)),
             ),
           ),
         ],
@@ -284,11 +287,11 @@ class _UserBubbleShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: ChatTheme.wxUserBubble,
+      decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
+        color: AppearanceColors.primaryContainer(context, ChatTheme.wxUserBubble),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: ChatTheme.enterpriseSelfBubbleBorder),
-      ),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, ChatTheme.enterpriseSelfBubbleBorder)),
+      ), selected: true),
       child: child,
     );
   }
@@ -304,11 +307,11 @@ class _AiBubbleShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: ChatTheme.wxAiBubble,
+      decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
+        color: AppearanceColors.surfaceContainerLow(context, ChatTheme.wxAiBubble),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: ChatTheme.wxAiBubbleBorder),
-      ),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, ChatTheme.wxAiBubbleBorder)),
+      )),
       child: child,
     );
   }

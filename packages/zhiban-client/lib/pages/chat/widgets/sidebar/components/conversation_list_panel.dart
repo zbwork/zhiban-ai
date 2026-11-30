@@ -1,3 +1,5 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_client/network/api_image_auth.dart';
 import 'package:zhiban_client/pages/login/services/auth_api.dart';
 
@@ -108,7 +110,7 @@ class ConversationSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final field = UiSearchField(
       hintText: '搜索',
-      fillColor: Colors.white,
+      fillColor: AppearanceColors.surface(context, Colors.white),
       showBorder: false,
       controller: controller,
       focusNode: focusNode,
@@ -116,7 +118,7 @@ class ConversationSearchBar extends StatelessWidget {
       onClear: onClear,
     );
     return ColoredBox(
-      color: const Color(0xFFEEF0F4),
+      color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFEEF0F4)),
       child: Padding(
         padding: padding,
         child: onTap == null
@@ -188,7 +190,7 @@ class ConversationListPanel extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               emptyLabel,
-              style: const TextStyle(color: Color(0xFF98A2B3), fontSize: 12),
+              style: TextStyle(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)), fontSize: 12),
             ),
           ],
         ),
@@ -199,13 +201,13 @@ class ConversationListPanel extends StatelessWidget {
       child: Column(
         children: [
           for (var index = 0; index < conversations.length; index++)
-            _buildRow(index),
+            _buildRow(context, index),
         ],
       ),
     );
   }
 
-  Widget _buildRow(int index) {
+  Widget _buildRow(BuildContext context, int index) {
     final item = conversations[index];
     final selected = item.conversationId == selectedConversationId;
     final nextSelected = index + 1 < conversations.length &&
@@ -227,8 +229,8 @@ class ConversationListPanel extends StatelessWidget {
           endIndent: mobileSwipeActions ? 15 : 12,
           color: index < conversations.length - 1 && !selected && !nextSelected
               ? (mobileSwipeActions
-                  ? const Color(0xFFEAEAEA)
-                  : const Color(0xFFEFF3F8))
+                  ? AppearanceColors.outlineVariant(context, const Color(0xFFEAEAEA))
+                  : AppearanceColors.outlineVariant(context, const Color(0xFFEFF3F8)))
               : Colors.transparent,
         ),
       ],
@@ -298,10 +300,10 @@ class ConversationListHeader extends StatelessWidget {
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AppearanceColors.surface(context, Colors.white),
         border: Border(
-          bottom: BorderSide(color: Color(0xFFE8EDF4), width: 0.8),
+          bottom: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFE8EDF4)), width: 0.8),
         ),
       ),
       child: Row(
@@ -310,7 +312,7 @@ class ConversationListHeader extends StatelessWidget {
             child: UiSearchField(
               hintText: '搜索',
               borderRadius: 6,
-              fillColor: const Color(0xFFF3F4F6),
+              fillColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF3F4F6)),
               showBorder: false,
               height: 36,
               controller: controller,
@@ -328,17 +330,17 @@ class ConversationListHeader extends StatelessWidget {
                 fixedSize: const Size(34, 34),
                 minimumSize: const Size(34, 34),
                 maximumSize: const Size(34, 34),
-                backgroundColor: const Color(0xFFF3F4F6),
-                hoverColor: const Color(0xFFE8EDF4),
+                backgroundColor: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF3F4F6)),
+                hoverColor: AppearanceColors.outlineVariant(context, const Color(0xFFE8EDF4)),
                 highlightColor: const Color(0xFFDDE3EC),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
                 ),
               ),
-              icon: const Icon(
+              icon: Icon(
                 CupertinoIcons.add,
                 size: 20,
-                color: Color(0xFF4B5563),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563)),
               ),
             ),
           ],
@@ -421,12 +423,12 @@ class ConversationSearchResults extends StatelessWidget {
             ),
         ],
         if (noResults)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 72),
             child: Center(
               child: Text(
                 '无匹配结果',
-                style: TextStyle(color: Color(0xFF98A2B3), fontSize: 12),
+                style: TextStyle(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)), fontSize: 12),
               ),
             ),
           ),
@@ -446,8 +448,8 @@ class _SearchSectionTitle extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Text(
         title,
-        style: const TextStyle(
-          color: Color(0xFF667085),
+        style: TextStyle(
+          color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
           fontSize: 13,
           fontWeight: FontWeight.w700,
         ),
@@ -485,10 +487,10 @@ class _SearchContactRow extends StatelessWidget {
                     person.displayName.isEmpty ? '未命名联系人' : person.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF101828),
+                      color: AppearanceColors.onSurface(context, const Color(0xFF101828)),
                     ),
                   ),
                   if (subtitle.isNotEmpty) ...[
@@ -497,10 +499,10 @@ class _SearchContactRow extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.25,
-                        color: Color(0xFF98A2B3),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
                       ),
                     ),
                   ],
@@ -548,10 +550,10 @@ class _SearchConversationRow extends StatelessWidget {
                     conversationDisplayTitle(item),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF101828),
+                      color: AppearanceColors.onSurface(context, const Color(0xFF101828)),
                     ),
                   ),
                   if (lastMessage.isNotEmpty) ...[
@@ -560,10 +562,10 @@ class _SearchConversationRow extends StatelessWidget {
                       lastMessage,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.25,
-                        color: Color(0xFF667085),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                       ),
                     ),
                   ],
@@ -624,7 +626,9 @@ class _ConversationListTileState extends State<_ConversationListTile> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final primaryColor = scheme.brightness == Brightness.dark
+        ? scheme.primaryContainer : scheme.primary;
     final selected = widget.selected;
     final mobile = widget.mobileSwipeActions;
     final contextHighlighted = _contextMenuOpen && !selected;
@@ -636,12 +640,12 @@ class _ConversationListTileState extends State<_ConversationListTile> {
     final backgroundColor = selected
         ? primaryColor
         : (contextHighlighted
-            ? Colors.white
+            ? AppearanceColors.surface(context, Colors.white)
             : _pressed
-                ? const Color(0xFFEFF4FF)
+                ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FF))
                 : widget.item.pinned
-                    ? const Color(0xFFEEF0F4) // 置顶行底纹，与对话页 AppBar 同色
-                    : Colors.white);
+                    ? AppearanceColors.surfaceContainerLow(context, const Color(0xFFEEF0F4)) // 置顶行底纹，与对话页 AppBar 同色
+                    : AppearanceColors.surface(context, Colors.white));
 
     final tile = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -657,6 +661,8 @@ class _ConversationListTileState extends State<_ConversationListTile> {
         ),
         decoration: BoxDecoration(
           color: backgroundColor,
+          gradient: selected && NightStyle.enabled(Theme.of(context).colorScheme)
+              ? NightStyle.panel(Theme.of(context).colorScheme, selected: true) : null,
           borderRadius: mobile || PlatformUtils.isMobile
               ? null
               : BorderRadius.circular(8),
@@ -706,8 +712,8 @@ class _ConversationListTileState extends State<_ConversationListTile> {
                             color: selected
                                 ? Colors.white
                                 : mobile
-                                    ? const Color(0xFF333333)
-                                    : const Color(0xFF101828),
+                                    ? AppearanceColors.onSurface(context, const Color(0xFF333333))
+                                    : AppearanceColors.onSurface(context, const Color(0xFF101828)),
                           ),
                         ),
                       ),
@@ -719,7 +725,7 @@ class _ConversationListTileState extends State<_ConversationListTile> {
                           size: 13,
                           color: selected
                               ? Colors.white70
-                              : const Color(0xFFB0B7C3),
+                              : AppearanceColors.onSurfaceVariant(context, const Color(0xFFB0B7C3)),
                         ),
                       ],
                       // 置顶 icon (与时间共行右侧)
@@ -730,7 +736,7 @@ class _ConversationListTileState extends State<_ConversationListTile> {
                           size: 13,
                           color: selected
                               ? Colors.white70
-                              : const Color(0xFFB0B7C3),
+                              : AppearanceColors.onSurfaceVariant(context, const Color(0xFFB0B7C3)),
                         ),
                       ],
                       const SizedBox(width: 6),
@@ -743,8 +749,8 @@ class _ConversationListTileState extends State<_ConversationListTile> {
                           color: selected
                               ? Colors.white70
                               : mobile
-                                  ? const Color(0xFF999999)
-                                  : const Color(0xFF98A2B3),
+                                  ? AppearanceColors.onSurfaceVariant(context, const Color(0xFF999999))
+                                  : AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
                           fontWeight:
                               mobile ? FontWeight.w400 : FontWeight.w500,
                         ),
@@ -783,8 +789,8 @@ class _ConversationListTileState extends State<_ConversationListTile> {
                                     : (selected
                                         ? Colors.white.withValues(alpha: 0.92)
                                         : mobile
-                                            ? const Color(0xFF999999)
-                                            : const Color(0xFF667085)),
+                                            ? AppearanceColors.onSurfaceVariant(context, const Color(0xFF999999))
+                                            : AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085))),
                               ),
                             ),
                           ),
@@ -898,7 +904,7 @@ class _AvatarState extends State<_Avatar> {
           child: Icon(
             widget.isUser ? Icons.person_rounded : Icons.smart_toy_rounded,
             size: 18,
-            color: const Color(0xFF667085),
+            color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
           ),
         ),
       ),

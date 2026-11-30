@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:zhiban_client/config/client_assets.dart';
 import 'package:zhiban_client/config/community_resources.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ typedef UiNetworkErrorBuilder = Widget Function(
     BuildContext context, String imageUrl, Object error);
 
 /// 统一封装的网络图片组件。
+/// - asset:// 引用共享包内置图片，离线加载，不进入网络或鉴权链路。
 /// - 默认 fadeIn/fadeOut 为 Duration.zero（无闪烁过渡）
 /// - 默认 placeholder / error 为同款浅色圆角预留块
 /// - 支持按场景覆写预留、错误态、alignment 与 imageBuilder
@@ -81,11 +83,15 @@ class _UiNetworkImageState extends State<UiNetworkImage> {
   }
 
   String get _resourceUrl => CommunityResources.imageUrl(widget.imageUrl);
+  String? get _assetPath => widget.imageUrl.startsWith('asset://assets/')
+      ? widget.imageUrl.substring('asset://'.length)
+      : null;
 
   void _resolveHeaders() {
     _headers = null;
     _headersFuture = null;
-    if (_resourceUrl != widget.imageUrl ||
+    if (_assetPath != null ||
+        _resourceUrl != widget.imageUrl ||
         CommunityResources.isOfficialImage(_resourceUrl)) {
       _headers = const {};
       return;
@@ -159,6 +165,27 @@ class _UiNetworkImageState extends State<UiNetworkImage> {
 
   @override
   Widget build(BuildContext context) {
+    final assetPath = _assetPath;
+    if (assetPath != null) {
+      final provider = AssetImage(assetPath, package: ClientAssets.packageName);
+      final image = widget.imageBuilder?.call(context, provider) ??
+          Image(
+            image: provider,
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            alignment: widget.alignment,
+            errorBuilder: (context, error, stackTrace) =>
+                widget.errorBuilder?.call(context, widget.imageUrl, error) ??
+                _defaultPlaceholder(),
+          );
+      return widget.clip
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              child: image,
+            )
+          : image;
+    }
     final headersFuture = _headersFuture;
     if (headersFuture != null) {
       return FutureBuilder<Map<String, String>>(

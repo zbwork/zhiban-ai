@@ -145,7 +145,13 @@ export class TurnTranslator {
   private onToolResult(ev: DshEvent): ZapFrame[] {
     const d = eventData<{ message?: DshMessage }>(ev);
     const out: ZapFrame[] = [];
-    for (const b of d.message?.content ?? []) {
+    // Harness 0.2 uses first-class tool-role messages. Preserve the previous
+    // block form as the Codex bridge and saved event streams still use it.
+    const results = d.message?.role === 'tool' && d.message.toolCallId
+      ? [{ type: 'tool-result', toolCallId: d.message.toolCallId,
+          isError: d.message.isError, content: d.message.content }]
+      : d.message?.content ?? [];
+    for (const b of results) {
       if (b.type !== 'tool-result' || !b.toolCallId) continue;
       const name = this.pendingTools.get(b.toolCallId);
       this.pendingTools.delete(b.toolCallId);

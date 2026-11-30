@@ -1,3 +1,5 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'add_provider_dialog.dart' show ProviderIcon;
@@ -55,7 +57,7 @@ class _ProviderListTileState extends State<ProviderListTile> {
     final background = widget.selected
         ? scheme.surfaceContainerHighest.withValues(alpha: 0.72)
         : widget.pressedFeedback && _pressed
-            ? const Color(0xFFEFF4FF)
+            ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FF))
             : _hovered
                 ? scheme.surfaceContainerHighest.withValues(alpha: 0.5)
                 : Colors.transparent;
@@ -72,10 +74,9 @@ class _ProviderListTileState extends State<ProviderListTile> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         child: Container(
           key: ValueKey('provider-list-tile-surface-${widget.name}'),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(8),
-          ),
+          decoration: widget.selected && NightStyle.enabled(scheme)
+              ? NightStyle.glass(scheme, BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)), selected: true)
+              : BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
           child: Stack(
             children: [
               GestureDetector(

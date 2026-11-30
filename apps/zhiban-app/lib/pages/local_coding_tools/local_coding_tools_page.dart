@@ -1,5 +1,13 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
+import '../../onboarding/usage_guide_button.dart';
+import 'package:zhiban_client/onboarding/task_guide_target.dart';
 import 'package:zhiban_client/config/app_config.dart';
-import 'local_coding_api_settings_dialog.dart';
+import 'local_coding_service_selection.dart';
+import 'package:zhiban_client/pages/model_service/providers/model_service_providers.dart';
+import 'package:zhiban_client/pages/model_service/models/ai_endpoint_type.dart';
+import 'package:zhiban_client/pages/model_service/widgets/add_provider_dialog.dart';
+import 'package:zhiban_ui/widgets/ui_select.dart';
 import 'package:zhiban_client/network/user_refresh.dart';
 
 import 'package:zhiban_client/config/client_assets.dart';
@@ -10,6 +18,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:zhiban_client/config/color_config.dart';
@@ -20,16 +29,11 @@ import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_too
 import 'package:zhiban_ui/widgets/ui_content_dialog.dart';
 import 'package:zhiban_ui/widgets/ui_dialog.dart';
 import 'package:zhiban_ui/widgets/ui_dialog_shell.dart';
-import 'package:zhiban_ui/widgets/ui_dropdown_menu.dart';
 import 'package:zhiban_client/widgets/ui/ui_page_bar.dart';
 import 'package:zhiban_ui/widgets/ui_sheet_header.dart';
 
-/// F31 §3.1（2026-09-09 晚简化）· 页面按厂商两张卡（Codex / Claude）。普通用户
-/// 不需要知道"命令行"和"桌面端"的区别：一张卡对应该厂商的两个 target，软件状态
-/// 一行汇总，"下载安装"一次装全部缺失形态，"查看系统要求"合成一个弹框，切换 /
-/// 恢复 / 修复 / 重新检测都是卡级；只有"打开"是一个下拉（打开 CLI / 打开桌面端）。
-///
-/// 每个 target 内部仍各算一个 [_RowState]，卡片角标与按钮由这些状态汇总得出。
+/// 每个厂商一张桌面应用卡。页面操作仅作用于桌面端；底层保留命令行
+/// 检测与共享配置兼容性检查，不从这里安装或管理命令行工具。
 enum _RowState {
   notInstalled, // 未安装
   installedOfficial, // 已安装 · 官方服务
@@ -43,13 +47,8 @@ enum _RowState {
   processing, // 处理中(有 running 操作 / compound 未结束 / 批处理项进行中)
 }
 
-// 卡片视觉(浅色):悬浮阴影与冷灰分隔线,取自浏览器样机「本地开发工具卡片排版」。
-const List<BoxShadow> _floatingCardShadow = [
-  BoxShadow(color: Color(0x0A0F172A), offset: Offset(0, 1), blurRadius: 2),
-  BoxShadow(color: Color(0x0F0F172A), offset: Offset(0, 6), blurRadius: 20),
-];
-const Color _cardHeadDividerColor = Color(0xFFE3E8F1);
-const Color _cardRowDividerColor = Color(0xFFEEF2F7);
+// Keep the loading state across page navigation until switching and verification finish.
+final _serviceSwitchesProvider = StateProvider<Set<LocalCodingVendor>>((ref) => {});
 
 class LocalCodingToolsPage extends ConsumerStatefulWidget {
   const LocalCodingToolsPage({super.key, this.apiSettingsSessionFactory});
@@ -76,11 +75,13 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(localCodingToolsProvider);
     final progress = ref.watch(localCodingInspectProgressProvider);
+    final switchingService = ref.watch(_serviceSwitchesProvider).isNotEmpty;
     final Widget body;
     if (state.hasError && !state.isLoading) {
       body = _ErrorState(
         message: _userMessage(state.error!),
-        onRetry: () => UserRefresh.run(() => ref.read(localCodingToolsProvider.notifier).reload()),
+        onRetry: () => UserRefresh.run(
+            () => ref.read(localCodingToolsProvider.notifier).reload()),
       );
     } else if (!state.hasValue) {
       // 首次进入还没有数据:卡片骨架 + 检测进度,不再整页转圈(2026-09-15)。
@@ -93,21 +94,32 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
       // 授权等其它整页操作仍用整页转圈。
       body = const Center(child: CupertinoActivityIndicator());
     } else {
-      body = _ToolsContent(data: state.value!, progress: progress,
+      body = _ToolsContent(
+          data: state.value!,
+          progress: progress,
           apiSettingsSessionFactory: widget.apiSettingsSessionFactory);
     }
-    return Scaffold(
-      backgroundColor: ColorConfig.pageBackground,
+    return NightBackdrop(child: Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.transparent : ColorConfig.pageBackground,
       appBar: UiPageBar(
         title: '本地开发工具',
-        backgroundColor: ColorConfig.pageBackground,
+        actions: const [UsageGuideButton()],
+        backgroundColor: AppearanceColors.surface(context, ColorConfig.pageBackground),
         // 一级页面(左侧导航直达),没有可返回的上一页,返回箭头点了没反应。
         showBackButton: false,
       ),
       body: SafeArea(
         child: Stack(
           children: [
-            Positioned.fill(child: body),
+            Positioned.fill(child: Opacity(opacity: switchingService ? 0 : 1,
+              child: ExcludeFocus(excluding: switchingService,
+                child: AbsorbPointer(absorbing: switchingService, child: body)))),
+            if (switchingService) ...[
+              Positioned.fill(child: ModalBarrier(dismissible: false,
+                color: Theme.of(context).colorScheme.surface.withValues(alpha: .9))),
+              const Positioned.fill(child: Center(child: CupertinoActivityIndicator(
+                key: ValueKey('local-tools-switch-loading'), radius: 14))),
+            ],
             // 操作完成提示浮在内容上方,不推动卡片(2026-09-15)。
             const Positioned(
               top: 8,
@@ -121,12 +133,13 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
 class _ToolsContent extends ConsumerWidget {
-  const _ToolsContent({required this.data, this.progress, this.apiSettingsSessionFactory});
+  const _ToolsContent(
+      {required this.data, this.progress, this.apiSettingsSessionFactory});
 
   final LocalCodingBridgeSessionFactory? apiSettingsSessionFactory;
 
@@ -143,26 +156,70 @@ class _ToolsContent extends ConsumerWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20, top: 4),
-                child: const _PageSubtitle(),
-              ),
-              // 2026-09-15 · 不再有页面顶部的持续横幅:「环境未开放」写在卡片上灰掉的
-              // 切换按钮旁;「服务端撤销待重试」是自动完成的后台事,不打扰用户。
+          child: Container(
+            decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .6)),
+            )),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              LayoutBuilder(builder: (context, constraints) {
+                if (constraints.maxWidth < 840) return const SizedBox.shrink();
+                final scheme = Theme.of(context).colorScheme;
+                return Container(
+                  margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                        scheme.primary.withValues(alpha: .07),
+                        scheme.surface),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: DefaultTextStyle(
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                    child: const _ToolColumns(
+                      identity: Text('工具'), version: Text('版本'), service: Text('模型服务'),
+                      connection: Text('服务连接'), actions: Text('操作')),
+                  ),
+                );
+              }),
               for (final vendor in LocalCodingVendor.values) ...[
-                _VendorCard(vendor: vendor, data: data, progress: progress,
-                    apiSettingsSessionFactory: apiSettingsSessionFactory),
-                const SizedBox(height: 16),
+                if (vendor != LocalCodingVendor.values.first)
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5))),
+                _VendorCard(
+                  vendor: vendor, data: data, progress: progress,
+                  apiSettingsSessionFactory: apiSettingsSessionFactory),
               ],
-            ],
+            ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// Header and tool rows share column widths; compact windows use labelled rows.
+class _ToolColumns extends StatelessWidget {
+  const _ToolColumns({required this.identity, required this.version,
+    required this.service, required this.connection, required this.actions});
+  final Widget identity, version, service, connection, actions;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Expanded(flex: 60, child: identity),
+      const SizedBox(width: 10),
+      SizedBox(width: 110, child: version),
+      const SizedBox(width: 10),
+      SizedBox(width: 196, child: service),
+      const SizedBox(width: 10),
+      SizedBox(width: 108, child: connection),
+      const SizedBox(width: 10),
+      SizedBox(width: 112, child: actions),
+    ]),
+  );
 }
 
 // 配置线索不能代替失败证据;新成功 operation 优先于之前批次的失败。
@@ -204,7 +261,7 @@ class _RowView {
   final _RowState state;
 
   /// 配置仍指向知办,但本环境的设备授权没了(退出过知办 / 切过环境 / 重装):
-  /// 换票必然失败,修复并重试会先重新接入。
+  /// 换票必然失败,修复配置会先重新接入。
   final bool authorizationLost;
 
   /// 真实验证失败且诊断提示代理可能有影响,才提供用户主动设置例外的入口。
@@ -245,7 +302,7 @@ class _RowView {
   }
 
   /// 需要处理的原因是你配置的模型服务自己拒绝了检测请求(503 过载、429 等,
-  /// 2026-09-15):修复并重试修不好,卡片说清原因、主按钮给「重新检测」。
+  /// 2026-09-15):修复配置修不好,卡片说清原因、主按钮给「重新检测」。
   /// 本机问题(安装损坏、授权失效、代理拦截、配置被改、切换没写完)优先。
   LocalCodingRelayFailure? get relayFailure {
     if (state != _RowState.needsAttention ||
@@ -283,8 +340,11 @@ class _RowView {
 }
 
 class _VendorCard extends ConsumerWidget {
-  const _VendorCard({required this.vendor, required this.data, this.progress,
-    this.apiSettingsSessionFactory});
+  const _VendorCard(
+      {required this.vendor,
+      required this.data,
+      this.progress,
+      this.apiSettingsSessionFactory});
 
   final LocalCodingBridgeSessionFactory? apiSettingsSessionFactory;
 
@@ -310,112 +370,41 @@ class _VendorCard extends ConsumerWidget {
     final batch = source?.batchFor(vendor);
     final rows = <_RowView>[
       if (source != null)
-        for (final target in vendor.targets)
+        for (final target in vendor.targets.where((target) => target.isDesktop))
           if (source.snapshot.hasTarget(target))
             _rowView(source, target, batch),
     ];
     final cardState = _resolveCardState(rows);
-    final meta = _brand(vendor);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      // 悬浮卡片(2026-09-15 用户在浏览器对比四种样式后选定):白底页面上去掉
-      // 描边、只留两层很淡的阴影;深色下阴影看不出,保留原描边。
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: dark
-            ? Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6))
-            : null,
-        boxShadow: dark ? null : _floatingCardShadow,
-      ),
-      padding: const EdgeInsets.all(24),
+    if (source != null && !inspecting) {
+      final tool = source.snapshot.tools[vendor.desktopTarget];
+      if (tool != null && !tool.resultUnreadable && tool.uiState != LocalCodingToolUiState.busy) {
+        TaskGuideScope.report(context, 'install.${vendor.name}',
+          tool.uiState != LocalCodingToolUiState.notInstalled &&
+          (tool.uiState != LocalCodingToolUiState.unsupported || tool.installedVersion.isNotEmpty));
+      }
+    }
+    return TaskGuideTarget(id: 'tool.${vendor.name}.card', child: Container(
+      color: scheme.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _BrandTile(brand: meta, size: 60, markSize: 34),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          meta.name,
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: scheme.onSurface,
-                                  ),
-                        ),
-                        const SizedBox(width: 8),
-                        const _FormFactorHint(),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      meta.subtitle,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              if (AppConfig.communityEdition)
-                TextButton.icon(
-                  onPressed: batch != null && !batch.done
-                      ? null
-                      : () async {
-                          final saved = await showLocalCodingApiSettings(
-                            context,
-                            vendor,
-                            sessionFactory: apiSettingsSessionFactory,
-                          );
-                          if (saved == true && context.mounted) {
-                            ref
-                                .read(localCodingToolsProvider.notifier)
-                                .refreshQuiet();
-                          }
-                        },
-                  icon: const Icon(CupertinoIcons.settings, size: 16),
-                  label: const Text('API 设置'),
-                ),
-              _StatusBadge(
-                state: cardState,
-                detecting: inspecting,
-                unreadable: rows
-                    .where((r) => r.installed)
-                    .every((r) => r.tool.resultUnreadable),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Divider(
-              color: dark
-                  ? scheme.outlineVariant.withValues(alpha: 0.4)
-                  : _cardHeadDividerColor,
-              height: 1),
-          const SizedBox(height: 6),
-          if (source == null)
-            _SkeletonCardBody(vendor: vendor, progress: progress!)
-          else
+          if (source == null) ...[
+            _ToolCardHeader(vendor: vendor),
+            _SkeletonCardBody(vendor: vendor, progress: progress!),
+          ] else
             _CardBody(
               vendor: vendor,
               rows: rows,
               cardState: cardState,
+              apiSettingsSessionFactory: apiSettingsSessionFactory,
               snapshot: source.snapshot,
               data: source,
               progress: inspecting ? progress : null,
             ),
         ],
       ),
-    );
+    ));
   }
 
   _RowView _rowView(
@@ -434,7 +423,8 @@ class _VendorCard extends ConsumerWidget {
     final authorizationLost = config.switchedToZhiban &&
         (AppConfig.communityEdition
             ? (snapshot.expectedProfileVersions[target] ?? '').isEmpty
-            : snapshot.registrationAvailable && !snapshot.authorizationConnected);
+            : snapshot.registrationAvailable &&
+                !snapshot.authorizationConnected);
     // Codex(reqwest)读 NO_PROXY;Claude 桌面端取模型列表走系统网络栈,只认系统
     // 代理的绕过名单(契约 §2.7,2026-09-18)。Claude 命令行不读系统代理,不受影响。
     final verificationFailure = _verificationFailure(op, batchItem);
@@ -475,22 +465,174 @@ class _VendorCard extends ConsumerWidget {
   }
 }
 
-/// 卡头 ⓘ:解释一张卡里装了什么。
-class _FormFactorHint extends StatelessWidget {
-  const _FormFactorHint();
+/// 卡片标题与服务选择共用一行；窄窗口自动换行。
+// Public BYOK metadata only: the selector never reads API keys. A revision match
+// prevents saved-but-not-applied settings from appearing as the active service.
+final _toolServiceInfoProvider = FutureProvider.autoDispose.family<
+    Map<String, dynamic>,
+    ({
+      LocalCodingVendor vendor,
+      String revision,
+      LocalCodingBridgeSessionFactory? factory
+    })>((ref, request) async {
+  final session =
+      await (request.factory ?? ProcessLocalCodingBridgeSessionFactory())
+          .open();
+  try {
+    return await session.byokSettings(target: request.vendor.cliTarget);
+  } finally {
+    await session.close();
+  }
+});
 
-  static const String message =
-      '知办会一起安装命令行版和桌面版：命令行版在终端里输入指令使用，桌面版是图形界面应用。打开时任选其一即可。';
+class _ToolCardHeader extends ConsumerWidget {
+  const _ToolCardHeader(
+      {required this.vendor,
+      this.serviceLabel = '检测中',
+      this.selectorOnly = false,
+      this.revision = '',
+      this.sessionFactory,
+      this.enabled = false,
+      this.guideApplied = false,
+      this.switching = false,
+      this.onSelected});
+
+  final LocalCodingVendor vendor;
+  final String serviceLabel;
+  final bool selectorOnly;
+  final String revision;
+  final LocalCodingBridgeSessionFactory? sessionFactory;
+  final bool enabled;
+  final bool guideApplied;
+  final bool switching;
+  final ValueChanged<String?>? onSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: message,
-      waitDuration: const Duration(milliseconds: 300),
-      child: Icon(CupertinoIcons.info_circle,
-          size: 16, color: scheme.onSurfaceVariant),
-    );
+    final meta = _brand(vendor);
+    final providers = ref.watch(modelProvidersProvider).value ?? const [];
+    final providerCatalog = ref.watch(modelCatalogProvider).value;
+    final enabledProviders = providers.where((p) => p.enabled).toList();
+    String? value =
+        serviceLabel == '官方服务' || serviceLabel == '—' ? 'official' : null;
+    if (serviceLabel.startsWith('自定义模型 API') && enabledProviders.isNotEmpty) {
+      final info = ref
+          .watch(_toolServiceInfoProvider(
+              (vendor: vendor, revision: revision, factory: sessionFactory)))
+          .value;
+      final catalog = ref.watch(modelCatalogProvider).value;
+      if (info != null &&
+          revision.isNotEmpty &&
+          info['profile_version'] == revision &&
+          catalog != null) {
+        final protocol = vendor == LocalCodingVendor.codex
+            ? AiEndpointType.openaiCompatible
+            : AiEndpointType.anthropicMessages;
+        final matches = enabledProviders.where((p) =>
+            catalog.localToolBaseUrlFor(p, protocol)?.replaceFirst(RegExp(r'/+$'), '') ==
+                (info['base_url'] as String?)?.replaceFirst(RegExp(r'/+$'), '') &&
+            p.models.any((m) => m.modelId == info['model']));
+        // Equal endpoints can belong to separate accounts. Do not guess.
+        if (matches.length == 1) value = 'provider:${matches.single.id}';
+      }
+    }
+    if (enabled && value != null) {
+      final beeSelected = enabledProviders.any((p) =>
+          p.catalogId == 'beebridge' && value == 'provider:${p.id}');
+      TaskGuideScope.report(context, 'apply.${vendor.name}', guideApplied && beeSelected);
+    }
+    final brand = Row(children: [
+      _BrandTile(brand: meta, size: 60, markSize: 34),
+      const SizedBox(width: 16),
+      Expanded(
+          child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Text(meta.name,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700, color: scheme.onSurface)),
+          ]),
+          const SizedBox(height: 4),
+          Text(meta.subtitle,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant)),
+        ],
+      )),
+    ]);
+    final guideScope = TaskGuideScope.maybeOf(context);
+    final beeProvider = enabledProviders.where((p) => p.catalogId == 'beebridge').firstOrNull;
+    final field = TaskGuideTarget(id: 'tool.${vendor.name}.service', child: UiSelect<String>(
+            key: ValueKey('tool-service-${vendor.name}'),
+            value: switching ? null : value,
+            enabled: enabled && !switching,
+            trailing: switching ? const CupertinoActivityIndicator(radius: 8)
+                : selectorOnly ? Icon(CupertinoIcons.chevron_down,
+                    size: 16, color: scheme.onSurfaceVariant) : null,
+            borderRadius: selectorOnly ? 6 : null,
+            height: selectorOnly ? 40 : 32,
+            placeholder: switching ? '切换中…' : serviceLabel,
+            menuWrapper: guideScope == null ? null : (child) => TaskGuideTarget(
+                id: 'tool.${vendor.name}.service.menu', scope: guideScope, child: child),
+            optionWrapper: guideScope == null ? null : (value, child) =>
+                value == 'provider:${beeProvider?.id}'
+                    ? TaskGuideTarget(id: 'tool.${vendor.name}.service.bee',
+                        scope: guideScope, child: child)
+                    : child,
+            options: [
+              UiSelectOption(value: 'official', label: '${meta.name} 官方账号',
+                leading: _BrandTile(brand: meta, size: 18, markSize: 14,
+                  opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1)),
+              for (var i = 0; i < enabledProviders.length; i++)
+                UiSelectOption(
+                    value: 'provider:${enabledProviders[i].id}',
+                    label: enabledProviders[i].name,
+                    leading: ProviderIcon(
+                      iconAssetPath: providerCatalog?.providers
+                          .where((entry) => entry.id == enabledProviders[i].catalogId)
+                          .firstOrNull?.iconAssetPath,
+                      name: enabledProviders[i].name,
+                      size: 18),
+                    separatorBefore: i == 0),
+              const UiSelectOption(
+                  value: 'add',
+                  label: '添加模型服务',
+                  icon: CupertinoIcons.add,
+                  separatorBefore: true),
+            ],
+            onChanged: (next) {
+              // The displayed value comes from the applied configuration, not a draft.
+              if (next != value) onSelected?.call(next);
+            },
+          ));
+    if (selectorOnly) return field;
+    final selector = Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('模型服务', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+      const SizedBox(width: 10),
+      SizedBox(width: 180, child: field),
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 650
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [brand, const SizedBox(height: 16), selector])
+              : Row(children: [
+                  Expanded(child: brand),
+                  const SizedBox(width: 20),
+                  selector
+                ])),
+      const SizedBox(height: 20),
+      Divider(
+          height: 1,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? scheme.outlineVariant.withValues(alpha: 0.4)
+              : scheme.outlineVariant.withValues(alpha: .5)),
+      const SizedBox(height: 6),
+    ]);
   }
 }
 
@@ -500,11 +642,13 @@ class _BrandTile extends StatelessWidget {
     required this.brand,
     required this.size,
     required this.markSize,
+    this.opticalScale = 1,
   });
 
   final _ToolBrand brand;
   final double size;
   final double markSize;
+  final double opticalScale;
 
   @override
   Widget build(BuildContext context) {
@@ -514,8 +658,15 @@ class _BrandTile extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: Image.asset(package: ClientAssets.packageName,
-            brand.appIcon, fit: BoxFit.contain),
+        child: Transform.scale(
+          scale: opticalScale,
+          child: Image.asset(
+            package: ClientAssets.packageName,
+            Theme.of(context).brightness == Brightness.dark &&
+                    brand.appIcon == 'assets/icons/providers/codex-app.png'
+                ? 'assets/icons/providers/codex-app-transparent.png'
+                : brand.appIcon,
+            fit: BoxFit.contain)),
       );
     }
     return Container(
@@ -575,7 +726,7 @@ class _CardFacts {
           if (r.state != _RowState.unsupported &&
               r.tool.installedVersion.trim().isNotEmpty)
             (
-              text: '${r.formLabel} ${r.tool.installedVersion.trim()}',
+              text: r.tool.installedVersion.trim(),
               upgradeTo: r.upgradable ? r.tool.availableVersion : '',
             ),
       ];
@@ -583,6 +734,12 @@ class _CardFacts {
   _Fact software() {
     final installedRows = _installedRows;
     if (installedRows.isEmpty) {
+      if (rows.any((r) =>
+          r.op?.kind == LocalCodingOperationKind.install &&
+          r.op?.state == LocalCodingOperationState.failed &&
+          !(r.op?.errorCode.endsWith('AUTHORIZATION_CANCELLED') ?? false))) {
+        return const _Fact('安装失败', _DotColor.error);
+      }
       return const _Fact('未安装', _DotColor.warning);
     }
     final damaged =
@@ -600,8 +757,6 @@ class _CardFacts {
           ? const _Fact('检测异常', _DotColor.error)
           : const _Fact('暂不支持', _DotColor.error);
     }
-    final usable =
-        installedRows.where((r) => r.state != _RowState.unsupported).toList();
     final missing = rows.where((r) => !r.installed).toList();
     // 有新版本由「版本」行的标签提示,这里不再重复。
     final suffix = <String>[
@@ -609,7 +764,7 @@ class _CardFacts {
       if (notSupported.isNotEmpty) '${_formsLabel(notSupported)}暂不支持',
       if (missing.isNotEmpty) '${_formsLabel(missing)}未安装',
     ];
-    final installedLabel = '已安装（${_formsLabel(usable)}）';
+    const installedLabel = '已安装';
     if (suffix.isEmpty) return _Fact(installedLabel, _DotColor.success);
     return _Fact('$installedLabel· ${suffix.join('，')}',
         unsupported.isNotEmpty ? _DotColor.warning : _DotColor.success);
@@ -641,7 +796,7 @@ class _CardFacts {
   _Fact connection() {
     switch (cardState) {
       case _RowState.notInstalled:
-        return const _Fact('未检测', _DotColor.muted);
+        return const _Fact('未连接', _DotColor.muted);
       case _RowState.processing:
         return _Fact(inspecting ? '正在验证' : '处理中', _DotColor.info);
       case _RowState.needsAttention:
@@ -691,7 +846,7 @@ class _CardFacts {
       case _RowState.switchedUnverified:
         return const _Fact('待检测', _DotColor.muted);
       case _RowState.configured:
-        return const _Fact('已配置自定义模型 API', _DotColor.success);
+        return const _Fact('正常', _DotColor.success);
       case _RowState.switched:
       case _RowState.installedOfficial:
       case _RowState.enableUnsupported:
@@ -703,121 +858,6 @@ class _CardFacts {
 
 enum _DotColor { success, warning, error, info, muted }
 
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({
-    required this.state,
-    this.detecting = false,
-    this.unreadable = false,
-  });
-
-  final _RowState state;
-
-  /// 这张卡正在检测(2026-09-15):压过其它状态显示「检测中」。
-  final bool detecting;
-
-  /// 暂不支持的形态全是"检测结果读不懂"(2026-09-15):角标显示「检测异常」。
-  final bool unreadable;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    late Color background;
-    late Color foreground;
-    late String label;
-    late IconData? icon;
-    switch (detecting ? _RowState.processing : state) {
-      case _RowState.switched:
-        background = const Color(0xFFDCFCE7);
-        foreground = const Color(0xFF15803D);
-        icon = CupertinoIcons.checkmark_alt_circle_fill;
-        label = '运行正常';
-        break;
-      case _RowState.configured:
-        background = const Color(0xFFDCFCE7);
-        foreground = const Color(0xFF15803D);
-        icon = CupertinoIcons.checkmark_alt_circle_fill;
-        label = '已配置';
-        break;
-      case _RowState.installedOfficial:
-      case _RowState.enableUnsupported:
-        background = const Color(0xFFDCFCE7);
-        foreground = const Color(0xFF15803D);
-        icon = CupertinoIcons.checkmark_alt_circle_fill;
-        label = '已安装';
-        break;
-      case _RowState.notInstalled:
-        background = const Color(0xFFF3F4F6);
-        foreground = const Color(0xFF92400E);
-        icon = CupertinoIcons.circle_fill;
-        label = '未安装';
-        break;
-      case _RowState.needsAttention:
-      case _RowState.componentMissing:
-        background = const Color(0xFFFEF3C7);
-        foreground = const Color(0xFFB45309);
-        icon = CupertinoIcons.exclamationmark_circle_fill;
-        label = '需要处理';
-        break;
-      case _RowState.switchedUnverified:
-        background = scheme.primary.withValues(alpha: 0.12);
-        foreground = scheme.primary;
-        icon = CupertinoIcons.time;
-        label = '待检测';
-        break;
-      case _RowState.processing:
-        background = scheme.primary.withValues(alpha: 0.12);
-        foreground = scheme.primary;
-        icon = null;
-        label = detecting ? '检测中' : '处理中';
-        break;
-      case _RowState.unsupported:
-        background = scheme.surfaceContainerHighest;
-        foreground = scheme.onSurfaceVariant;
-        icon = unreadable
-            ? CupertinoIcons.exclamationmark_circle_fill
-            : CupertinoIcons.minus_circle_fill;
-        label = unreadable ? '检测异常' : '暂不支持';
-        break;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: foreground),
-            const SizedBox(width: 6),
-          ] else ...[
-            const SizedBox(
-              width: 12,
-              height: 12,
-              child: CupertinoActivityIndicator(radius: 6),
-            ),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 卡片正文(2026-09-14 卡片改版,用户选定"操作跟着信息走"):四行信息,每行最
-/// 右边放改这一行的操作——软件状态 → 补装 / 系统要求 / 查看原因,版本 → 升级 /
-/// 版本行只有升级,当前服务 → 恢复官方配置,服务连接 → 诊断详情 / 重新检测;底部只留主按钮 +
-/// 「打开」和一句说明,需要处理时上方出橙色提示。所有动作都作用于该厂商的两个
-/// target;只有「打开」让用户选命令行还是桌面端。
 class _CardBody extends ConsumerStatefulWidget {
   const _CardBody({
     required this.vendor,
@@ -826,8 +866,10 @@ class _CardBody extends ConsumerStatefulWidget {
     required this.snapshot,
     required this.data,
     this.progress,
+    this.apiSettingsSessionFactory,
   });
 
+  final LocalCodingBridgeSessionFactory? apiSettingsSessionFactory;
   final LocalCodingVendor vendor;
   final List<_RowView> rows;
   final _RowState cardState;
@@ -842,8 +884,7 @@ class _CardBody extends ConsumerStatefulWidget {
 }
 
 class _CardBodyState extends ConsumerState<_CardBody> {
-  final GlobalKey _openAnchor = GlobalKey();
-
+  bool _switchingService = false;
   LocalCodingVendor get vendor => widget.vendor;
   List<_RowView> get rows => widget.rows;
   LocalCodingToolsSnapshot get snapshot => widget.snapshot;
@@ -852,9 +893,9 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   List<_RowView> get _missingRows => rows.where((r) => !r.installed).toList();
   List<_RowView> get _openableRows => rows.where((r) => r.openable).toList();
 
-  /// F31 §3.2.1 · 「一键配置工具 / 修复并重试」作用的形态:未安装、走官方服务、
+  /// F31 §3.2.1 · 「重新配置 / 修复配置」作用的形态:未安装、走官方服务、
   /// 需要处理(中转站拒绝的除外)、版本或能力不够但有升级 / 接管路径的。已接入且
-  /// 正常的不在内;来源不可信的不在内。
+  /// 正常的桌面端允许显式重新配置；来源不可信的安装不在内。
   List<_RowView> get _connectableRows => rows.where(_connectable).toList();
 
   bool _connectable(_RowView r) {
@@ -862,6 +903,9 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     switch (r.state) {
       case _RowState.notInstalled:
       case _RowState.installedOfficial:
+      case _RowState.configured:
+      case _RowState.switched:
+      case _RowState.switchedUnverified:
       case _RowState.componentMissing:
         return true;
       case _RowState.needsAttention:
@@ -871,8 +915,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
         // 桌面端因命令行过旧被连累的,命令行有路径它就跟着走(链先升命令行)。
         if (r.tool.canUpgrade || r.tool.canAdopt) return true;
         if (r.sharedConfigTooOld) {
-          final cli =
-              rows.where((x) => x.target == LocalCodingTarget.codexCli);
+          final cli = rows.where((x) => x.target == LocalCodingTarget.codexCli);
           return cli.isNotEmpty &&
               (cli.first.tool.canUpgrade || cli.first.tool.canAdopt);
         }
@@ -892,6 +935,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     if (!snapshot.registrationAvailable) return changesProgram;
     return true;
   }
+
   List<_RowView> get _switchedRows =>
       rows.where((r) => r.switchedToZhiban).toList();
   List<_RowView> get _restorableRows =>
@@ -903,44 +947,22 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   List<_RowView> get _upgradableRows =>
       rows.where((r) => r.upgradable).toList();
 
-  bool get _processing => widget.cardState == _RowState.processing;
+  bool get _processing => _switchingService || widget.cardState == _RowState.processing;
 
   bool get _inspecting => widget.progress != null;
 
-  /// 检测中且安装与配置还没按本次检测填上:软件状态 / 版本 / 当前服务行变淡。
-  bool get _configStale =>
-      _inspecting && !widget.progress!.configRead(vendor);
+  /// 检测中且安装与配置还没按本次检测填上:软件状态 / 版本行变淡。
+  bool get _configStale => _inspecting && !widget.progress!.configRead(vendor);
 
   /// 当前这一步是不是在查这张卡(是则变淡的行尾显示「检测中」)。
   bool get _checkingThisCard =>
       _inspecting && widget.progress!.current?.vendor == vendor;
 
-  /// 服务连接行的时间:上次真正验证连通的时间(Bridge 记录的 L3 / 桌面端 L2),
-  /// 取该卡已切换形态里最近的一次。只在连接正常时显示;读本机状态(进页面静默
-  /// 刷新、操作结束)不算检测,不会把它刷成"刚刚"(2026-09-15 用户反馈)。
-  DateTime? get _lastVerifiedAt {
-    if (widget.cardState != _RowState.switched &&
-        widget.cardState != _RowState.configured) {
-      return null;
-    }
-    DateTime? latest;
-    for (final row in rows) {
-      if (!row.installed) continue;
-      final raw = row.config.switchedToZhiban
-          ? row.config.globalLastVerifiedAt
-          : row.config.configured
-              ? row.config.lastVerifiedAt
-              : '';
-      final at = DateTime.tryParse(raw)?.toLocal();
-      if (at != null && (latest == null || at.isAfter(latest))) latest = at;
-    }
-    return latest;
-  }
-
   /// 这些问题需要用户处理后重新检测,自动接入或修复不能解决。
   bool get _recheckOnly =>
       _attentionRows.isNotEmpty &&
-      _attentionRows.every((r) => r.relayFailure != null || r.config.pathUnsafe);
+      _attentionRows
+          .every((r) => r.relayFailure != null || r.config.pathUnsafe);
 
   /// 需要处理的是安装损坏:诊断详情挂在软件状态行,否则挂在服务连接行。
   bool get _attentionIsDamage =>
@@ -954,9 +976,76 @@ class _CardBodyState extends ConsumerState<_CardBody> {
         rows: rows, cardState: widget.cardState, inspecting: _inspecting);
     final versions = facts.versions();
     final versionActions = _versionActions(context);
-    final notice = _notice();
+    final notice = _switchingService ? null : _notice();
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (constraints.maxWidth >= 800) {
+          final meta = _brand(vendor);
+          final software = facts.software();
+          final note = notice ?? _note();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 84),
+              child: _ToolColumns(
+                identity: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  _BrandTile(brand: meta, size: 44, markSize: 26,
+                    opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text(meta.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: _dotColor(software.tone, scheme).withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(5)),
+                        child: Text(software.value, style: TextStyle(fontSize: 14,
+                          color: _dotColor(software.tone, scheme))),
+                      ),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text(meta.subtitle, style: TextStyle(fontSize: 14, height: 1.4, color: scheme.onSurfaceVariant.withValues(alpha: .85))),
+                    ..._softwareActions(context),
+                  ])),
+                ]),
+                version: Opacity(opacity: _configStale ? .5 : 1,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    if (versions.isEmpty) const Text('—'),
+                    for (final version in versions) ...[
+                      Text('v${version.text}', style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant)),
+                      if (version.upgradeTo.isNotEmpty)
+                        Text('新版本 ${version.upgradeTo}', style: TextStyle(fontSize: 13, color: scheme.primary)),
+                    ],
+                    ...versionActions,
+                  ])),
+                service: _ToolCardHeader(
+                  vendor: vendor, selectorOnly: true,
+                  serviceLabel: facts.service().value,
+                  revision: rows.any((r) => r.config.switchedToZhiban && r.config.globalSwitched && !r.config.globalDrifted)
+                    ? snapshot.expectedProfileVersions[rows.first.target] ?? '' : '',
+                  switching: _switchingService,
+                  sessionFactory: widget.apiSettingsSessionFactory,
+                  enabled: !_processing && !_inspecting,
+                  guideApplied: rows.any((r) => r.config.switchedToZhiban && r.config.globalVerifiedL2 && !r.config.globalDrifted && !r.needsRepair),
+                  onSelected: _selectService,
+                ),
+                connection: _connectionStatus(context, facts),
+                actions: _inspecting ? const SizedBox.shrink() : FilledButtonTheme(
+                  data: FilledButtonThemeData(style: FilledButton.styleFrom(
+                    backgroundColor: _toolActionColor(scheme),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)).copyWith(
+                    backgroundBuilder: NightStyle.enabled(scheme) ? NightStyle.buttonBackground : null,
+                    foregroundColor: NightStyle.enabled(scheme) ? const WidgetStatePropertyAll(Colors.white) : null)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+                    children: [for (final button in _footerButtons(context, listStyle: true))
+                      Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: button)])),
+              ),
+            ),
+            if (note != null) Padding(padding: const EdgeInsets.only(top: 12), child: _NoticeStrip(text: note)),
+            if (_inspecting) _CardInspectPanel(vendor: vendor, progress: widget.progress!),
+          ]);
+        }
         final wide = constraints.maxWidth >= 560;
         final lines = <Widget>[
           _InfoRow(
@@ -964,29 +1053,20 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             wide: wide,
             stale: _configStale,
             checking: _configStale && _checkingThisCard,
-            value: _FactText(facts.software()),
+            value: _FactText(facts.software(), softwareStatus: true),
             actions: [
               ..._softwareActions(context),
               // 没有已知版本号时不显示「版本」行,版本操作挂到软件状态行。
               if (versions.isEmpty) ...versionActions,
             ],
           ),
-          if (versions.isNotEmpty)
-            _InfoRow(
-              label: '版本',
-              wide: wide,
-              stale: _configStale,
-              checking: _configStale && _checkingThisCard,
-              value: _VersionValue(versions),
-              actions: versionActions,
-            ),
           _InfoRow(
-            label: '当前服务',
+            label: '版本',
             wide: wide,
             stale: _configStale,
             checking: _configStale && _checkingThisCard,
-            value: _FactText(facts.service()),
-            actions: _serviceActions(context),
+            value: versions.isEmpty ? const Text('—') : _VersionValue(versions),
+            actions: versionActions,
           ),
           _InfoRow(
             label: '服务连接',
@@ -994,16 +1074,31 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             // 服务连接是这张卡的最后一步(Codex 还要查网络与代理)。
             stale: _inspecting,
             checking: _checkingThisCard,
-            value: _ConnectionValue(
-              fact: facts.connection(),
-              verifiedAt: _lastVerifiedAt,
-            ),
-            actions: _connectionActions(context),
+            value: _connectionStatus(context, facts),
+            actions: const [],
           ),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _ToolCardHeader(
+              vendor: vendor,
+              serviceLabel: facts.service().value,
+              // Bridge marks globalDrifted when the saved BYOK revision differs
+              // from the applied global revision. Overlay profileVersion is a
+              // separate configuration and can be empty after a global switch.
+              revision: rows.any((r) => r.config.switchedToZhiban &&
+                      r.config.globalSwitched && !r.config.globalDrifted)
+                  ? snapshot.expectedProfileVersions[rows.first.target] ?? ''
+                  : '',
+              switching: _switchingService,
+              sessionFactory: widget.apiSettingsSessionFactory,
+              enabled: !_processing && !_inspecting,
+              guideApplied: rows.any((r) => r.config.switchedToZhiban &&
+                  r.config.globalVerifiedL2 && !r.config.globalDrifted &&
+                  !r.needsRepair),
+              onSelected: _selectService,
+            ),
             for (var i = 0; i < lines.length; i++) ...[
               lines[i],
               if (i != lines.length - 1)
@@ -1011,7 +1106,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
                   height: 1,
                   color: Theme.of(context).brightness == Brightness.dark
                       ? scheme.outlineVariant.withValues(alpha: 0.25)
-                      : _cardRowDividerColor,
+                      : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .3),
                 ),
             ],
             const SizedBox(height: 16),
@@ -1030,20 +1125,20 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     );
   }
 
-  /// 需要处理时底部上方的橙色提示:点名哪个形态、为什么、修复并重试会做什么。
+  /// 需要处理时底部上方的橙色提示:点名哪个形态、为什么、修复配置会做什么。
   String? _notice() {
     switch (widget.cardState) {
       case _RowState.needsAttention:
       case _RowState.componentMissing:
-        return _rowHint(_attentionRows.first) ?? '有形态需要处理，可点「修复并重试」。';
+        return _rowHint(_attentionRows.first) ?? '有形态需要处理，可点「修复配置」。';
       default:
         return null;
     }
   }
 
   /// 底部按钮旁的一句说明;不重复信息行里已经写明的内容。
-  String _note() {
-    final name = localCodingVendorName(vendor);
+  String? _note() {
+    if (_switchingService) return null;
     // 这个包没带知办接入参数(多见于开发 / 测试包):切换按钮灰掉,说明为什么。
     if (!snapshot.registrationAvailable &&
         _connectableRows.isNotEmpty &&
@@ -1055,11 +1150,11 @@ class _CardBodyState extends ConsumerState<_CardBody> {
         return '正在处理，可点击「查看进度」查看当前阶段。';
       case _RowState.needsAttention:
       case _RowState.componentMissing:
-        return _rowHint(_attentionRows.first) ?? '有形态需要处理，可点「修复并重试」。';
+        return _rowHint(_attentionRows.first) ?? '有形态需要处理，可点「修复配置」。';
       case _RowState.unsupported:
         return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持知办接入。';
       case _RowState.notInstalled:
-        return '安装后自动接入自定义模型 API，使用你填写的模型服务 $name；命令行版与桌面版会一起安装。';
+        return null;
       case _RowState.switched:
       case _RowState.configured:
         // 检测是靠备用模型通过的(契约 §2.7 L3 备用模型):服务可用,但用户配置的
@@ -1071,7 +1166,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             return '${localCodingTargetName(row.target)}：${localCodingModelWarningText(warning)}';
           }
         }
-        return '原配置已安全备份，随时可以恢复官方配置';
+        return null;
       case _RowState.switchedUnverified:
         return '已切换为自定义模型 API，尚未检测服务连接';
       case _RowState.enableUnsupported:
@@ -1083,7 +1178,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
           return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持知办接入。';
         }
         // 版本 / 能力不够又没有升级或接管路径的形态:说明怎么办;有路径的由接入链
-        // 顺手升,写在 _connectNote 里。
+        // 在确认框中列出升级计划。
         final stuck = rows.where(
             (r) => r.state == _RowState.enableUnsupported && !_connectable(r));
         if (stuck.isNotEmpty && _switchedRows.isEmpty) {
@@ -1092,25 +1187,8 @@ class _CardBodyState extends ConsumerState<_CardBody> {
         if (_switchedRows.isNotEmpty && _connectableRows.isEmpty) {
           return '部分形态已接入自定义模型 API；其余形态暂不支持，可随时恢复官方配置';
         }
-        return _connectNote();
+        return null;
     }
-  }
-
-  /// 「一键配置工具」旁的说明:接入时会先做什么(升级 / 接管到哪个版本)。
-  String _connectNote() {
-    final notifier = ref.read(localCodingToolsProvider.notifier);
-    final changes = <String>[];
-    for (final r in _connectableRows) {
-      final plan = notifier.connectPlanFor(r.target);
-      if (plan.action == LocalCodingProgramAction.upgrade ||
-          plan.action == LocalCodingProgramAction.adopt) {
-        changes.add('${r.formLabel}升级到 ${plan.toVersion}');
-      }
-    }
-    if (changes.isNotEmpty) {
-      return '接入时会先把${changes.join('、')}，之后使用你填写的模型服务自定义模型 API';
-    }
-    return '接入自定义模型 API 后使用你填写的模型服务';
   }
 
   Widget _footer(BuildContext context,
@@ -1151,16 +1229,17 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   }
 
   /// 底部按钮(F31 §3.2.1,2026-09-17):主按钮按卡状态取值,不再按功能开关堆 if。
-  /// 「一键配置工具」和「修复并重试」跑的是同一条链;中转站拒绝、已切换待检测只给
+  /// 切换服务统一走下拉菜单；异常时提供「修复配置」。中转站拒绝、已切换待检测只给
   /// 「重新检测」;运行正常没有主操作,「打开」实心。
-  List<Widget> _footerButtons(BuildContext context) {
+  List<Widget> _footerButtons(BuildContext context, {bool listStyle = false}) {
+    if (_switchingService) return const [];
     final notifier = ref.read(localCodingToolsProvider.notifier);
     if (_processing) {
       final cancellable = rows.any((r) => r.op?.cancellable == true);
       return [
         _actionButton(context,
             label: '查看进度',
-            icon: CupertinoIcons.chart_bar_alt_fill,
+            icon: listStyle ? null : CupertinoIcons.chart_bar_alt_fill,
             onPressed: () => _openProgress(context),
             variant: _ButtonVariant.filled),
         if (cancellable)
@@ -1177,32 +1256,34 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     final specs =
         <({String label, IconData? icon, VoidCallback? onPressed, Key? key})>[];
     final primary = _primaryAction(context);
-    if (primary != null) specs.add(primary);
+    final openFirst = _openableRows.isNotEmpty &&
+        {
+          _RowState.installedOfficial,
+          _RowState.configured,
+          _RowState.switched,
+          _RowState.enableUnsupported
+        }.contains(widget.cardState);
+    if (primary != null && !openFirst) specs.add(primary);
     if (_openableRows.isNotEmpty) {
-      final single = _openableRows.length == 1 ? _openableRows.first : null;
+      final desktop = _openableRows.first;
       specs.add((
-        label: single == null
-            ? '打开'
-            : (single.target.isDesktop ? '打开桌面端' : '打开 CLI'),
-        icon: single == null
-            ? CupertinoIcons.chevron_down
-            : CupertinoIcons.arrow_up_right_square,
-        onPressed: single == null
-            ? () => _openMenu(context)
-            : () => _openApp(context, single.target),
-        key: _openAnchor,
+        label: '打开桌面端',
+        icon: listStyle ? null : CupertinoIcons.arrow_up_right_square,
+        onPressed: () => _openApp(context, desktop.target),
+        key: null,
       ));
     }
+    if (primary != null && openFirst) specs.add(primary);
     return [
       for (var i = 0; i < specs.length; i++)
-        _actionButton(
+        TaskGuideTarget(id: 'tool.${vendor.name}.${specs[i].label == '打开桌面端' ? 'open' : 'install'}', child: _actionButton(
           context,
           key: specs[i].key,
           label: specs[i].label,
-          icon: specs[i].icon,
+          icon: listStyle ? null : specs[i].icon,
           onPressed: specs[i].onPressed,
           variant: i == 0 ? _ButtonVariant.filled : _ButtonVariant.outlined,
-        ),
+        )),
     ];
   }
 
@@ -1217,8 +1298,6 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     );
     switch (widget.cardState) {
       case _RowState.processing:
-      case _RowState.switched:
-      case _RowState.configured:
       case _RowState.unsupported:
         return null;
       // 「已切换，尚未检测服务连接」:说明文字要的下一步就是检测。
@@ -1229,22 +1308,26 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       case _RowState.componentMissing:
         if (_recheckOnly) return recheck;
         return (
-          label: '修复并重试',
+          label: '修复配置',
           icon: CupertinoIcons.wrench_fill,
           onPressed: _connectEnabled ? () => _repairAll(context) : null,
           key: null,
         );
       case _RowState.notInstalled:
-      case _RowState.installedOfficial:
-      case _RowState.enableUnsupported:
-        if (_connectableRows.isEmpty) return null;
         return (
-          label: '一键配置工具',
-          icon: CupertinoIcons.bolt_fill,
+          label: '安装桌面端',
+          icon: CupertinoIcons.arrow_down_to_line,
           onPressed:
-              _connectEnabled ? () => _confirmAndConnect(context) : null,
+              snapshot.canInstall && !rows.any((r) => r.config.pathUnsafe)
+                  ? () => _installDesktop(context)
+                  : null,
           key: null,
         );
+      case _RowState.switched:
+      case _RowState.configured:
+      case _RowState.installedOfficial:
+      case _RowState.enableUnsupported:
+        return null;
     }
   }
 
@@ -1252,7 +1335,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   /// 此前已切换卡片弹进度弹框)。结果用顶部浮动通知。
   VoidCallback _recheckPressed(BuildContext context) {
     final notifier = ref.read(localCodingToolsProvider.notifier);
-    return () => notifier.recheckVendor(vendor);
+    return () => notifier.recheckVendor(vendor, desktopOnly: true);
   }
 
   Widget _diagnosticsLink(BuildContext context) => _RowLink(
@@ -1264,24 +1347,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
 
   List<Widget> _softwareActions(BuildContext context) {
     if (_processing || _inspecting) return const [];
-    final installableMissingRows =
-        _missingRows.where((r) => !r.config.pathUnsafe).toList();
     return [
-      if (_installedRows.isNotEmpty && installableMissingRows.isNotEmpty)
-        _RowLink(
-          // 已装了一种形态时点名补装哪一种,别让人以为要重装已有的那份。
-          label: '安装${installableMissingRows.map((r) => r.formLabel).join(' + ')}',
-          onPressed: snapshot.canInstall
-              ? () => _connect(context, installableMissingRows, confirm: true)
-              : null,
-        ),
-      if (_missingRows.isNotEmpty)
-        _RowLink(
-          label: '查看系统要求',
-          onPressed: snapshot.canRequirements
-              ? () => _showRequirements(context)
-              : null,
-        ),
       if (_unsupportedRows.isNotEmpty && _attentionRows.isEmpty)
         _RowLink(
           label: '查看原因',
@@ -1308,24 +1374,24 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     ];
   }
 
-  List<Widget> _serviceActions(BuildContext context) {
-    if (_processing || _inspecting || _restorableRows.isEmpty) return const [];
-    return [
-      _RowLink(
-        label: '恢复官方配置',
-        onPressed: () => _confirmAndRestore(context),
-      ),
-    ];
-  }
-
-  List<Widget> _connectionActions(BuildContext context) {
-    if (_processing || _inspecting) return const [];
-    return [
-      if (_attentionRows.isNotEmpty && !_attentionIsDamage)
-        _diagnosticsLink(context),
-      if (widget.cardState != _RowState.switchedUnverified && !_recheckOnly)
-        _RowLink(label: '重新检测', onPressed: _recheckPressed(context)),
-    ];
+  Widget _connectionStatus(BuildContext context, _CardFacts facts) {
+    final fact = facts.connection();
+    final busy = _inspecting || _processing;
+    final abnormal = fact.tone == _DotColor.error || fact.tone == _DotColor.warning;
+    final details = <String>{
+      fact.value,
+      for (final row in _attentionRows)
+        if (_rowHint(row) case final String hint) hint,
+    }.join('\n');
+    return _ConnectionValue(
+      fact: busy ? const _Fact('检测中', _DotColor.info)
+          : abnormal ? const _Fact('异常', _DotColor.error) : fact,
+      reason: !busy && abnormal ? details : null,
+      onDetails: !busy && abnormal && _attentionRows.isNotEmpty && snapshot.canDiagnose
+          ? () => _showDiagnostics(context, _attentionRows.first.target) : null,
+      checking: busy,
+      onRecheck: busy ? null : _recheckPressed(context),
+    );
   }
 
   // ─── 交互实现 ───────────────────────────────────────────────
@@ -1339,27 +1405,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
         ],
       );
 
-  /// 「打开」下拉:命令行 / 桌面端任选。
-  Future<void> _openMenu(BuildContext context) async {
-    final picked = await showUiDropdownMenuBelow<LocalCodingTarget>(
-      context: context,
-      anchorKey: _openAnchor,
-      items: [
-        for (final row in _openableRows)
-          UiDropdownMenuItem(
-            value: row.target,
-            label: row.target.isDesktop ? '打开桌面端' : '打开 CLI',
-            icon: row.target.isDesktop
-                ? CupertinoIcons.macwindow
-                : CupertinoIcons.chevron_left_slash_chevron_right,
-          ),
-      ],
-    );
-    if (picked == null || !context.mounted) return;
-    await _openApp(context, picked);
-  }
-
-  /// 「打开 CLI / 打开桌面端」:按用户自己的全局配置启动,不选项目、不改配置。
+  /// 按用户自己的全局配置打开桌面端，不改配置。
   Future<void> _openApp(BuildContext context, LocalCodingTarget target) async {
     final error =
         await ref.read(localCodingToolsProvider.notifier).openApp(target);
@@ -1369,7 +1415,8 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       return;
     }
     final name = localCodingTargetName(target);
-    BotToast.showText(text: target.isDesktop ? '已打开 $name' : '已在系统终端打开 $name');
+    TaskGuideScope.report(context, 'open.${vendor.name}', true);
+    BotToast.showText(text: '已打开 $name');
   }
 
   /// 「升级到 x.y.z」:对每个可升级形态依次升级;已切换态升级后自动重新检测连接。
@@ -1420,25 +1467,20 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     await dialog;
   }
 
-  /// 「一键配置工具」(F31 §3.2.1):链前只弹一次确认框,列这次要做的事(升级 / 接管
-  /// 到哪个版本、备份并改写配置、桌面端要不要先退出);确认后整条链在进度弹框里跑。
-  /// 首次接入保持用户网络设置,真实请求失败后才提供代理诊断与修复。
-  Future<void> _confirmAndConnect(BuildContext context) => _connect(
-        context,
-        _connectableRows,
-        confirm: true,
-      );
-
   Future<void> _connect(
     BuildContext context,
     List<_RowView> rows, {
     required bool confirm,
+    bool forceConfig = false,
   }) async {
     final targets = [for (final r in rows) r.target];
     if (targets.isEmpty) return;
     final notifier = ref.read(localCodingToolsProvider.notifier);
     if (confirm) {
-      final plans = {for (final t in targets) t: notifier.connectPlanFor(t)};
+      final plans = {
+        for (final t in targets)
+          t: notifier.connectPlanFor(t, forceConfig: forceConfig)
+      };
       final ok = await showDialog<bool>(
         context: context,
         builder: (_) => _ConnectConfirmDialog(
@@ -1448,8 +1490,18 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       );
       if (ok != true || !context.mounted) return;
     }
+    final programTargets = targets
+        .where((t) =>
+            notifier.connectPlanFor(t).action ==
+            LocalCodingProgramAction.install)
+        .toList();
+    if (programTargets.isNotEmpty &&
+        (!await _checkInstallation(context, programTargets) ||
+            !context.mounted)) {
+      return;
+    }
     // 批处理在 provider 里同步建立;进度弹框自己观察批处理 / compound / operation。
-    final run = notifier.connectTargets(targets);
+    final run = notifier.connectTargets(targets, forceConfig: forceConfig);
     final dialog = _showBatchDialog(context, vendor);
     final error = await run;
     if (error != null && context.mounted) {
@@ -1464,23 +1516,38 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     final ok = await showUiConfirmDialog(
       context,
       title: '恢复官方配置',
-      description:
-          '将按切换时的备份恢复 $names 原有配置，之后使用官方服务。知办不再自动更新版本，已安装的版本保留。',
+      description: '将按切换时的备份恢复 $names 原有配置，之后使用官方服务。知办不再自动更新版本，已安装的版本保留。',
       confirmLabel: '恢复',
     );
     if (!ok || !context.mounted) return;
     final notifier = ref.read(localCodingToolsProvider.notifier);
-    // 批处理在 provider 里同步建立;进度弹框按形态显示恢复进度,完成后自动关闭。
-    final run = notifier.restoreTargets(targets);
-    final dialog = _showBatchDialog(context, vendor);
-    final error = await run;
-    if (error != null && context.mounted) {
-      BotToast.showText(text: _userMessage(error));
-    }
-    await dialog;
+    await _duringServiceSwitch(() async {
+      final error = await notifier.restoreTargets(targets);
+      if (!mounted) return;
+      if (error != null) BotToast.showText(text: _userMessage(error));
+      final restored = error == null &&
+          ref.read(localCodingToolsProvider).value?.batchFor(vendor)?.allSucceeded == true;
+      if (restored) {
+        notifier.dismissBatch(vendor);
+        ref.invalidate(_toolServiceInfoProvider);
+        await notifier.recheckVendor(vendor, desktopOnly: true);
+      }
+    });
   }
 
-  /// 「修复并重试」:跑的是同一条接入链,每步自己判断要不要做。要重装 / 换版本时
+  Future<void> _duringServiceSwitch(Future<void> Function() action) async {
+    final loading = ref.read(_serviceSwitchesProvider.notifier);
+    loading.state = {...loading.state, vendor};
+    setState(() => _switchingService = true);
+    try {
+      await action();
+    } finally {
+      if (loading.mounted) loading.state = {...loading.state}..remove(vendor);
+      if (mounted) setState(() => _switchingService = false);
+    }
+  }
+
+  /// 「修复配置」:跑的是同一条接入链,每步自己判断要不要做。要重装 / 换版本时
   /// 弹一次确认(桌面端要先退出应用),只是重写配置 / 重新验证就直接跑;代理拦截
   /// 先设例外(契约 §2.7 network.*)。中转站拒绝或路径不安全的形态只重新检测。
   Future<void> _repairAll(BuildContext context) async {
@@ -1532,23 +1599,79 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     );
   }
 
-  /// 「查看系统要求」:所有缺失形态合成一个弹框,按形态分节。
-  Future<void> _showRequirements(BuildContext context) async {
-    final notifier = ref.read(localCodingToolsProvider.notifier);
-    final items = <LocalCodingRequirements>[];
-    for (final row in _missingRows) {
-      final requirements = await notifier.requirements(row.target);
-      if (requirements != null) items.add(requirements);
+  Future<void> _installDesktop(BuildContext context) async {
+    final targets = _missingRows.map((r) => r.target).toList();
+    if (targets.isEmpty) return;
+    if (!await _checkInstallation(context, targets) || !context.mounted) return;
+    final run =
+        ref.read(localCodingToolsProvider.notifier).installTargets(targets);
+    final dialog = _showBatchDialog(context, vendor);
+    final error = await run;
+    if (error != null && context.mounted) {
+      BotToast.showText(text: _userMessage(error));
     }
-    if (!context.mounted) return;
-    if (items.isEmpty) {
-      BotToast.showText(text: '暂时无法读取系统要求');
-      return;
+    await dialog;
+  }
+
+  Future<void> _selectService(String? value) async {
+    if (value == null || _processing || _inspecting) return;
+    if (value == 'add') {
+      final created = await showCreateModelServiceDialog(context, ref);
+      if (created != null && mounted) {
+        BotToast.showText(text: '模型服务已保存并启用');
+      }
+    } else if (value == 'official') {
+      if (_restorableRows.isNotEmpty) {
+        await _confirmAndRestore(context);
+      } else if (_CardFacts(rows: rows, cardState: widget.cardState)
+                  .service()
+                  .value !=
+              '官方服务' &&
+          _installedRows.isNotEmpty) {
+        BotToast.showText(text: '当前配置未由知办管理，无法自动恢复；请在桌面应用中切换官方服务');
+      }
+    } else if (value.startsWith('provider:')) {
+      final configurable = rows.where((r) => r.installed &&
+          !r.config.pathUnsafe && !r.sharedConfigTooOld &&
+          r.state != _RowState.unsupported && r.tool.supportsEnable).toList();
+      if (configurable.isEmpty) {
+        BotToast.showText(text: _installedRows.isEmpty
+            ? '请先安装桌面端，再切换模型服务'
+            : '当前桌面端暂不支持切换，请先处理卡片提示的问题');
+        return;
+      }
+      final notifier = ref.read(localCodingToolsProvider.notifier);
+      await _duringServiceSwitch(() async {
+      try {
+        final name = await prepareLocalCodingService(
+            vendor: vendor, providerId: value.substring('provider:'.length),
+            store: ref.read(modelServiceStoreProvider),
+            sessionFactory: widget.apiSettingsSessionFactory ??
+                ProcessLocalCodingBridgeSessionFactory());
+        if (!mounted) return;
+        final error = await notifier.connectTargets(
+            configurable.map((r) => r.target).toList(), forceConfig: true,
+            successTitle: '已切换为 $name');
+        if (!mounted) return;
+        ref.invalidate(_toolServiceInfoProvider);
+        final batch = ref.read(localCodingToolsProvider).value?.batchFor(vendor);
+        if (error != null) {
+          BotToast.showText(text: _userMessage(error));
+        } else if (batch?.allSucceeded != true) {
+          BotToast.showText(text: '切换未完成，请稍后重试');
+        }
+        final verificationFailed = configurable.any((row) {
+          final compound = ref.read(localCodingToolsProvider).value?.compoundFor(row.target);
+          return compound?.failed == true && compound?.phase == LocalCodingCompoundPhase.verify;
+        });
+        if (!verificationFailed) notifier.dismissBatch(vendor);
+      } on LocalCodingServiceSelectionException catch (error) {
+        if (mounted) BotToast.showText(text: error.message);
+      } catch (_) {
+        if (mounted) BotToast.showText(text: '切换失败，请检查模型服务和本地配置目录权限后重试');
+      }
+      });
     }
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _RequirementsDialog(vendor: vendor, items: items),
-    );
   }
 
   Future<void> _showDiagnostics(
@@ -1596,17 +1719,17 @@ String? _rowHint(_RowView row) {
         return '切换未完成，$name 原有配置已保留，可重试';
       }
       if (row.authorizationLost) {
-        return '$name 的设备授权已失效（可能退出过知办、切换过环境或重装过），点「修复并重试」重新接入';
+        return '$name 的设备授权已失效（可能退出过知办、切换过环境或重装过），点「修复配置」重新接入';
       }
       if (row.proxyRepairSuggested) {
         final via =
             row.proxyEndpoint.isEmpty ? '系统代理' : '系统代理（${row.proxyEndpoint}）';
-        return '$name 请求你配置的模型服务失败，可能受$via影响；可点「修复并重试」尝试为你配置的模型服务设置代理例外，或先重新检测';
+        return '$name 请求你配置的模型服务失败，可能受$via影响；可点「修复配置」尝试为你配置的模型服务设置代理例外，或先重新检测';
       }
       if (row.config.switchedToZhiban && row.config.globalDrifted) {
         return row.config.globalSwitched
-            ? '$name 的自定义模型 API 配置被修改，点「修复并重试」重写知办线路'
-            : '$name 的自定义模型 API 配置缺少本机切换记录（可能重装或清理过知办），点「修复并重试」重新接入';
+            ? '$name 的自定义模型 API 配置被修改，点「修复配置」重写知办线路'
+            : '$name 的自定义模型 API 配置缺少本机切换记录（可能重装或清理过知办），点「修复配置」重新接入';
       }
       final relay = row.relayFailure;
       if (relay == LocalCodingRelayFailure.proxyDiverted) {
@@ -1621,12 +1744,12 @@ String? _rowHint(_RowView row) {
         return '$name 检测未通过：${localCodingRelayFailureSummary(relay, row.relayDetail)}；中转站原话见「诊断详情」';
       }
       if (row.config.switchedToZhiban) {
-        return '$name 当前无法连接自定义模型 API，点「修复并重试」后继续使用';
+        return '$name 当前无法连接自定义模型 API，点「修复配置」后继续使用';
       }
-      return '$name 安装已损坏，点「修复并重试」按锁定版本重新安装';
+      return '$name 安装已损坏，点「修复配置」按锁定版本重新安装';
     case _RowState.componentMissing:
       final version = row.tool.hostComponent?.version ?? '';
-      return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「修复并重试」即可下载安装。';
+      return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「修复配置」即可下载安装。';
     case _RowState.unsupported:
       if (row.tool.resultUnreadable) {
         return '$name 检测异常：知办没能读懂这一项的检测结果，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';
@@ -1653,7 +1776,7 @@ String? _rowHint(_RowView row) {
       if (row.sharedConfigTooOld) {
         return '$name 与 Codex 命令行共用配置，命令行版本过旧，需先升级命令行才能切换为自定义模型 API；现在仍可照常使用官方服务';
       }
-      return '$name 暂不支持自定义模型 API，将继续以官方服务使用；命令行仍可切换。';
+      return '$name 暂不支持自定义模型 API，可继续使用官方服务。';
     case _RowState.configured:
       return '桌面端无法自动发起真实请求，验证止于配置与凭证；打开桌面端发一条消息即可确认。';
     default:
@@ -1721,7 +1844,7 @@ Widget _actionButton(
 
 /// 图 4 · 「切换为自定义模型 API」确认弹框:三步说明 + 本次涉及的形态 +
 /// 「之后可随时恢复官方配置」。
-/// 「一键配置工具」的确认框(F31 §3.2.1):链前只弹这一次,列这次要做的事——升级 /
+/// 「重新配置」的确认框(F31 §3.2.1):链前只弹这一次,列这次要做的事——升级 /
 /// 接管到哪个版本(接管写明原来的版本保留)、备份并改写配置、桌面端要不要先退出。
 /// 不写安装位置与 PATH 改动(2026-09-16 产品拍板:写多了像有风险,反而劝退)。
 class _ConnectConfirmDialog extends StatelessWidget {
@@ -1757,7 +1880,8 @@ class _ConnectConfirmDialog extends StatelessWidget {
               '$targetName ${plan.fromVersion} → ${plan.toVersion}（由知办接管，你原来的版本会保留）');
           upgrades = true;
         case LocalCodingProgramAction.upgrade:
-          changes.add('$targetName ${plan.fromVersion} → ${plan.toVersion}（升级）');
+          changes
+              .add('$targetName ${plan.fromVersion} → ${plan.toVersion}（升级）');
           upgrades = true;
       }
       if (target.isDesktop &&
@@ -1779,7 +1903,7 @@ class _ConnectConfirmDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             UiSheetHeader(
-              title: '一键配置工具',
+              title: '重新配置',
               subtitle: '知办将把 $name 接入自定义模型 API，使用你填写的模型服务。',
               onClose: () => Navigator.of(context).pop(false),
             ),
@@ -1792,8 +1916,7 @@ class _ConnectConfirmDialog extends StatelessWidget {
                     style: TextStyle(color: scheme.onSurface, fontSize: 14)),
               if (upgrades) ...[
                 const SizedBox(height: 4),
-                Text('升级会直接更新本机现有的这份安装，不改动你的配置；以后有新版知办会自动更新。',
-                    style: small),
+                Text('升级会直接更新本机现有的这份安装，不改动你的配置；以后有新版知办会自动更新。', style: small),
               ],
               const SizedBox(height: 16),
             ],
@@ -1993,7 +2116,7 @@ class _BatchProgressDialogState extends ConsumerState<_BatchProgressDialog> {
     if (batch != null) _lastBatch = batch;
     final targets = batch?.targets ??
         (widget.fallbackTargets.isEmpty
-            ? widget.vendor.targets
+            ? widget.vendor.targets.where((target) => target.isDesktop).toList()
             : widget.fallbackTargets);
     final componentOnly = batch?.componentOnly ?? false;
 
@@ -2090,7 +2213,7 @@ class _BatchProgressDialogState extends ConsumerState<_BatchProgressDialog> {
         break;
       case LocalCodingBatchKind.verify:
         title = '正在检测 $name';
-        subtitle = '命令行将发送一次真实请求，产生极少量模型用量；桌面端只校验配置与凭证';
+        subtitle = '校验桌面端配置与凭证，完成后可打开应用确认使用效果';
         footer = '检测通常在半分钟内完成';
         cancelLabel = '取消检测';
         break;
@@ -2137,139 +2260,140 @@ class _BatchProgressDialogState extends ConsumerState<_BatchProgressDialog> {
       child: Focus(
         autofocus: true,
         child: UiContentDialog(
-      size: UiDialogSize.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+          size: UiDialogSize.standard,
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _BrandTile(brand: brand, size: 56, markSize: 32),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _BrandTile(brand: brand, size: 56, markSize: 32),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                                color: scheme.onSurfaceVariant, fontSize: 14),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                            color: scheme.onSurfaceVariant, fontSize: 14),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    // v3.11 · 运行中也能关:关掉只是不看进度,批处理照跑。
+                    IconButton(
+                      key: const ValueKey('batch-progress-close'),
+                      tooltip: anyRunning ? '关闭窗口，后台继续' : '关闭',
+                      onPressed: close,
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: Icon(CupertinoIcons.xmark,
+                          size: 18, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                // v3.11 · 运行中也能关:关掉只是不看进度,批处理照跑。
-                IconButton(
-                  key: const ValueKey('batch-progress-close'),
-                  tooltip: anyRunning ? '关闭窗口，后台继续' : '关闭',
-                  onPressed: close,
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 32, minHeight: 32),
-                  icon: Icon(CupertinoIcons.xmark,
-                      size: 18, color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            for (var i = 0; i < targets.length; i++) ...[
-              if (items[targets[i]] != null)
-                _ItemProgressView(
-                  title: targets[i].isDesktop ? '桌面端' : '命令行',
-                  icon: targets[i].isDesktop
-                      ? CupertinoIcons.macwindow
-                      : CupertinoIcons.chevron_left_slash_chevron_right,
-                  progress: items[targets[i]]!,
-                ),
-              if (componentItems[targets[i]] != null) ...[
-                if (items[targets[i]] != null) const SizedBox(height: 14),
-                _ItemProgressView(
-                  title: '桌面端运行组件（Claude Code 宿主）',
-                  icon: CupertinoIcons.cube_box,
-                  progress: componentItems[targets[i]]!,
-                ),
-              ],
-              if (i != targets.length - 1) ...[
-                const SizedBox(height: 16),
-                Divider(
-                    color: scheme.outlineVariant.withValues(alpha: 0.3),
-                    height: 1),
-                const SizedBox(height: 16),
-              ],
-            ],
-            const SizedBox(height: 24),
-            Divider(
-                color: scheme.outlineVariant.withValues(alpha: 0.4), height: 1),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        footer,
-                        style: TextStyle(
-                            color: scheme.onSurfaceVariant, fontSize: 14),
-                      ),
-                      if (anyRunning) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _backgroundHint(kind),
-                          style: TextStyle(
-                              color: scheme.onSurfaceVariant
-                                  .withValues(alpha: 0.8),
-                              fontSize: 12),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (anyRunning && runningEntry.isNotEmpty)
-                  OutlinedButton(
-                    onPressed: () => ref
-                        .read(localCodingToolsProvider.notifier)
-                        .cancelRunning(runningEntry.first.key),
-                    child: Text(cancelLabel),
-                  ),
-                if (!anyRunning && anyFailed) ...[
-                  TextButton(
-                    onPressed: () =>
-                        _openDiagnostics(context, failedTargets.first),
-                    child: const Text('诊断详情'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      final notifier =
-                          ref.read(localCodingToolsProvider.notifier);
-                      notifier.dismissBatch(widget.vendor);
-                      for (final target in failedTargets) {
-                        notifier.dismissCompound(target);
-                      }
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('关闭'),
-                  ),
+                const SizedBox(height: 24),
+                for (var i = 0; i < targets.length; i++) ...[
+                  if (items[targets[i]] != null)
+                    _ItemProgressView(
+                      title: targets[i].isDesktop ? '桌面端' : '命令行',
+                      icon: targets[i].isDesktop
+                          ? CupertinoIcons.macwindow
+                          : CupertinoIcons.chevron_left_slash_chevron_right,
+                      progress: items[targets[i]]!,
+                    ),
+                  if (componentItems[targets[i]] != null) ...[
+                    if (items[targets[i]] != null) const SizedBox(height: 14),
+                    _ItemProgressView(
+                      title: '桌面端运行组件（Claude Code 宿主）',
+                      icon: CupertinoIcons.cube_box,
+                      progress: componentItems[targets[i]]!,
+                    ),
+                  ],
+                  if (i != targets.length - 1) ...[
+                    const SizedBox(height: 16),
+                    Divider(
+                        color: scheme.outlineVariant.withValues(alpha: 0.3),
+                        height: 1),
+                    const SizedBox(height: 16),
+                  ],
                 ],
+                const SizedBox(height: 24),
+                Divider(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                    height: 1),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            footer,
+                            style: TextStyle(
+                                color: scheme.onSurfaceVariant, fontSize: 14),
+                          ),
+                          if (anyRunning) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _backgroundHint(kind),
+                              style: TextStyle(
+                                  color: scheme.onSurfaceVariant
+                                      .withValues(alpha: 0.8),
+                                  fontSize: 12),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (anyRunning && runningEntry.isNotEmpty)
+                      OutlinedButton(
+                        onPressed: () => ref
+                            .read(localCodingToolsProvider.notifier)
+                            .cancelRunning(runningEntry.first.key),
+                        child: Text(cancelLabel),
+                      ),
+                    if (!anyRunning && anyFailed) ...[
+                      TextButton(
+                        onPressed: () =>
+                            _openDiagnostics(context, failedTargets.first),
+                        child: const Text('诊断详情'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () {
+                          final notifier =
+                              ref.read(localCodingToolsProvider.notifier);
+                          notifier.dismissBatch(widget.vendor);
+                          for (final target in failedTargets) {
+                            notifier.dismissCompound(target);
+                          }
+                          Navigator.of(context).pop();
+                        },
+                        child: const Text('关闭'),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
-          ],
-        ),
-      ),
+          ),
         ),
       ),
     );
@@ -2496,14 +2620,21 @@ _ItemProgress _itemProgress({
       final plan = batch?.plans[target] ?? const LocalCodingConnectPlan();
       final programSteps = switch (plan.action) {
         LocalCodingProgramAction.none => const <String>[],
-        LocalCodingProgramAction.install =>
-          const ['下载安装包', '验证安装包', '安装应用', '检测软件状态'],
-        LocalCodingProgramAction.repair =>
-          const ['下载安装包', '验证安装包', '重新安装', '检测软件状态'],
+        LocalCodingProgramAction.install => const [
+            '下载安装包',
+            '验证安装包',
+            '安装应用',
+            '检测软件状态'
+          ],
+        LocalCodingProgramAction.repair => const [
+            '下载安装包',
+            '验证安装包',
+            '重新安装',
+            '检测软件状态'
+          ],
         _ => const ['下载安装包', '验证安装包', '安装新版本', '检测软件状态'],
       };
-      final verifyLabel =
-          target.isDesktop ? '正在校验配置与凭证...' : '正在检测服务连接...';
+      final verifyLabel = target.isDesktop ? '正在校验配置与凭证...' : '正在检测服务连接...';
       steps = [
         ...programSteps,
         if (plan.writeConfig) '写入知办配置',
@@ -3007,7 +3138,7 @@ _RowState _resolveRowState({
   }
   // 验证失败只对配置仍指向知办的形态有意义。恢复官方配置之后遗留的失败记录
   // (Codex 两形态共用配置,只恢复桌面端也会把命令行带回官方)不再算"需要处理",
-  // 否则主按钮「修复并重试」一点又接回知办(12900 真机)。
+  // 否则主按钮「修复配置」一点又接回知办(12900 真机)。
   final verifyFailureStale = !config.switchedToZhiban;
   if (op != null &&
       op.isFailed &&
@@ -3031,7 +3162,7 @@ _RowState _resolveRowState({
   // 仅真实验证失败产生代理诊断;配置状态本身不判故障。
   if (proxyRepairSuggested) return _RowState.needsAttention;
   // 契约 §2.7.2 global_drifted:切换后受管区域(provider / base_url / helper /
-  // 模型别名)被改动,知办线路可能已失效;主动标"需要处理",修复并重试 = 重新切换。
+  // 模型别名)被改动,知办线路可能已失效;主动标"需要处理",修复配置 = 重新切换。
   if (config.switchedToZhiban && config.globalDrifted) {
     return _RowState.needsAttention;
   }
@@ -3059,7 +3190,7 @@ _RowState _resolveRowState({
   return _RowState.installedOfficial;
 }
 
-/// 卡级角标 = 所有形态的最差状态:处理中 > 需要处理 > 暂不支持 >
+/// 卡片操作状态取最需处理的状态:处理中 > 需要处理 > 暂不支持 >
 /// 待检测 > 已安装(含部分切换)> 已配置 / 运行正常;两种形态都没装 → 未安装;
 /// 只装了桌面端且已切换 → 最高"已配置",不得显示"运行正常"。
 _RowState _resolveCardState(List<_RowView> rows) {
@@ -3157,7 +3288,11 @@ class _InfoRow extends StatelessWidget {
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [labelBox, const SizedBox(width: 12), Expanded(child: value)],
+            children: [
+              labelBox,
+              const SizedBox(width: 12),
+              Expanded(child: value)
+            ],
           ),
           if (actions.isNotEmpty)
             Padding(
@@ -3188,30 +3323,6 @@ class _CheckingMark extends StatelessWidget {
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
           const SizedBox(width: 8),
         ],
-      ),
-    );
-  }
-}
-
-/// 标题下的说明行,始终是固定文字。检测进度 2026-09-15 起改为顶部浮动通知
-/// ([_ResultToast]):说明行在页面顶端,滚到下面的卡片时看不到进度(用户反馈)。
-class _PageSubtitle extends StatelessWidget {
-  const _PageSubtitle();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 24,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          '安装、检测并配置本机 AI 编程工具',
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium
-              ?.copyWith(color: scheme.onSurfaceVariant),
-        ),
       ),
     );
   }
@@ -3288,8 +3399,7 @@ class _CardInspectPanel extends StatelessWidget {
         children: [
           const CupertinoActivityIndicator(radius: 6),
           const SizedBox(width: 8),
-          Text(title,
-              style: TextStyle(color: scheme.onSurface, fontSize: 13)),
+          Text(title, style: TextStyle(color: scheme.onSurface, fontSize: 13)),
           const SizedBox(width: 16),
           Expanded(
             child: SingleChildScrollView(
@@ -3336,7 +3446,6 @@ class _SkeletonCardBody extends StatelessWidget {
         final lines = [
           ('软件状态', 170.0),
           ('版本', 230.0),
-          ('当前服务', 96.0),
           ('服务连接', 120.0),
         ];
         return Column(
@@ -3355,7 +3464,7 @@ class _SkeletonCardBody extends StatelessWidget {
                   height: 1,
                   color: Theme.of(context).brightness == Brightness.dark
                       ? scheme.outlineVariant.withValues(alpha: 0.25)
-                      : _cardRowDividerColor,
+                      : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .3),
                 ),
             ],
             const SizedBox(height: 16),
@@ -3380,9 +3489,9 @@ class _RowLink extends StatelessWidget {
       onPressed: onPressed,
       style: TextButton.styleFrom(
         minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
       ),
       child: Text(label),
     );
@@ -3390,22 +3499,39 @@ class _RowLink extends StatelessWidget {
 }
 
 class _FactText extends StatelessWidget {
-  const _FactText(this.fact);
+  const _FactText(this.fact, {this.softwareStatus = false});
+
+  final bool softwareStatus;
 
   final _Fact fact;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Text(
-      fact.value,
-      style: TextStyle(
-        fontSize: 14,
-        color: fact.tone == _DotColor.error
-            ? _dotColor(_DotColor.error, scheme)
-            : scheme.onSurface,
-      ),
-    );
+    if (!softwareStatus) {
+      return Text(fact.value,
+          style: TextStyle(
+              fontSize: 14,
+              color: fact.tone == _DotColor.error
+                  ? _dotColor(fact.tone, scheme)
+                  : scheme.onSurface));
+    }
+    final tone = _dotColor(fact.tone, scheme);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(
+          fact.tone == _DotColor.success
+              ? CupertinoIcons.checkmark_alt_circle_fill
+              : fact.tone == _DotColor.warning
+                  ? CupertinoIcons.circle
+                  : CupertinoIcons.exclamationmark_circle,
+          color: tone,
+          size: 17),
+      const SizedBox(width: 8),
+      Flexible(
+          child: Text(fact.value,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w600, color: tone))),
+    ]);
   }
 }
 
@@ -3451,77 +3577,61 @@ class _VersionValue extends StatelessWidget {
   }
 }
 
-/// 服务连接行取值:状态点 + 状态 + "· 3 分钟前检测"(上次验证连通的时间)。
-class _ConnectionValue extends StatefulWidget {
-  const _ConnectionValue({required this.fact, required this.verifiedAt});
-
+/// 单行连接状态；异常原因按需悬停展开，不挤占表格行高。
+class _ConnectionValue extends StatelessWidget {
+  const _ConnectionValue({required this.fact, required this.onRecheck,
+    this.reason, this.onDetails, this.checking = false});
   final _Fact fact;
-
-  /// 上次验证连通的时间;null 时不显示时间。
-  final DateTime? verifiedAt;
-
-  @override
-  State<_ConnectionValue> createState() => _ConnectionValueState();
-}
-
-class _ConnectionValueState extends State<_ConnectionValue> {
-  /// 每分钟重算一次相对时间("刚刚" → "3 分钟前"),只刷新文字,不触发检测。
-  Timer? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncTick();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ConnectionValue oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncTick();
-  }
-
-  void _syncTick() {
-    if (widget.verifiedAt == null) {
-      _tick?.cancel();
-      _tick = null;
-      return;
-    }
-    _tick ??= Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
+  final String? reason;
+  final VoidCallback? onDetails;
+  final bool checking;
+  final VoidCallback? onRecheck;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final verifiedAt = widget.verifiedAt;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Container(
-          width: 7,
-          height: 7,
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (checking) const CupertinoActivityIndicator(radius: 5)
+      else Container(width: 8, height: 8,
+        decoration: BoxDecoration(color: _dotColor(fact.tone, scheme), shape: BoxShape.circle)),
+      const SizedBox(width: 6),
+      Text(fact.value, maxLines: 1,
+        style: TextStyle(fontSize: 15, color: scheme.onSurface)),
+      if (reason != null) ...[
+        const SizedBox(width: 6),
+        Tooltip(
+          richMessage: TextSpan(
+            style: TextStyle(fontSize: 14, height: 1.5, color: scheme.onSurfaceVariant),
+            children: [
+              TextSpan(text: reason!.split('\n').first,
+                style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface)),
+              if (reason!.contains('\n')) TextSpan(text: reason!.substring(reason!.indexOf('\n'))),
+            ]),
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: _dotColor(widget.fact.tone, scheme),
-            shape: BoxShape.circle,
-          ),
-        ),
-        _FactText(widget.fact),
-        if (verifiedAt != null)
-          Text(
-            '· ${_relativeTime(verifiedAt)}检测',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
-          ),
+            color: scheme.surface,
+            border: Border.all(color: scheme.outlineVariant.withValues(alpha: .6)),
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: [BoxShadow(color: scheme.shadow.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 4))]),
+          preferBelow: true,
+          verticalOffset: 18,
+          waitDuration: const Duration(milliseconds: 300),
+          triggerMode: TooltipTriggerMode.tap,
+          child: GestureDetector(onTap: onDetails,
+            child: Icon(CupertinoIcons.exclamationmark_circle, size: 17, color: scheme.error))),
       ],
-    );
+      const SizedBox(width: 4),
+      IconButton(
+        tooltip: '重新检测', onPressed: onRecheck,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(28, 32),
+          maximumSize: const Size(28, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+        constraints: const BoxConstraints.tightFor(width: 28, height: 32),
+        padding: EdgeInsets.zero,
+        icon: Icon(CupertinoIcons.refresh, size: 18, color: checking ? scheme.onSurfaceVariant : _toolActionColor(scheme))),
+    ]);
   }
 }
 
@@ -3564,12 +3674,21 @@ class _NoticeStrip extends StatelessWidget {
   }
 }
 
+// Keep the page action blue vivid while deriving its hue from the app theme.
+Color _toolActionColor(ColorScheme scheme) => HSLColor.fromColor(scheme.primary)
+    .withSaturation(1)
+    .withLightness(scheme.brightness == Brightness.dark ? .65 : .5)
+    .toColor();
+
 Color _dotColor(_DotColor dot, ColorScheme scheme) {
   switch (dot) {
     case _DotColor.success:
-      return const Color(0xFF22C55E);
+      return HSLColor.fromColor(CupertinoColors.systemGreen)
+          .withSaturation(.95)
+          .withLightness(scheme.brightness == Brightness.dark ? .55 : .35)
+          .toColor();
     case _DotColor.warning:
-      return const Color(0xFFF59E0B);
+      return const Color(0xFFB7790A);
     case _DotColor.error:
       return const Color(0xFFDC2626);
     case _DotColor.info:
@@ -3579,175 +3698,202 @@ Color _dotColor(_DotColor dot, ColorScheme scheme) {
   }
 }
 
-/// 「查看系统要求」:该厂商所有待安装形态合成一个弹框,按形态分节。
-class _RequirementsDialog extends StatelessWidget {
-  const _RequirementsDialog({required this.vendor, required this.items});
+/// requirements.get 是安装前检查；Bridge 的 install.plan / execute 仍会再次校验。
+Future<bool> _checkInstallation(
+        BuildContext context, List<LocalCodingTarget> targets) async =>
+    await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _InstallationCheckDialog(targets: targets)) ==
+    true;
 
-  final LocalCodingVendor vendor;
-  final List<LocalCodingRequirements> items;
+class _InstallationCheckDialog extends ConsumerStatefulWidget {
+  const _InstallationCheckDialog({required this.targets});
+  final List<LocalCodingTarget> targets;
+
+  @override
+  ConsumerState<_InstallationCheckDialog> createState() =>
+      _InstallationCheckDialogState();
+}
+
+class _InstallationCheckDialogState
+    extends ConsumerState<_InstallationCheckDialog> {
+  bool _checking = true;
+  bool _closed = false;
+  final Map<LocalCodingTarget, LocalCodingRequirements?> _results = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    final notifier = ref.read(localCodingToolsProvider.notifier);
+    final results = <LocalCodingTarget, LocalCodingRequirements?>{};
+    for (final target in widget.targets) {
+      results[target] = await notifier.requirements(target);
+      if (!mounted || _closed) return;
+    }
+    if (results.isNotEmpty &&
+        results.values
+            .every((r) => r != null && r.satisfied && r.issues.isEmpty)) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _results
+        ..clear()
+        ..addAll(results);
+      _checking = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final allSatisfied = items.every((r) => r.satisfied);
-    return UiContentDialog(
-      size: UiDialogSize.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            UiSheetHeader(
-              title: '系统要求 · ${localCodingVendorName(vendor)}',
-              subtitle: '本机是否满足下载安装条件',
-              onClose: () => Navigator.of(context).pop(),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < items.length; i++) ...[
-              Text(
-                items[i].target.isDesktop ? '桌面端' : '命令行',
-                style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              _reqRow('目标版本', items[i].version),
-              _reqRow('平台 / 架构', '${items[i].platform} · ${items[i].arch}'),
-              _reqRow('最低系统版本', _minOsLabel(items[i])),
-              _reqRow('下载大小', _bytes(items[i].downloadSizeBytes)),
-              _reqRow(
-                  '可用磁盘',
-                  items[i].availableFreeBytes == null
-                      ? '未探测'
-                      : _bytes(items[i].availableFreeBytes!)),
-              _reqRow('下载主机', items[i].downloadHost),
-              _reqRow('安装位置', _locationLabel(items[i].installLocationKind)),
-              if (items[i].issues.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(10),
+    return PopScope<bool>(
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) _closed = true;
+        },
+        child: UiContentDialog(
+            size: UiDialogSize.standard,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  UiSheetHeader(
+                    title: _checking ? '正在检查安装条件' : '暂时无法安装',
+                    subtitle: _checking ? '检查系统版本、可用空间和安装权限' : '请处理以下问题后重新检测',
+                    onClose: () => Navigator.of(context).pop(false),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('待处理项',
-                          style: TextStyle(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13)),
-                      const SizedBox(height: 6),
-                      for (final issue in items[i].issues)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text('· ${_issueText(issue)}',
-                              style: const TextStyle(
-                                  color: Color(0xFF92400E), fontSize: 13)),
-                        ),
+                  const SizedBox(height: 20),
+                  if (_checking)
+                    const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CupertinoActivityIndicator()))
+                  else
+                    Flexible(
+                        child: SingleChildScrollView(
+                            child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final entry in _results.entries)
+                          if (entry.value == null ||
+                              !entry.value!.satisfied ||
+                              entry.value!.issues.isNotEmpty) ...[
+                            Text(localCodingTargetName(entry.key),
+                                style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 12),
+                            if (entry.value == null)
+                              Text('无法读取安装条件，请检查本地连接组件后重试。尚未开始安装。',
+                                  style: TextStyle(color: scheme.error))
+                            else
+                              _RequirementIssuesTable(
+                                  requirements: entry.value!),
+                            const SizedBox(height: 16),
+                          ],
+                      ],
+                    ))),
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text('关闭')),
+                    if (!_checking) ...[
+                      const SizedBox(width: 12),
+                      FilledButton(
+                          onPressed: _check, child: const Text('重新检测')),
                     ],
-                  ),
-                ),
-              ],
-              if (i != items.length - 1) ...[
-                const SizedBox(height: 12),
-                Divider(
-                    color: scheme.outlineVariant.withValues(alpha: 0.3),
-                    height: 1),
-                const SizedBox(height: 12),
-              ],
-            ],
-            const SizedBox(height: 12),
-            if (allSatisfied)
-              Text(
-                '本机满足下载安装条件。',
-                style: TextStyle(color: scheme.primary, fontSize: 13),
+                  ]),
+                ],
               ),
-            const SizedBox(height: 20),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('知道了'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+            )));
   }
+}
 
-  Widget _reqRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 96,
-              child: Text(label,
-                  style:
-                      const TextStyle(color: Color(0xFF667085), fontSize: 13)),
-            ),
-            Expanded(
-              child: Text(value,
-                  style:
-                      const TextStyle(color: Color(0xFF101828), fontSize: 13)),
-            ),
-          ],
-        ),
-      );
+class _RequirementIssuesTable extends StatelessWidget {
+  const _RequirementIssuesTable({required this.requirements});
+  final LocalCodingRequirements requirements;
 
-  /// The Bridge reports `min_os` in its own platform's version format
-  /// ("11.0" on macOS, "10.0.17763" on Windows); show the name users know.
-  static String _minOsLabel(LocalCodingRequirements req) {
-    final current = req.osVersion.isEmpty ? '' : '（当前 ${req.osVersion}）';
-    if (req.platform == 'windows') {
-      return 'Windows 10 1809 及以上$current';
-    }
-    return 'macOS ${req.minOs}$current';
-  }
-
-  static String _locationLabel(String kind) {
-    switch (kind) {
-      case 'applications':
-        return '「应用程序」文件夹（/Applications）';
-      case 'user_applications':
-        return '用户「应用程序」文件夹（~/Applications）';
-      case 'user_local_bin':
-        return '用户目录（~/.local/bin）';
-      case 'windows_apps':
-        return '系统应用目录（由 Windows 注册安装）';
-      case 'claude_desktop_support':
-        return 'Claude 桌面端数据目录';
-      default:
-        return kind.isEmpty ? '用户目录' : kind;
-    }
-  }
-
-  static String _issueText(String code) {
+  (String, String, String) _issue(String code) {
+    final r = requirements;
+    final platform = r.platform == 'windows'
+        ? 'Windows'
+        : r.platform == 'darwin' || r.platform == 'macos'
+            ? 'macOS'
+            : r.platform;
     switch (code) {
       case 'UNSUPPORTED_OS':
-        return '系统版本过低，请升级系统后重试';
-      case 'UNSUPPORTED_ARCH':
-        return '当前架构暂不支持一键安装';
+        return (
+          '系统版本',
+          r.osVersion.isEmpty ? '未读取到系统版本' : '$platform ${r.osVersion}',
+          '$platform ${r.minOs} 及以上'
+        );
       case 'INSUFFICIENT_DISK':
-        return '磁盘空间不足';
+        return (
+          '可用空间',
+          r.availableFreeBytes == null
+              ? '未读取到可用空间'
+              : _bytes(r.availableFreeBytes!),
+          '至少 ${_bytes(r.requiredFreeBytes)}'
+        );
+      case 'UNSUPPORTED_ARCH':
+        return ('处理器架构', r.arch, '当前发行版本没有适用的安装包');
       case 'TARGET_DIR_NOT_WRITABLE':
-        return '目标目录不可写';
+        return ('安装权限', '安装目录不可写', '允许写入安装目录');
       case 'TARGET_CONFLICT':
-        return '目标位置已有其他文件';
+        return ('安装位置', '已有冲突文件', '处理冲突文件后重试');
       case 'TARGET_IN_USE':
-        return '目标应用正在运行，请先退出';
+        return ('应用状态', '应用正在运行', '完全退出桌面应用后重试');
       case 'ADMIN_REQUIRED':
-        // Windows：该应用注册需要管理员权限，标准账号无法自行完成。
-        return '需要管理员账号才能安装，请联系管理员';
+        return ('安装权限', '当前账号权限不足', '使用管理员账号安装');
       default:
-        return code;
+        return ('安装条件', code.isEmpty ? '无法确认' : code, '请检查本地连接组件后重试');
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final issues = requirements.issues.isEmpty ? [''] : requirements.issues;
+    Widget cell(String text, {bool heading = false}) => Padding(
+        padding: const EdgeInsets.all(10),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurface,
+                fontWeight: heading ? FontWeight.w600 : FontWeight.normal)));
+    return Table(
+      columnWidths: const {
+        0: FlexColumnWidth(0.8),
+        1: FlexColumnWidth(1.2),
+        2: FlexColumnWidth(1.5)
+      },
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      border:
+          TableBorder.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      children: [
+        TableRow(
+            decoration: BoxDecoration(color: scheme.surfaceContainerLow),
+            children: [
+              cell('检查项', heading: true),
+              cell('当前', heading: true),
+              cell('要求', heading: true)
+            ]),
+        for (final code in issues)
+          TableRow(children: [
+            cell(_issue(code).$1),
+            cell(_issue(code).$2),
+            cell(_issue(code).$3)
+          ]),
+      ],
+    );
   }
 }
 
@@ -3823,9 +3969,9 @@ class _DiagnosticsDialogState extends ConsumerState<_DiagnosticsDialog> {
               const SizedBox(height: 12),
             ],
             if (diagnostics.suggestions.isNotEmpty) ...[
-              const Text('建议',
+              Text('建议',
                   style: TextStyle(
-                      color: Color(0xFF667085),
+                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                       fontSize: 13,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
@@ -3833,15 +3979,15 @@ class _DiagnosticsDialogState extends ConsumerState<_DiagnosticsDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('· $s',
-                      style: const TextStyle(
-                          color: Color(0xFF101828), fontSize: 13)),
+                      style: TextStyle(
+                          color: AppearanceColors.onSurface(context, const Color(0xFF101828)), fontSize: 13)),
                 ),
             ],
             if (_reference.isNotEmpty) ...[
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 '问题已记录，支持人员会尽快联系你。',
-                style: TextStyle(color: Color(0xFF101828), fontSize: 13),
+                style: TextStyle(color: AppearanceColors.onSurface(context, const Color(0xFF101828)), fontSize: 13),
               ),
             ],
             const SizedBox(height: 20),
@@ -3873,9 +4019,9 @@ class _DiagnosticsDialogState extends ConsumerState<_DiagnosticsDialog> {
       case 'app.switchToZhiban':
         return '切换为自定义模型 API';
       case 'app.repairSwitch':
-        return '修复并重试';
+        return '修复配置';
       case 'app.connect':
-        return '一键配置工具';
+        return '重新配置';
       case 'app.verify':
         return '检测服务连接';
       default:
@@ -3893,17 +4039,17 @@ class _DiagnosticsDialogState extends ConsumerState<_DiagnosticsDialog> {
               width: 72,
               child: Text(label,
                   style:
-                      const TextStyle(color: Color(0xFF667085), fontSize: 13)),
+                      TextStyle(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)), fontSize: 13)),
             ),
             Expanded(
               // 中转站原话可以选中复制,方便发给支持。
               child: selectable
                   ? SelectableText(value,
-                      style: const TextStyle(
-                          color: Color(0xFF101828), fontSize: 13, height: 1.5))
+                      style: TextStyle(
+                          color: AppearanceColors.onSurface(context, const Color(0xFF101828)), fontSize: 13, height: 1.5))
                   : Text(value,
-                      style: const TextStyle(
-                          color: Color(0xFF101828), fontSize: 13)),
+                      style: TextStyle(
+                          color: AppearanceColors.onSurface(context, const Color(0xFF101828)), fontSize: 13)),
             ),
           ],
         ),
@@ -4390,9 +4536,9 @@ class _UnsupportedReasonDialog extends StatelessWidget {
       case 'DETECT-VERSION_UNKNOWN':
         return '知办无法识别当前工具的版本号（可能是未发行版本、被裁剪或本地改造过）。为避免推送不兼容的配置，知办不做任何改动。';
       case 'DETECT-DAMAGED':
-        return '当前安装的签名校验未通过（文件可能损坏或被改动）。可以点击「修复并重试」按锁定版本重新安装。';
+        return '当前安装的签名校验未通过（文件可能损坏或被改动）。可以点击「修复配置」按锁定版本重新安装。';
       case 'DETECT-LAYOUT_INCOMPLETE':
-        return '当前安装缺少官方安装包里的配套组件（Codex 的 Code Mode 运行组件），每次启动都会提示 Code Mode 不可用。可以点击「修复并重试」按官方完整安装包重新安装。';
+        return '当前安装缺少官方安装包里的配套组件（Codex 的 Code Mode 运行组件），每次启动都会提示 Code Mode 不可用。可以点击「修复配置」按官方完整安装包重新安装。';
       case 'DETECT-RESULT_UNREADABLE':
         return '知办没能读懂本地连接组件返回的检测结果，通常是知办与本地连接组件版本不一致。为避免误操作，这一项暂不提供打开、切换和升级；不影响你在终端或应用里照常使用。可以重新检测，或把知办更新到最新版本后再试。';
       case 'CONFIG-POLICY_CONFLICT':
@@ -4401,14 +4547,6 @@ class _UnsupportedReasonDialog extends StatelessWidget {
         return '当前安装的来源或版本未通过兼容检查。不影响你在终端或应用里照常使用；也可以重新检测。';
     }
   }
-}
-
-String _relativeTime(DateTime instant) {
-  final delta = DateTime.now().difference(instant);
-  if (delta.inSeconds < 60) return '刚刚';
-  if (delta.inMinutes < 60) return '${delta.inMinutes} 分钟前';
-  if (delta.inHours < 24) return '${delta.inHours} 小时前';
-  return '${delta.inDays} 天前';
 }
 
 String _bytes(int bytes) {

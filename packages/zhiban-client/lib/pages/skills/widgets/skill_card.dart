@@ -1,300 +1,415 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/material.dart';
 import 'package:zhiban_client/pages/skills/models/skill_models.dart';
 import 'skill_icon.dart';
+import 'package:zhiban_client/config/client_assets.dart';
 
-/// 技能广场卡片（2026-07-17 设计稿版式，F03 §1.5.4）：
-/// - 首行：技能 icon + 技能名称 + 标签行（分类 + 计费）
-/// - 描述最多 2 行
-/// - 底行：🔥 N人在用 + 右侧「添加」
-/// - 尾部：例：示例文案，最多 2 行（usage_example 为空时隐藏）
+/// Shared skill card with a title-aligned example action and compact content.
 class SkillCard extends StatefulWidget {
-  const SkillCard({
-    required this.skill,
-    required this.onTap,
-    this.onAdd,
-    this.addLabel = '添加',
-    this.categoryName,
-    super.key,
-  });
-
+  const SkillCard(
+      {super.key,
+      required this.skill,
+      required this.onTap,
+      this.onAdd,
+      this.addLabel = '添加',
+      this.categoryName,
+      this.onDownload,
+      this.onSource,
+      this.onUseInCodex,
+      this.onUseInClaudeCode,
+      this.onShowExample});
   final Skill skill;
   final VoidCallback onTap;
-
-  /// 非空时底行右侧展示「添加」直达按钮（F03 §1.5.4 技能广场闭环）。
   final VoidCallback? onAdd;
   final String addLabel;
-
-  /// 技能所属分类名（由列表侧按 categoryId 解析传入），空则不展示分类标签。
   final String? categoryName;
-
+  final Future<void> Function()? onDownload;
+  final VoidCallback? onSource;
+  final VoidCallback? onShowExample;
+  final Future<void> Function()? onUseInCodex;
+  final Future<void> Function()? onUseInClaudeCode;
   @override
   State<SkillCard> createState() => _SkillCardState();
 }
 
 class _SkillCardState extends State<SkillCard> {
-  bool _isHovering = false;
+  bool _hovered = false;
+  bool _downloading = false;
+  bool _openingDesktop = false;
+  final _useMenuController = MenuController();
+  Timer? _menuCloseTimer;
+
+  @override
+  void dispose() {
+    _menuCloseTimer?.cancel();
+    super.dispose();
+  }
+
+  void _keepMenuOpen() => _menuCloseTimer?.cancel();
+
+  void _scheduleMenuClose() {
+    _menuCloseTimer?.cancel();
+    _menuCloseTimer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _useMenuController.close();
+    });
+  }
+
+  void _showUseMenu() {
+    _keepMenuOpen();
+    if (_openingDesktop || _downloading || _useMenuController.isOpen) return;
+    _useMenuController.open();
+  }
+
+  Future<void> _use(String target) async {
+    if (_openingDesktop || _downloading) return;
+    if (target == 'download') {
+      await _download();
+      return;
+    }
+    if (target == 'local') {
+      widget.onAdd?.call();
+      return;
+    }
+    setState(() => _openingDesktop = true);
+    try {
+      await (target == 'claude'
+          ? widget.onUseInClaudeCode!
+          : widget.onUseInCodex!)();
+    } finally {
+      if (mounted) setState(() => _openingDesktop = false);
+    }
+  }
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      await widget.onDownload!();
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Widget _useMenuItem(String value, String label, Widget icon) {
+    final colors = Theme.of(context).colorScheme;
+    return MenuItemButton(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(236, 42)),
+        maximumSize: const WidgetStatePropertyAll(Size(236, 42)),
+        padding:
+            const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+        foregroundColor: WidgetStatePropertyAll(colors.onSurface),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return colors.secondaryContainer;
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return colors.primaryContainer;
+          }
+          return Colors.transparent;
+        }),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        textStyle: const WidgetStatePropertyAll(TextStyle(
+            fontSize: 16,
+            height: 1.2,
+            letterSpacing: 0,
+            fontWeight: FontWeight.w400)),
+        shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+      ),
+      leadingIcon: SizedBox(width: 22, height: 22, child: icon),
+      onPressed: () {
+        _keepMenuOpen();
+        _useMenuController.close();
+        _use(value);
+      },
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final skill = widget.skill;
-    final description = skill.description.isEmpty ? '暂无描述' : skill.description;
-    final example = _exampleOneliner(skill.usageExample);
-
+    final s = widget.skill;
+    final colors = Theme.of(context).colorScheme;
+    final tags = s.tags.isNotEmpty
+        ? s.tags
+        : [if (widget.categoryName != null) widget.categoryName!];
+    final hasExample = s.usageExample.trim().isNotEmpty;
+    final actionStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
+      visualDensity: VisualDensity.standard,
+      padding:
+          const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const WidgetStatePropertyAll(TextStyle(
+          fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0)),
+      shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
+    );
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovering = true),
-      onExit: (_) => setState(() => _isHovering = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            // 设计稿：浅灰细描边、弱阴影卡片；hover 时仅轻微加深反馈。
-            borderRadius: BorderRadius.circular(16),
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: NightStyle.glass(colors, BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: _isHovering
-                  ? const Color(0xFFD0D5DD)
-                  : const Color(0xFFEAECF0),
+                color: _hovered
+                    ? colors.primary.withValues(alpha: .35)
+                    : colors.outlineVariant.withValues(alpha: .7))), selected: _hovered),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(9),
+              child: SkillIcon(
+                  iconUrl: s.iconUrl,
+                  size: 40,
+                  borderRadius: BorderRadius.circular(9)),
             ),
-            boxShadow: _isHovering
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF101828).withValues(alpha: 0.05),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF101828).withValues(alpha: 0.02),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            // 顶部信息块靠上，「N人在用 + 添加 + 示例」钉底；
-            // 移动端列表高度自适应时 spaceBetween 等效顶部排列，安全。
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
-                      SkillIcon(
-                        iconUrl: skill.iconUrl,
-                        size: 56,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              skill.displayTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                height: 1.2,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF1D2129),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                if ((widget.categoryName ?? '').isNotEmpty) ...[
-                                  _SkillTagPill(label: widget.categoryName!),
-                                  const SizedBox(width: 6),
-                                ],
-                                SkillBillingBadge(skill: skill),
-                              ],
-                            ),
-                          ],
+                        child: InkWell(
+                          onTap: widget.onTap,
+                          child: Tooltip(
+                            message: s.displayTitle,
+                            child: Text(s.displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    letterSpacing: 0,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.onSurface)),
+                          ),
                         ),
                       ),
+                      if (hasExample) ...[
+                        const SizedBox(width: 6),
+                        TextButton(
+                          onPressed: widget.onShowExample ?? widget.onTap,
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.primary,
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              letterSpacing: 0,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                          child: const Text('查看示例'),
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: Color(0xFF4E5969),
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        CupertinoIcons.flame_fill,
-                        size: 14,
-                        color: Color(0xFFF97316),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          '${formatSkillInstallCount(skill.downloadCount)}人在用',
+                  if (s.author.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(s.author,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF86909C),
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-                      if (widget.onAdd != null) ...[
-                        const SizedBox(width: 8),
-                        _SkillAddButton(
-                          // 付费技能用实心主按钮突出（点击仍走付费确认 + 添加，
-                          // EasyO 无按技能买断，不用「购买」文案）。
-                          label: widget.addLabel,
-                          filled: skill.isPaid,
-                          onPressed: widget.onAdd!,
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (example.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Container(height: 1, color: const Color(0xFFF1F4F8)),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 2),
-                          child: Icon(
-                            CupertinoIcons.chat_bubble,
-                            size: 13,
-                            color: Color(0xFF98A2B3),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '例：$example',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              height: 1.5,
-                              color: Color(0xFF86909C),
-                            ),
-                          ),
-                        ),
-                      ],
+                          style: TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              fontWeight: FontWeight.w400,
+                              color: colors.onSurfaceVariant)),
                     ),
-                  ],
                 ],
               ),
-            ],
-          ),
-        ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final tag in tags)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(5)),
+                child: Text(tag,
+                    style: TextStyle(
+                        fontSize: 12, height: 1.2, color: colors.onSurface)),
+              ),
+            if (s.isPaid) SkillBillingBadge(skill: s),
+          ]),
+          const SizedBox(height: 12),
+          Text(s.description.isEmpty ? '暂无描述' : s.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 14, height: 1.5, color: colors.onSurface)),
+          const SizedBox(height: 12),
+          if (s.scenarios.isNotEmpty)
+            Container(
+              height: 56,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(9)),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(CupertinoIcons.smallcircle_circle,
+                    size: 16, color: colors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('适用场景',
+                          style: TextStyle(
+                              fontSize: 14,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                              color: colors.primary)),
+                      const SizedBox(height: 2),
+                      Text(s.scenarios.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              color: colors.onSurface)),
+                    ])),
+              ]),
+            ),
+          const Spacer(),
+          const SizedBox(height: 8),
+          Row(children: [
+            if (widget.onSource != null)
+              Tooltip(
+                  message: s.upstreamUrl,
+                  child: TextButton(
+                      style: actionStyle.copyWith(
+                          foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) =>
+                                  states.contains(WidgetState.hovered) ||
+                                          states.contains(WidgetState.focused)
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant),
+                          padding:
+                              const WidgetStatePropertyAll(EdgeInsets.zero)),
+                      onPressed: widget.onSource,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        SvgPicture.asset(
+                            ClientAssets.path(
+                                'assets/images/skill-source-github.svg'),
+                            width: 16,
+                            height: 16,
+                            colorFilter: ColorFilter.mode(
+                                colors.onSurfaceVariant, BlendMode.srcIn)),
+                        const SizedBox(width: 6),
+                        const Text('来源'),
+                      ]))),
+            const Spacer(),
+            if (widget.onAdd != null &&
+                (widget.onDownload != null ||
+                    widget.onUseInCodex != null ||
+                    widget.onUseInClaudeCode != null))
+              MenuAnchor(
+                controller: _useMenuController,
+                alignmentOffset: const Offset(0, 6),
+                reservedPadding: const EdgeInsets.all(8),
+                style: MenuStyle(
+                  alignment: Alignment.bottomLeft,
+                  padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+                  backgroundColor: WidgetStatePropertyAll(colors.surface),
+                  surfaceTintColor:
+                      const WidgetStatePropertyAll(Colors.transparent),
+                  shadowColor: WidgetStatePropertyAll(
+                      colors.shadow.withValues(alpha: .16)),
+                  elevation: const WidgetStatePropertyAll(8),
+                  shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(
+                          color: colors.outlineVariant.withValues(alpha: .7)))),
+                ),
+                menuChildren: [
+                  MouseRegion(
+                    onEnter: (_) => _keepMenuOpen(),
+                    onExit: (_) => _scheduleMenuClose(),
+                    child: SizedBox(
+                        width: 236,
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          _useMenuItem(
+                              'local',
+                              '在知办中使用',
+                              Image.asset(
+                                  ClientAssets.path('assets/app_logo.png'))),
+                          if (widget.onUseInCodex != null)
+                            _useMenuItem(
+                                'codex',
+                                '在 Codex 中使用',
+                                Image.asset(ClientAssets.path(
+                                    'assets/icons/providers/codex-app-transparent.png'))),
+                          if (widget.onUseInClaudeCode != null)
+                            _useMenuItem(
+                                'claude',
+                                '在 Claude Code 中使用',
+                                Image.asset(ClientAssets.path(
+                                    'assets/icons/providers/claude-app.png'))),
+                          if (widget.onDownload != null) ...[
+                            const Divider(height: 12),
+                            _useMenuItem(
+                                'download',
+                                '下载技能',
+                                Icon(CupertinoIcons.arrow_down_to_line,
+                                    size: 22, color: colors.onSurfaceVariant)),
+                          ],
+                        ])),
+                  ),
+                ],
+                child: MouseRegion(
+                  onEnter: (_) => _showUseMenu(),
+                  onExit: (_) => _scheduleMenuClose(),
+                  child: FilledButton(
+                    style: actionStyle.copyWith(
+                      backgroundColor: WidgetStatePropertyAll(colors.primary),
+                      foregroundColor: WidgetStatePropertyAll(NightStyle.enabled(colors) ? colors.onSurface : colors.onPrimary),
+                    ),
+                    onPressed:
+                        _openingDesktop || _downloading ? null : _showUseMenu,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(widget.addLabel),
+                      const SizedBox(width: 4),
+                      if (_openingDesktop || _downloading)
+                        const CupertinoActivityIndicator(radius: 6)
+                      else
+                        const Icon(CupertinoIcons.chevron_down, size: 12),
+                    ]),
+                  ),
+                ),
+              )
+            else if (widget.onAdd != null)
+              FilledButton(
+                  style: actionStyle.copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(52, 34)),
+                      backgroundColor: WidgetStatePropertyAll(colors.primary),
+                      foregroundColor:
+                          WidgetStatePropertyAll(NightStyle.enabled(colors) ? colors.onSurface : colors.onPrimary)),
+                  onPressed: widget.onAdd,
+                  child: Text(widget.addLabel)),
+          ]),
+        ]),
       ),
-    );
-  }
-
-  /// usage_example 是 Markdown 多行文本；卡片里压成一行纯文本示例。
-  static String _exampleOneliner(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return '';
-    final joined = trimmed
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .join(' ');
-    // 去掉常见 Markdown 标记字符，避免卡片里出现 # * ` > 噪音。
-    return joined.replaceAll(RegExp(r'[#*`>]'), '').trim();
-  }
-}
-
-/// 分类标签小胶囊（浅灰底）。
-class _SkillTagPill extends StatelessWidget {
-  const _SkillTagPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2F4F7),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF4E5969),
-          height: 1.3,
-        ),
-      ),
-    );
-  }
-}
-
-class _SkillAddButton extends StatelessWidget {
-  const _SkillAddButton(
-      {required this.onPressed, this.filled = false, this.label = '添加'});
-
-  final VoidCallback onPressed;
-  final bool filled;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    // 设计稿规格：圆角矩形（radius 10）、高 36、宽 ≥76；
-    // 免费=白底中性浅灰描边+蓝字，付费=实心蓝底白字。
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
-    );
-    const textStyle = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600);
-    if (filled) {
-      return FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF1677FF),
-          minimumSize: const Size(76, 36),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: shape,
-          textStyle: textStyle,
-        ),
-        onPressed: onPressed,
-        child: Text(label),
-      );
-    }
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF1677FF),
-        side: const BorderSide(color: Color(0xFFE4E7EC)),
-        backgroundColor: Colors.white,
-        minimumSize: const Size(76, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: shape,
-        textStyle: textStyle,
-      ),
-      onPressed: onPressed,
-      child: Text(label),
     );
   }
 }

@@ -103,7 +103,7 @@ async function run(): Promise<void> {
       const components = await desktopComponentCheck();
       if (!components.checks['node'] || !components.checks['engine'] || !components.checks['isolation']) throw new LocalError('local.isolation_unavailable');
       const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-      const engines: Record<string,string> = { dsh: '0.1.0-rc.8', ...(components.checks['codex'] ? { codex_app_server: CODEX_VERSION } : {}) };
+      const engines: Record<string,string> = { dsh: '0.2.2-rc.5', ...(components.checks['codex'] ? { codex_app_server: CODEX_VERSION } : {}) };
       const device = await registerDesktop(config.baseURL, accessToken, platform, config.installationId, engines);
       if (device.account_id !== config.account || (!config.tenant.startsWith('id:') && device.tenant_id !== config.tenant)) throw new LocalError('local.identity_mismatch');
       const identity = { tenant: device.tenant_id, account: device.account_id, loginSession: config.loginSession, device: device.device_id };
@@ -123,7 +123,7 @@ async function run(): Promise<void> {
       tools.push(visionTool({ privateRoot: config.privateRoot, brokerPort: Number(new URL(brokerURL).port) }), searchTool({ privateRoot: config.privateRoot, brokerPort: Number(new URL(brokerURL).port) }));
       const mediaRenderer = process.platform === 'darwin' && existsSync(join(packageRoot, 'assets/bridge/local-media')) ? join(packageRoot, 'assets/bridge/local-media') : undefined;
       if (mediaRenderer) tools.push(mediaTool({ executable: mediaRenderer, privateRoot: config.privateRoot, brokerPort: Number(new URL(brokerURL).port) }));
-      tools.push(...localTools({ privateRoot: config.privateRoot, artifacts, brokerPort: Number(new URL(brokerURL).port), runtimeReadRoots: [join(packageRoot, 'node_modules')], moduleRoot: join(packageRoot, 'node_modules') }));
+      tools.push(...localTools({ bundledSkillsRoot: join(packageRoot, 'assets/desktop-skills'), privateRoot: config.privateRoot, artifacts, brokerPort: Number(new URL(brokerURL).port), runtimeReadRoots: [join(packageRoot, 'node_modules')], moduleRoot: join(packageRoot, 'node_modules') }));
       const collaborationSchema = z.object({ employee: z.string().min(1).max(128), text: z.string().min(1).max(4000) }).strict();
       tools.push({
         name: 'request_employee_collaboration',

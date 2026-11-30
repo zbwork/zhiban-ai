@@ -7,6 +7,7 @@ environment:
   sdk: ">=3.2.0 <4.0.0"
   flutter: ">=3.35.6"
 dependencies:
+  collection: "^1.19.1"
   archive: ^4.0.7
   visibility_detector: ^0.4.0+2
   audioplayers: "^6.7.1"
@@ -70,6 +71,8 @@ flutter:
   - assets/images/filesIcon/
   - assets/sounds/
   - assets/model_catalog/
+  - assets/skill_examples/
+  - assets/community_skills/
   - assets/icons/
   - assets/icons/login/
   - assets/icons/providers/

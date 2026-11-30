@@ -1,4 +1,3 @@
-import 'package:zhiban_client/config/catalog_layout.dart';
 import 'package:zhiban_client/pages/skills/widgets/skills_feedback.dart';
 import 'package:zhiban_client/pages/skills/models/skill_models.dart';
 import 'package:zhiban_client/pages/skills/providers/skills_providers.dart';
@@ -14,6 +13,11 @@ class SkillsContent extends StatelessWidget {
     required this.onSkillAdd,
     required this.onLoadMore,
     this.addLabel,
+    this.onSkillDownload,
+    this.onSkillSource,
+    this.onSkillExample,
+    this.onSkillUseInCodex,
+    this.onSkillUseInClaudeCode,
     super.key,
   });
 
@@ -25,6 +29,11 @@ class SkillsContent extends StatelessWidget {
   final ValueChanged<Skill> onSkillAdd;
   final VoidCallback onLoadMore;
   final String Function(Skill)? addLabel;
+  final Future<void> Function(Skill)? onSkillDownload;
+  final ValueChanged<Skill>? onSkillSource;
+  final ValueChanged<Skill>? onSkillExample;
+  final Future<void> Function(Skill)? onSkillUseInCodex;
+  final Future<void> Function(Skill)? onSkillUseInClaudeCode;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +55,7 @@ class SkillsContent extends StatelessWidget {
     final list = ListView(
       controller: scrollController,
       // 顶部留白：卡片区不贴筛选栏。
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 20),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
       children: [
         if (showListLoading) ...[
           const SkillsShimmerLoading(),
@@ -61,26 +70,66 @@ class SkillsContent extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: state.skills.length,
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 360,
-            mainAxisSpacing: desktopCatalogCardGap,
-            crossAxisSpacing: desktopCatalogCardGap,
-            // 设计稿版式：30(上下padding) + 56(icon 头行) + 12
-            // + ≤39(2行描述) + 10 + 36(在用/添加行) + 23(分隔) + ≤38(2行示例) ≈ 244。
-            mainAxisExtent: 246,
-          ),
-          itemBuilder: (context, index) => SkillCard(
-            skill: state.skills[index],
-            addLabel: addLabel?.call(state.skills[index]) ?? '添加',
-            categoryName: categoryNameOf(state.skills[index]),
-            onTap: () => onSkillTap(state.skills[index]),
-            onAdd: () => onSkillAdd(state.skills[index]),
-          ),
-        ),
+        LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 820
+              ? 3
+              : constraints.maxWidth >= 540
+                  ? 2
+                  : 1;
+          final textWidth =
+              (constraints.maxWidth - (columns - 1) * 12) / columns - 24;
+          var descriptionHeight = 21.0;
+          for (final skill in state.skills) {
+            final painter = TextPainter(
+              text: TextSpan(
+                  text: skill.description.isEmpty ? '暂无描述' : skill.description,
+                  style: DefaultTextStyle.of(context)
+                      .style
+                      .copyWith(fontSize: 14, height: 1.5)),
+              maxLines: 2,
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(maxWidth: textWidth);
+            if (painter.height > descriptionHeight) {
+              descriptionHeight = painter.height;
+            }
+            painter.dispose();
+          }
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: state.skills.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              // 示例入口与标题同行，卡片保留身份、标签、描述、场景和操作。
+              mainAxisExtent: 220 + descriptionHeight,
+            ),
+            itemBuilder: (context, index) => SkillCard(
+              skill: state.skills[index],
+              onUseInCodex: onSkillUseInCodex == null
+                  ? null
+                  : () => onSkillUseInCodex!(state.skills[index]),
+              onUseInClaudeCode: onSkillUseInClaudeCode == null
+                  ? null
+                  : () => onSkillUseInClaudeCode!(state.skills[index]),
+              onDownload: onSkillDownload == null
+                  ? null
+                  : () => onSkillDownload!(state.skills[index]),
+              onSource: onSkillSource == null
+                  ? null
+                  : () => onSkillSource!(state.skills[index]),
+              onShowExample: onSkillExample == null
+                  ? null
+                  : () => onSkillExample!(state.skills[index]),
+              addLabel: addLabel?.call(state.skills[index]) ?? '添加',
+              categoryName: categoryNameOf(state.skills[index]),
+              onTap: () => onSkillTap(state.skills[index]),
+              onAdd: () => onSkillAdd(state.skills[index]),
+            ),
+          );
+        }),
         if (showLoadMoreLoading) ...[
           const SizedBox(height: 16),
           const SkillsLoadingItem(),

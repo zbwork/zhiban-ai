@@ -23,6 +23,9 @@ export interface DshContentBlock {
 }
 
 export interface DshMessage {
+  /** Harness 0.2 tool-role messages carry their call identity directly. */
+  toolCallId?: string;
+  isError?: boolean;
   role?: string;
   id?: string;
   content?: DshContentBlock[];

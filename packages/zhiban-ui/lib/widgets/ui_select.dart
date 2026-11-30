@@ -13,12 +13,18 @@ class UiSelectOption<T> {
       {required this.value,
       required this.label,
       this.icon,
+      this.leading,
+      this.separatorBefore = false,
       this.group,
       this.description = ''});
 
   final T value;
   final String label;
   final IconData? icon;
+
+  /// Custom brand artwork, shared by the selected value and popup option.
+  final Widget? leading;
+  final bool separatorBefore;
   final String? group;
   final String description;
 }
@@ -46,18 +52,28 @@ class UiSelect<T> extends StatefulWidget {
     this.height,
     this.groupTabs = const [],
     this.searchPlaceholder = '搜索选项...',
+    this.menuWrapper,
+    this.optionWrapper,
+    this.trailing,
   });
 
   final List<UiSelectOption<T>> options;
   final T? value;
   final ValueChanged<T?> onChanged;
   final String placeholder;
+
+  /// Optional trailing status indicator in place of the dropdown arrow.
+  final Widget? trailing;
   final bool enabled;
   final double? borderRadius;
   final double menuMaxHeight;
   final double? height;
   final List<String> groupTabs;
   final String searchPlaceholder;
+
+  /// Optional presentation anchors; selection and popup ownership stay here.
+  final Widget Function(Widget child)? menuWrapper;
+  final Widget Function(T value, Widget child)? optionWrapper;
 
   @override
   State<UiSelect<T>> createState() => _UiSelectState<T>();
@@ -102,6 +118,10 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
       (index == 0 ||
           widget.options[index - 1].group != widget.options[index].group);
 
+  double _separatorHeight(int index) =>
+      index > 0 && widget.options[index].separatorBefore && !_startsGroup(index)
+          ? 9 : 0;
+
   double _headerHeight(int index) =>
       _startsGroup(index) ? (index == 0 ? 32 : 44) : 0;
   double _rowHeight(int index) => !_grouped
@@ -110,7 +130,7 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
   double _offsetFor(int index) {
     var offset = 0.0;
     for (var i = 0; i < index; i++) {
-      offset += _headerHeight(i) + _rowHeight(i);
+      offset += _headerHeight(i) + _rowHeight(i) + _separatorHeight(i);
     }
     return offset;
   }
@@ -192,7 +212,7 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                 openAbove ? Alignment.bottomLeft : Alignment.topLeft,
             offset: Offset(0, openAbove ? -gap : gap),
             showWhenUnlinked: false,
-            child: Container(
+            child: _wrapMenu(Container(
               width: _targetWidth,
               constraints: BoxConstraints(maxHeight: menuMaxHeight),
               padding: const EdgeInsets.all(6),
@@ -227,6 +247,9 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (_separatorHeight(index) > 0)
+                                Divider(height: 9, thickness: .5, indent: 6, endIndent: 6,
+                                    color: scheme.outlineVariant),
                               if (_startsGroup(index))
                                 SizedBox(
                                     height: _headerHeight(index),
@@ -268,7 +291,7 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                                                                     .onSurfaceVariant)))))),
                                       ],
                                     )),
-                              _UiSelectMenuItem(
+                              _wrapOption(option.value, _UiSelectMenuItem(
                                 option: option,
                                 selected: selected,
                                 grouped: _grouped,
@@ -278,11 +301,11 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                                   widget.onChanged(option.value);
                                   _removeOverlay();
                                 },
-                              ),
+                              )),
                             ]);
                       },
                     ),
-            ),
+            )),
           ),
         ],
       ),
@@ -406,6 +429,10 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
     }
   }
 
+  Widget _wrapMenu(Widget child) => widget.menuWrapper?.call(child) ?? child;
+  Widget _wrapOption(T value, Widget child) =>
+      widget.optionWrapper?.call(value, child) ?? child;
+
   String _selectedLabel() {
     if (widget.value == null) return widget.placeholder;
     for (final option in widget.options) {
@@ -468,7 +495,10 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
               ),
               child: Row(
                 children: [
-                  if (_grouped && selectedOption?.icon != null) ...[
+                  if (selectedOption?.leading != null) ...[
+                    selectedOption!.leading!,
+                    const SizedBox(width: 8),
+                  ] else if (_grouped && selectedOption?.icon != null) ...[
                     _SelectGroupIcon(icon: selectedOption!.icon!, size: 24),
                     const SizedBox(width: 10),
                   ],
@@ -480,8 +510,7 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: hasValue
                                 ? scheme.onSurface
-                                : scheme.onSurfaceVariant
-                                    .withValues(alpha: 0.45),
+                                : UiFieldStyle.hintColor(scheme),
                             fontSize: 15,
                             height: 1.6,
                             decoration: TextDecoration.none,
@@ -504,7 +533,7 @@ class _UiSelectState<T> extends State<UiSelect<T>> {
                                   fontWeight: FontWeight.w400,
                                   decoration: TextDecoration.none)),
                         )),
-                  Icon(
+                  widget.trailing ?? Icon(
                     _expanded
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
@@ -568,7 +597,10 @@ class _UiSelectMenuItemState<T> extends State<_UiSelectMenuItem<T>> {
           ),
           child: Row(
             children: [
-              if (widget.option.icon != null) ...[
+              if (widget.option.leading != null) ...[
+                widget.option.leading!,
+                const SizedBox(width: 8),
+              ] else if (widget.option.icon != null) ...[
                 if (widget.grouped)
                   _SelectGroupIcon(icon: widget.option.icon!, size: 32)
                 else

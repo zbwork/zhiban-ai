@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'dart:async';
 import 'package:zhiban_client/network/user_refresh.dart';
 
@@ -78,11 +79,11 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   @override
   Widget build(BuildContext context) {
     final taskState = ref.watch(taskPageProvider);
-    return Scaffold(
-      backgroundColor: ColorConfig.pageBackground,
+    return NightBackdrop(child: Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.transparent : ColorConfig.pageBackground,
       appBar: AppBar(
         toolbarHeight: 0,
-        backgroundColor: Colors.white,
+        backgroundColor: AppearanceColors.surface(context, Colors.white),
         shape: const Border(bottom: BorderSide.none),
       ),
       body: SafeArea(
@@ -102,7 +103,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     openConversationAsPage: false,
                   ),
       ),
-    );
+    ));
   }
 }
 
@@ -210,10 +211,10 @@ class _TaskPageBodyContentState extends ConsumerState<_TaskPageBodyContent> {
           padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
           child: Text(
             key,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF475467),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF475467)),
             ),
           ),
         ),
@@ -224,7 +225,7 @@ class _TaskPageBodyContentState extends ConsumerState<_TaskPageBodyContent> {
             padding: const EdgeInsets.only(bottom: 12),
             child: TaskRunEntryTile(
               entry: entry,
-              backgroundColor: Colors.white,
+              backgroundColor: AppearanceColors.surface(context, Colors.white),
               onOpenInChat: () => _openRunInChat(entry),
             ),
           ),
@@ -304,11 +305,11 @@ class _TaskPageBodyContentState extends ConsumerState<_TaskPageBodyContent> {
             widget.compact ? 4 : 12,
           ),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppearanceColors.surface(context, Colors.white),
             border: widget.compact
                 ? null
-                : const Border(
-                    bottom: BorderSide(color: Color(0xFFEFF1F5)),
+                : Border(
+                    bottom: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFEFF1F5))),
                   ),
           ),
           child: Row(
@@ -495,8 +496,8 @@ class _TaskTabs extends StatelessWidget {
       topPadding: 0,
       // 页头容器已画全宽底边线; 组件默认的桌面底边线会叠成两根 (2026-06-12 反馈)。
       showBottomBorder: false,
-      activeColor: const Color(0xFF3361F0),
-      inactiveColor: const Color(0xFF98A2B3),
+      activeColor: AppearanceColors.primary(context, const Color(0xFF3361F0)),
+      inactiveColor: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
       fontSize: 15,
       tabs: const [
         UiUnderlineTab(value: _TaskTab.jobs, label: '任务列表'),
@@ -523,11 +524,11 @@ class _GhostButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF475467),
+        foregroundColor: AppearanceColors.onSurfaceVariant(context, const Color(0xFF475467)),
         side: compact
             ? BorderSide.none
-            : const BorderSide(color: Color(0xFFE4E7EC)),
-        backgroundColor: compact ? Colors.transparent : Colors.white,
+            : BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFE4E7EC))),
+        backgroundColor: compact ? Colors.transparent : AppearanceColors.surface(context, Colors.white),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),

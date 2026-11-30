@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { z } from 'zod';
+import { imageSize } from 'image-size';
 import { type DesktopTool } from './broker.js';
 import { LocalError, fingerprint, type LocalLedger, type LocalTask } from './ledger.js';
 import { validateRelativePath } from './artifacts.js';
@@ -11,7 +12,7 @@ export const imageInput = z.object({
   prompt: z.string().trim().min(1).max(4000),
   path: z.string().min(1).max(2048).refine((path) => { try { validateRelativePath(path); return path.toLowerCase().endsWith('.png'); } catch { return false; } }, '必须是工作目录内的相对 PNG 路径'),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/).default('gpt-image-2'),
-  size: z.enum(['1024x1024', '1536x1024', '1024x1536']).default('1024x1024'),
+  size: z.enum(['1024x1024', '1536x1024', '1024x1536', '1536x864']).default('1024x1024'),
 }).strict();
 interface ImageOptions extends LocalToolOptions {
   ledger: LocalLedger;
@@ -30,12 +31,16 @@ export function imageTools(opts: ImageOptions): DesktopTool[] {
       const state = opts.ledger.prepareMedia(operation, run.task.run, request);
       if (state === 'prepared') opts.ledger.beginMedia(operation);
       if (state === 'failed') throw new LocalError('local.image_unavailable');
-      // All repeated calls use the same durable Bus operation, even after local state loss.
+      // Repeated calls use the same operation; each transport owns durable replay protection.
       let bytes: Buffer;
+      let actualSize: string;
       try {
         bytes = await opts.generate(run.task, { ...request, operation_id: operation }, signal);
         signal.throwIfAborted();
         if (bytes.length < 33 || bytes.length > 12 * 1024 * 1024 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new LocalError('local.image_invalid');
+        const dimensions = imageSize(bytes);
+        if (!dimensions.width || !dimensions.height) throw new LocalError('local.image_invalid');
+        actualSize = `${dimensions.width}x${dimensions.height}`;
       } catch (err) {
         if (state !== 'completed') opts.ledger.settleMedia(operation, 'unknown');
         throw err;
@@ -44,9 +49,10 @@ export function imageTools(opts: ImageOptions): DesktopTool[] {
       await writeWorkspaceBytes(run.config.workspace, input.path, bytes, opts, signal, true);
       const artifact = await publish.call(run, { path: input.path, mime: 'image/png' }, signal);
       // Only successful publication is an automatic deliverable declaration.
-      declareDeliverables(run, [...(run.deliverables ?? []), { name: basename(input.path), mime: 'image/png', min_bytes: 1, text_contains: [] }]);
+      // Nested images are declared by relative path so same-named files in other folders stay distinct.
+      declareDeliverables(run, [...(run.deliverables ?? []), { name: input.path.includes('/') ? input.path : basename(input.path), mime: 'image/png', min_bytes: 1, text_contains: [] }]);
       if (state !== 'completed') opts.ledger.settleMedia(operation, 'completed');
-      return { model: input.model, size: input.size, path: input.path, artifact };
+      return { model: input.model, size: actualSize, requested_size: input.size, path: input.path, artifact };
     },
   }];
 }

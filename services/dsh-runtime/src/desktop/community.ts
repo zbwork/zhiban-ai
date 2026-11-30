@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -14,14 +14,20 @@ import { fingerprint, LocalError, LocalLedger, type LocalTask } from './ledger.j
 import { LocalSupervisor } from './supervisor.js';
 import { LocalWorkspaces } from './workspaces.js';
 import { ArtifactStore } from './artifacts.js';
+import { exportCommunityArtifacts } from './community-artifacts.js';
 import { localTools } from './tools.js';
 import { officeTools } from './office.js';
+import { imageTools } from './image.js';
+import { communityImageGenerator } from './community-image.js';
 import { systemTool } from './system.js';
 import { historyTool } from './history.js';
 import { captureDeclaredDeliverables, verifyLocalDeliverables } from './deliverables.js';
 import { desktopComponentCheck } from './diagnostics.js';
 import { importCommunityAttachments } from './community-attachments.js';
 import { readModelFailure } from './model-error.js';
+import { materializeSkills, skillRuntime } from './skill-runtime.js';
+import { visionTool } from './vision.js';
+import { officeRenderTool } from './office-render.js';
 
 const output = (value: unknown) => process.stdout.write(JSON.stringify(value) + '\n');
 const modelRoute = z.object({
@@ -39,6 +45,14 @@ export interface CommunityModelDiagnostic {
 export function communityToolGuide(tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>): string {
   return '本轮可用工具以以下宿主实际注册目录为准。DSH 使用 mcp__local__ 前缀，例如 mcp__local__list_files；Codex 使用 local MCP 对应工具。参数遵守以下 schema。不使用 tool、tool_2 等占位名，不猜编号与工具对应关系。接口只显示占位定义时以此目录真实名称与参数为准，仍不能调用时说明接口异常，停止试探未知工具。只使用此目录与引擎实际提供的工具，不宣称具有未注册的搜索、浏览器或桌面控制能力。DSH 列目录只调用 mcp__local__list_files，path 为空；读取文件只调用 mcp__local__read_file。type=file 的路径不能传给目录工具。目录中每项 name 已是完整可调用名称，DSH 禁止去掉前缀。已获得未截断列表就回答，不为只问列表的任务继续读内容或枚举工具。工具错误按具体反馈修正，不重复试探。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限，需批准时等待用户决定。本轮实际工具目录：' + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name: 'mcp__local__' + name, description, parameters: inputSchema })));
 }
+
+/** Codex receives real MCP schemas natively; keep only names and the first sentence as a discovery index. */
+export function codexToolGuide(tools: Array<{ name: string; description: string }>): string {
+  return '本轮 local MCP 工具（Codex 中位于 mcp__local 命名空间，参数以 MCP 定义为准，不猜未列出的工具）：' + tools.map(({ name, description }) => `${name}：${description.split(/[。；]/)[0]!.slice(0, 80)}`).join('；') + '。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限。';
+}
+
+/** Platform image generation replaces Codex's built-in tool; slides keep images partial. */
+export const communityImageGuide = '本环境自带生图工具 image_generate（平台图片模型，按次计费）。技能要求使用"环境自带的生图工具"时用它生成配图，图片写入工作目录后再引用到 HTML 或 PPT；技能里另外调用本机 Codex、外部生图脚本或要求用户提供 API key 的方式在此不可用，不要索取密钥。PPT/幻灯片中图片只作页面局部（主视觉区、场景或产品示意等），标题、正文和数据保持可编辑文本与原生图表，不把整页做成一张图片，除非用户明确要求整页图片。';
 
 /** The parent chooses the destination; workers cannot redirect credentials. */
 export async function communityModel(route: ModelRoute, task: LocalTask, protocol: 'chat/completions' | 'messages' | 'responses', body: Record<string, unknown>, signal: AbortSignal, diagnose?: (event: CommunityModelDiagnostic) => Promise<void>): Promise<Response> {
@@ -89,6 +103,7 @@ export async function runCommunity(): Promise<void> {
   let workspaces: LocalWorkspaces | undefined;
   let communityStateRoot = '';
   let toolGuide = '';
+  let codexGuide = '';
   let closing = false;
   const session = randomUUID();
   // Explicit local namespaces, never a platform identity or authorization token.
@@ -128,6 +143,7 @@ export async function runCommunity(): Promise<void> {
           const tools = [systemTool(), historyTool()];
           broker = new DesktopBroker({
             supervisor: () => supervisor!, tools, workspaces,
+            saveImageAttachment: (task, input, signal): Promise<unknown> => dsh.saveImageAttachment(task, input, signal),
             model: (task, protocol, body, signal) => {
               const route = routes.get(task.run);
               if (!route) throw new LocalError('local.model_unavailable');
@@ -143,9 +159,24 @@ export async function runCommunity(): Promise<void> {
           });
           const brokerURL = await broker.listen();
           const port = Number(new URL(brokerURL).port);
-          tools.push(...localTools({ privateRoot: stateRoot, artifacts, brokerPort: port, runtimeReadRoots: [join(packageRoot, 'node_modules')], moduleRoot: join(packageRoot, 'node_modules') }),
+          tools.push(...localTools({ packageRoot, bundledSkillsRoot: join(packageRoot, 'assets/desktop-skills'), privateRoot: stateRoot, artifacts, brokerPort: port, runtimeReadRoots: [join(packageRoot, 'node_modules')], moduleRoot: join(packageRoot, 'node_modules') }),
             ...officeTools({ packageRoot, privateRoot: stateRoot, artifacts, brokerPort: port }));
-          toolGuide = communityToolGuide(tools);
+          const generateImage = communityImageGenerator(join(stateRoot, 'image-cache'));
+          tools.push(...imageTools({ privateRoot: stateRoot, artifacts, brokerPort: port, ledger,
+            generate: (task, body, signal) => {
+              const route = routes.get(task.run);
+              if (!route) throw new LocalError('local.model_unavailable');
+              return generateImage(route, body, signal);
+            },
+          }));
+          tools.push(visionTool({ privateRoot: stateRoot, brokerPort: port }));
+          tools.push(officeRenderTool({ privateRoot: stateRoot, brokerPort: port }));
+          const runtimeGuide = skillRuntime(packageRoot).description;
+          const platformGuide = runtimeGuide + '\n' + communityImageGuide;
+          toolGuide = communityToolGuide(tools) + '\n' + platformGuide;
+          codexGuide = '补充能力：本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。'
+            + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', '技能脚本通过原生命令按原命令运行。')
+            + '\n本环境平台生图使用 image_generate；整页图片还是可编辑对象由用户要求和所选技能决定，不强行改写技能的输出形式。';
           const dsh = new DesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'engine'), brokerURL });
           const engine = new LocalEngineRouter(dsh, new CodexDesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'codex'), brokerURL }));
           supervisor = new LocalSupervisor({ identity, ledger, engine,
@@ -159,14 +190,9 @@ export async function runCommunity(): Promise<void> {
               output({ type: 'event', ...event });
               if (['message.completed', 'message.failed', 'message.cancelled'].includes(event.frame.event)) {
                 const task = ledger!.get(event.run)!.task;
-                void Promise.all(supervisor!.get(event.run)!.artifacts.map(async meta => {
-                  const snapshot = await artifacts.readForConversation({ tenant: task.tenant, account: task.account, conversation: task.conversation }, meta.local_artifact);
-                  const outputRoot = join(stateRoot, 'outputs', event.run);
-                  await mkdir(outputRoot, { recursive: true, mode: 0o700 });
-                  const path = join(outputRoot, meta.name);
-                  await writeFile(path, snapshot.bytes, { flag: 'wx', mode: 0o600 });
-                  return { ...meta, path };
-                }))
+                void exportCommunityArtifacts(artifacts,
+                  { tenant: task.tenant, account: task.account, conversation: task.conversation },
+                  join(stateRoot, 'outputs', event.run), supervisor!.get(event.run)!.artifacts)
                   .then(files => output({ type: 'result', run: event.run, frame: event.frame, files }))
                   .catch(() => output({ type: 'result', run: event.run, frame: { event: 'message.failed', data: { error_message: '本地结果读取失败' } }, files: [] }));
                 routes.delete(event.run);
@@ -183,7 +209,7 @@ export async function runCommunity(): Promise<void> {
         if (input['type'] !== 'submit') throw new LocalError('local.invalid_request');
         const request = z.object({ type: z.literal('submit'), id: z.string().uuid(), employee: z.string().uuid(), name: z.string().max(200), messageId: z.string().uuid(), engine: z.enum(['dsh', 'codex_app_server']), workspace: z.string().max(4096).optional(), mode: z.enum(['ask', 'assist', 'full']).default('assist'), confirmation: z.string().uuid().optional(), skillsDir: z.string().max(4096).optional(), model: z.string().min(1).max(1024), attachments: z.array(z.object({ name: z.string().min(1).max(255), path: z.string().max(4096), size: z.number().int().min(0).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).max(5).default([]), message: z.string().min(1).max(150000), persona: z.string().max(200000), history: z.string().max(500000), route: modelRoute }).strict().parse(input);
         if (request.engine === 'codex_app_server' && request.route.protocol !== 'openai-compatible') throw new LocalError('local.model_protocol_mismatch');
-        const task: LocalTask = { ...identity, run: request.id, employee: request.employee, conversation: request.employee, messageId: request.messageId, engine: request.engine, model: request.model, message: request.message, fence: 1, source: 'desktop', expiresAt: Date.now() + 900000 };
+        const task: LocalTask = { ...identity, run: request.id, employee: request.employee, conversation: request.employee, messageId: request.messageId, engine: request.engine, model: request.model, message: request.message, fence: 1, source: 'desktop', expiresAt: Date.now() + 60 * 60_000 };
         const { selection } = await workspaces!.defaults(request.employee, request.employee, request.name);
         Object.assign(selection, await workspaces!.select({ ...selection, workspace: request.workspace ?? selection.workspace, mode: request.mode }, request.confirmation));
         let skillsDir: string | undefined;
@@ -192,11 +218,11 @@ export async function runCommunity(): Promise<void> {
           // Flutter creates snapshots only below this employee's private runtime.
           const expected = join(communityStateRoot, 'skills');
           if (!isAbsolute(request.skillsDir) || candidate !== resolve(request.skillsDir) || dirname(candidate) !== expected) throw new LocalError('local.invalid_skills_path');
-          skillsDir = candidate;
+          skillsDir = await materializeSkills(candidate, communityStateRoot);
         }
         const attachmentGuide = await importCommunityAttachments(communityStateRoot, request.employee, selection.workspace, request.attachments);
         routes.set(task.run, request.route);
-        try { await supervisor.accept(task, { ...selection, toolGuide, persona: request.persona + '\n\n' + toolGuide, prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route.protocol }); }
+        try { await supervisor.accept(task, { ...selection, toolGuide, persona: request.persona + '\n\n' + (request.engine === 'codex_app_server' ? codexGuide : toolGuide), prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route.protocol }); }
         catch (error) { routes.delete(task.run); throw error; }
         output({ type: 'accepted', id: request.id, workspace: selection.workspace });
       } catch (error) { output({ type: 'error', id: requestID, code: error instanceof LocalError ? error.code : 'local.request_failed' }); }

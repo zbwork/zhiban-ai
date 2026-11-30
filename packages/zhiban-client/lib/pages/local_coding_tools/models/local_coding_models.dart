@@ -1131,7 +1131,10 @@ class LocalCodingRequirements {
     }
     return LocalCodingRequirements(
       target: LocalCodingTarget.parse(json['target_id']),
-      version: _requiredString(json['version']),
+      // 不支持的架构没有发行包，但仍需保留检查失败的具体原因。
+      version: satisfied
+          ? _requiredString(json['version'])
+          : _optionalString(json['version']),
       platform: _requiredString(json['platform']),
       arch: _requiredString(json['arch']),
       minOs: _requiredString(json['min_os']),
@@ -1139,7 +1142,9 @@ class LocalCodingRequirements {
       downloadSizeBytes: downloadSize,
       requiredFreeBytes: requiredFree,
       availableFreeBytes: available is int ? available : null,
-      downloadHost: _requiredString(json['download_host']),
+      downloadHost: satisfied
+          ? _requiredString(json['download_host'])
+          : _optionalString(json['download_host']),
       installLocationKind: _requiredString(json['install_location_kind']),
       satisfied: satisfied,
       issues: List<String>.unmodifiable(issues.cast<String>()),

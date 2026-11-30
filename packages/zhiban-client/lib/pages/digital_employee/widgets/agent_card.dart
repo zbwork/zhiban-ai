@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
@@ -174,15 +175,15 @@ class _AgentCardState extends State<AgentCard> {
         child: Container(
           key: mobile ? ValueKey('mobile-agent-card-${agent.agentId}') : null,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: _pressed ? const Color(0xFFF4F8FF) : Colors.white,
+          decoration: NightStyle.glass(Theme.of(context).colorScheme, BoxDecoration(
+            color: _pressed ? AppearanceColors.primaryContainer(context, const Color(0xFFF4F8FF)) : AppearanceColors.surface(context, Colors.white),
             borderRadius: BorderRadius.circular(mobile ? 10 : 14),
             border: mobile
                 ? null
                 : Border.all(
                     color: _active
-                        ? const Color(0xFFBDD0F5)
-                        : const Color(0xFFE2E8F0),
+                        ? AppearanceColors.outlineVariant(context, const Color(0xFFBDD0F5))
+                        : AppearanceColors.outlineVariant(context, const Color(0xFFE2E8F0)),
                   ),
             boxShadow: [
               BoxShadow(
@@ -194,7 +195,7 @@ class _AgentCardState extends State<AgentCard> {
                 offset: const Offset(0, 4),
               ),
             ],
-          ),
+          ), selected: _active),
           child: Stack(
             children: [
               Padding(
@@ -230,8 +231,8 @@ class _AgentCardState extends State<AgentCard> {
                                         ? FontWeight.w600
                                         : FontWeight.w700,
                                     color: mobile
-                                        ? const Color(0xFF333333)
-                                        : const Color(0xFF111827),
+                                        ? AppearanceColors.onSurface(context, const Color(0xFF333333))
+                                        : AppearanceColors.onSurface(context, const Color(0xFF111827)),
                                     height: mobile ? 1.625 : 1.18,
                                   ),
                                 ),
@@ -268,21 +269,21 @@ class _AgentCardState extends State<AgentCard> {
                     ),
                     if (mobile) ...[
                       const SizedBox(height: 15),
-                      const Divider(
+                      Divider(
                         key: ValueKey('mobile-agent-card-divider'),
                         height: 0.5,
                         thickness: 0.5,
-                        color: Color(0xFFE6E6E6),
+                        color: AppearanceColors.outlineVariant(context, const Color(0xFFE6E6E6)),
                       ),
                       const SizedBox(height: 14),
                       Text(
                         desc,
                         maxLines: _agentCardDescMaxLines,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           height: 22 / 14,
-                          color: Color(0xFF999999),
+                          color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF999999)),
                           fontWeight: FontWeight.w400,
                         ),
                       ),
@@ -301,7 +302,7 @@ class _AgentCardState extends State<AgentCard> {
                           desc,
                           maxLines: _agentCardDescMaxLines,
                           overflow: TextOverflow.ellipsis,
-                          style: _agentCardDescTextStyle,
+                          style: _agentCardDescTextStyle.copyWith(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF5F6B7A))),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -364,7 +365,7 @@ class AgentCardSkeleton extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.fromLTRB(15, 20, 15, 20),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppearanceColors.surface(context, Colors.white),
           borderRadius: BorderRadius.circular(10),
           boxShadow: const [
             BoxShadow(
@@ -412,9 +413,9 @@ class AgentCardSkeleton extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppearanceColors.surface(context, Colors.white),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E6EB)),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, const Color(0xFFE5E6EB))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,7 +442,7 @@ class AgentCardSkeleton extends StatelessWidget {
           const SizedBox(height: 7),
           const UiSkeletonBlock(width: 180, height: 12, radius: 6),
           const SizedBox(height: 12),
-          Container(height: 1, color: const Color(0xFFF2F4F7)),
+          Container(height: 1, color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF2F4F7))),
           const SizedBox(height: 12),
           const UiSkeletonBlock(width: double.infinity, height: 20, radius: 8),
           const SizedBox(height: 8),
@@ -471,7 +472,7 @@ class AgentSourceTag extends StatelessWidget {
           ? const EdgeInsets.symmetric(horizontal: 6)
           : const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: mobile ? const Color(0xFFEDF6FF) : const Color(0xFFF3F7FF),
+        color: mobile ? AppearanceColors.primaryContainer(context, const Color(0xFFEDF6FF)) : AppearanceColors.primaryContainer(context, const Color(0xFFF3F7FF)),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Row(
@@ -482,7 +483,7 @@ class AgentSourceTag extends StatelessWidget {
           Icon(
             enterprise ? Icons.business_rounded : Icons.person_outline_rounded,
             size: mobile ? 12 : 11,
-            color: mobile ? const Color(0xFF2B7EFE) : const Color(0xFF1D63F2),
+            color: mobile ? AppearanceColors.primary(context, const Color(0xFF2B7EFE)) : AppearanceColors.primary(context, const Color(0xFF1D63F2)),
           ),
           SizedBox(width: mobile ? 5 : 3),
           Flexible(
@@ -491,7 +492,7 @@ class AgentSourceTag extends StatelessWidget {
               style: TextStyle(
                 fontSize: mobile ? 12 : 11,
                 color:
-                    mobile ? const Color(0xFF2B7EFE) : const Color(0xFF1D63F2),
+                    mobile ? AppearanceColors.primary(context, const Color(0xFF2B7EFE)) : AppearanceColors.primary(context, const Color(0xFF1D63F2)),
                 fontWeight: mobile ? FontWeight.w500 : FontWeight.w600,
                 height: mobile ? 22 / 12 : 1.1,
               ),
@@ -624,20 +625,20 @@ class _AgentCapabilityChip extends StatelessWidget {
         vertical: mobile ? 0 : _agentCapabilityChipVerticalPadding,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F6),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF3F4F6)),
         borderRadius: BorderRadius.circular(mobile ? 4 : 8),
       ),
       child: Text(
         label,
         maxLines: 1,
         style: mobile
-            ? const TextStyle(
+            ? TextStyle(
                 fontSize: 12,
-                color: Color(0xFF999999),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF999999)),
                 fontWeight: FontWeight.w500,
                 height: 22 / 12,
               )
-            : _agentCapabilityChipTextStyle,
+            : _agentCapabilityChipTextStyle.copyWith(color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4B5563))),
       ),
     );
   }
@@ -715,14 +716,14 @@ class _AgentMenuButtonState extends State<_AgentMenuButton> {
             color: widget.matchCardBackground
                 ? Colors.transparent
                 : (widget.filled || _hover || _expanded)
-                    ? const Color(0xFFF7F8FA)
+                    ? AppearanceColors.surfaceContainerLow(context, const Color(0xFFF7F8FA))
                     : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.more_horiz,
             size: 20,
-            color: Color(0xFF86909C),
+            color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF86909C)),
           ),
         ),
       ),

@@ -20,3 +20,10 @@ to address that transitive warning; re-evaluate when upgrading dependencies.
 The fixture-only `pptxgenjs` dependency also reports `image-size` parser warnings;
 tests generate text-only slides and never load external ICNS/JXL/HEIF inputs.
 Neither package's test tooling is included in the shipped viewer bundle.
+
+`pptx-spacing-patch.mjs` applies a checked build-time compatibility patch to the
+pinned PPTX renderer: DrawingML `spcFirstLastPara` defaults to false. Outer
+paragraph spacing must not push text beyond adjacent text boxes. The patch
+preserves explicit true and spacing between paragraphs; it never edits source
+PPTX files. Re-review the guarded patch when upgrading the renderer. The spacing
+regression includes real browser glyph bounds, not just XML/string assertions.

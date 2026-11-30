@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:zhiban_ui/themes/app_theme.dart';
 
 import '../../routes/route_paths.dart';
+import '../../services/appearance_controller.dart';
 import '../../window/window_controller.dart';
 import '../model_service/model_service_page.dart';
 import 'local_workspace_page.dart';
@@ -17,6 +18,7 @@ Future<void> startLocalWorkspace(
     WidgetBuilder? localCodingToolsBuilder,
     LocalTaskPageBuilder? localTaskBuilder}) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppearanceController.instance.initialize();
   await WindowController.instance.init(hasToken: true);
   runApp(ProviderScope(
       child: LocalWorkspaceApp(
@@ -86,12 +88,14 @@ class _LocalWorkspaceAppState extends State<LocalWorkspaceApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppearanceController.instance,
+      builder: (context, mode, _) => MaterialApp.router(
         title: '知办AI · 社区版',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: ThemeMode.light,
+        themeMode: mode,
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -100,5 +104,6 @@ class _LocalWorkspaceAppState extends State<LocalWorkspaceApp> {
             context,
             AppTheme.cupertinoThemeBuilder(
                 context, child ?? const SizedBox.shrink())),
-      );
+      ),
+    );
 }

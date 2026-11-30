@@ -65,6 +65,26 @@ def prune_windows_dependencies(runtime):
     return removed
 
 
+def copy_skill_runtime(helper, package=PACKAGE):
+    """Skill Python and the pinned Playwright headless shell, prepared on the Windows builder.
+
+    Both are required so Windows skills get the same rendering/export tools as macOS.
+    """
+    python = package / 'native/python-win32-x64'
+    browser = package / 'native/ms-playwright-win32-x64'
+    if not (python / 'python.exe').is_file():
+        raise RuntimeError('Missing Windows skill Python. Run services/dsh-runtime/scripts/prepare-skill-python.py on the Windows x64 builder first.')
+    shell = browser / 'chromium_headless_shell-1243'
+    if not (shell / 'INSTALLATION_COMPLETE').is_file() or not (shell / 'chrome-headless-shell-win64/chrome-headless-shell.exe').is_file():
+        raise RuntimeError('Missing Windows skill browser. Run services/dsh-runtime/scripts/prepare-skill-browser.py on the Windows x64 builder first.')
+    copy_tree(python, helper / 'native' / python.name)
+    # Skills commonly invoke python3. Use the same relocatable interpreter/DLLs,
+    # without depending on Windows Store aliases or a system Python install.
+    bundled_python = helper / 'native' / python.name
+    shutil.copy2(bundled_python / 'python.exe', bundled_python / 'python3.exe')
+    copy_tree(browser, helper / 'native' / browser.name)
+
+
 def promote_stage(stage, destination):
     """Wait briefly for observed Windows rename contention; never replace a new target."""
     deadline = time.monotonic() + 10
@@ -163,6 +183,9 @@ def main():
             run([node, dependencies / 'node_modules/typescript/bin/tsc', '-p', assembly / 'tsconfig.build.json'], cwd=assembly, env=env)
             (stage / 'node').mkdir()
             shutil.copy2(node, stage / 'node/node.exe')
+            copy_tree(node_root / 'node_modules/npm', stage / 'node/node_modules/npm')
+            for name in ['npm', 'npm.cmd', 'npx', 'npx.cmd']:
+                shutil.copy2(node_root / name, stage / 'node' / name)
             shutil.copy2(node_root / 'LICENSE', stage / 'node/LICENSE')
             helper = stage / 'dsh-runtime'
             helper.mkdir()
@@ -175,10 +198,11 @@ def main():
             shutil.copy2(args.sandbox, helper / 'native/zhiban-local-sandbox.exe')
             shutil.copy2(args.path_addon, helper / 'native/zhiban-windows-path.node')
             copy_tree(codex, helper / 'native/codex')
+            copy_skill_runtime(helper)
             pruned = prune_windows_dependencies(helper)
             report = json.loads(subprocess.check_output([stage / 'node/node.exe', helper / 'dist/desktop/main.js', '--self-check'], cwd=helper, env=env, text=True, timeout=120))
             validate_checks(report['checks'], os.environ.get('ZHIBAN_WINDOWS_ALLOW_UNAVAILABLE_CODEX') == '1')
-            (stage / 'manifest.json').write_text(json.dumps({'version': 1, 'platform': 'win32', 'arch': 'x64', 'node': NODE_VERSION, 'dsh': '0.1.0-rc.8', 'codex_app_server': '0.132.0', 'codex_build': json.loads((codex / 'build.json').read_text()), 'checks': report['checks'], 'lock_sha256': lock, 'packaging_pruned': pruned}, indent=2) + '\n')
+            (stage / 'manifest.json').write_text(json.dumps({'version': 1, 'platform': 'win32', 'arch': 'x64', 'node': NODE_VERSION, 'dsh': '0.2.2-rc.5', 'codex_app_server': '0.172.0', 'codex_build': json.loads((codex / 'build.json').read_text()), 'checks': report['checks'], 'lock_sha256': lock, 'packaging_pruned': pruned}, indent=2) + '\n')
             if destination.exists():
                 shutil.rmtree(filesystem_path(destination))
             promote_stage(stage, destination)

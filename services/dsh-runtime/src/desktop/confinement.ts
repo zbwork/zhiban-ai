@@ -8,8 +8,14 @@ export interface DesktopGrants {
   readWrite: string[];
   brokerPort: number;
   network?: boolean;
+  /** Workspace preview servers may listen only on loopback. */
+  localPreview?: boolean;
   /** Only the fixed media decoder child, never arbitrary shell/engine code. */
   mediaDecode?: boolean;
+  /** Only a fixed headless Office renderer, never arbitrary shell/engine code. */
+  officeRender?: boolean;
+  /** Bundled Chromium headless shell for skill rendering: its own rendezvous ports and GPU surfaces only. */
+  skillBrowser?: boolean;
   deny?: string[];
   limits?: { maxRssMb: number; maxProcesses: number; cpuSeconds: number };
 }
@@ -57,6 +63,15 @@ export function macProfile(grants: DesktopGrants): string {
     // Runtime IPC services only. No blanket mach-lookup permits opening arbitrary application services.
     '(allow mach-lookup (global-name "com.apple.system.logger") (global-name "com.apple.system.opendirectoryd.libinfo") (global-name "com.apple.system.notification_center"))',
     ...(grants.mediaDecode ? ['(allow mach-lookup (xpc-service-name "com.apple.coremedia.videodecoder"))', '(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))'] : []),
+    ...(grants.officeRender ? [
+      '(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.windowserver.active") (global-name "com.apple.FontObjectsServer") (global-name "com.apple.FontServer") (global-name "com.apple.CoreServices.coreservicesd") (global-name "com.apple.CARenderServer") (global-name "com.apple.tsm.uiserver") (global-name "com.apple.bsd.dirhelper") (xpc-service-name "com.apple.hiservices-xpcservice") (xpc-service-name "com.apple.ViewBridgeAuxiliary"))',
+      '(allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))',
+      ...grants.readWrite.map(path => `(allow network-bind network-inbound network-outbound (local unix-socket (subpath ${literal(path)})))`),
+    ] : []),
+    ...(grants.skillBrowser ? [
+      '(allow mach-register mach-lookup (global-name-regex #"^org\\.chromium\\."))',
+      '(allow iokit-open-user-client (iokit-user-client-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceRootUserClient") (iokit-user-client-class "AGXDeviceUserClient"))',
+    ] : []),
     '(allow file-read-metadata)',
     '(allow file-read-data (literal "/"))',
     ...read.map((path) => `(allow file-read* (subpath ${literal(path)}))`),
@@ -64,6 +79,7 @@ export function macProfile(grants: DesktopGrants): string {
     '(allow file-read* (literal "/dev/urandom") (literal "/dev/random"))',
     '(allow file-read* file-write* (literal "/dev/null") (literal "/dev/tty"))',
     grants.network ? '(allow network-outbound)' : `(allow network-outbound (remote tcp "localhost:${grants.brokerPort}"))`,
+    ...(grants.localPreview ? ['(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))'] : []),
     ...(grants.deny ?? []).map((path) => `(deny file-read-data file-write* (subpath ${literal(path)}))`),
   ].join('\n');
 }

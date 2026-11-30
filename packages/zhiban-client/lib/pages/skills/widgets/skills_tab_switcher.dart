@@ -18,14 +18,15 @@ class SkillsTabSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return UiSegmentedTabs<SkillsTab>(
       expand: compact,
-      trackColor: const Color(0xFFF2F4F7),
+      trackColor: scheme.surfaceContainerLow,
       trackRadius: 10,
       fontSize: 13,
-      activeColor: const Color(0xFF1D2129),
-      inactiveColor: const Color(0xFF667085),
-      segmentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      activeColor: scheme.onSurface,
+      inactiveColor: scheme.onSurfaceVariant,
+      segmentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       current: tab,
       onChanged: onChanged,
       tabs: const [

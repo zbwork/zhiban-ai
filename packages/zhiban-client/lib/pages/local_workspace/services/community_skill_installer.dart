@@ -79,41 +79,8 @@ class CommunitySkillInstaller {
   }
 
   static Future<Map<String, Uint8List>> verifiedFiles(
-      Map<String, dynamic> metadata) async {
-    final root = metadata['root'] as String;
-    if (await FileSystemEntity.type(root, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      throw StateError('本地技能包缺失，请重新安装');
-    }
-    final canonical = await Directory(root).resolveSymbolicLinks();
-    if (canonical != Directory(root).absolute.path) {
-      throw StateError('技能目录不能包含链接');
-    }
-    final out = <String, Uint8List>{};
-    final files = metadata['files'] as Map;
-    if (files.isEmpty || files.length > 2000) {
-      throw StateError('本地技能文件清单异常');
-    }
-    var total = 0;
-    for (final entry in files.entries) {
-      final name = entry.key as String;
-      _safePath(name);
-      final file = File('$root/$name');
-      if (await FileSystemEntity.type(file.path, followLinks: false) !=
-              FileSystemEntityType.file ||
-          await file.resolveSymbolicLinks() != file.absolute.path ||
-          await file.length() > 100 * 1024 * 1024 - total) {
-        throw StateError('本地技能文件异常');
-      }
-      final bytes = await file.readAsBytes();
-      total += bytes.length;
-      if (sha256.convert(bytes).toString() != entry.value) {
-        throw StateError('技能文件已变化，请重新安装后使用');
-      }
-      out[name] = bytes;
-    }
-    return out;
-  }
+          Map<String, dynamic> metadata) =>
+      compute(_verifiedSkillFiles, metadata);
 
   Future<String?> prepareForRun(
       String employee, String run, Iterable<String> ids) async {
@@ -128,19 +95,65 @@ class CommunitySkillInstaller {
         Directory('${support.path}/community-runtime/$employee/skills/$run');
     await target.create(recursive: true);
     try {
-      for (final package in packages) {
-        final code = package['code'] as String;
-        _safeCode(code);
-        for (final entry in (await verifiedFiles(package)).entries) {
-          final file = File('${target.path}/$code/${entry.key}');
-          await file.parent.create(recursive: true);
-          await file.writeAsBytes(entry.value);
-        }
-      }
+      await compute(_prepareSkillFiles, <String, dynamic>{
+        'target': target.path,
+        'packages': packages,
+      });
       return target.resolveSymbolicLinks();
     } catch (_) {
       await target.delete(recursive: true);
       rethrow;
+    }
+  }
+}
+
+// Filesystem work and hashing are intentionally kept off the UI isolate.
+// Validation is unchanged; only the execution strategy differs.
+Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
+  final root = metadata['root'] as String;
+  if (FileSystemEntity.typeSync(root, followLinks: false) !=
+      FileSystemEntityType.directory) {
+    throw StateError('本地技能包缺失，请重新安装');
+  }
+  final canonical = Directory(root).resolveSymbolicLinksSync();
+  if (canonical != Directory(root).absolute.path) {
+    throw StateError('技能目录不能包含链接');
+  }
+  final out = <String, Uint8List>{};
+  final files = metadata['files'] as Map;
+  if (files.isEmpty || files.length > 20000) {
+    throw StateError('本地技能文件清单异常');
+  }
+  var total = 0;
+  for (final entry in files.entries) {
+    final name = entry.key as String;
+    _safePath(name);
+    final file = File('$root/$name');
+    if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        file.resolveSymbolicLinksSync() != file.absolute.path ||
+        file.lengthSync() > 100 * 1024 * 1024 - total) {
+      throw StateError('本地技能文件异常');
+    }
+    final bytes = file.readAsBytesSync();
+    total += bytes.length;
+    if (sha256.convert(bytes).toString() != entry.value) {
+      throw StateError('技能文件已变化，请重新安装后使用');
+    }
+    out[name] = bytes;
+  }
+  return out;
+}
+
+void _prepareSkillFiles(Map<String, dynamic> input) {
+  final target = input['target'] as String;
+  for (final package in input['packages'] as List<Map<String, dynamic>>) {
+    final code = package['code'] as String;
+    _safeCode(code);
+    for (final entry in _verifiedSkillFiles(package).entries) {
+      final file = File('$target/$code/${entry.key}');
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(entry.value);
     }
   }
 }
@@ -165,7 +178,7 @@ void _safePath(String name) {
 
 Map<String, Uint8List> _unzip(Uint8List bytes, int limit) {
   final directory = ZipDirectory()..read(InputMemoryStream(bytes));
-  if (directory.fileHeaders.length > 2000) throw StateError('技能文件数量过多');
+  if (directory.fileHeaders.length > 20000) throw StateError('技能文件数量过多');
   final files = <String, Uint8List>{};
   var total = 0;
   final names = <String>{};

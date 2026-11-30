@@ -8,6 +8,7 @@ import 'package:zhiban_client/pages/local_workspace/local_workspace_app.dart';
 import 'package:zhiban_client/pages/server_connection/workspace_connection_scope.dart';
 import 'package:zhiban_client/routes/route_paths.dart';
 import 'package:zhiban_client/services/server_connection.dart';
+import 'package:zhiban_client/services/appearance_controller.dart';
 import 'package:zhiban_client/services/session_runtime.dart';
 import 'package:zhiban_client/services/session_service.dart';
 import 'package:zhiban_client/window/window_controller.dart';
@@ -20,6 +21,7 @@ import 'routes/app_router.dart';
 
 Future<void> startCommunityWorkspace() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppearanceController.instance.initialize();
   await WindowController.instance.init(hasToken: true);
   runApp(const CommunityWorkspaceApp());
 }

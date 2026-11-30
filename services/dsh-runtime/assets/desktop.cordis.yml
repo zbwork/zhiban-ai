@@ -1,5 +1,11 @@
 # Desktop worker: file/shell access is only through the authenticated host MCP broker.
 # Full mode is a host policy and never expands direct worker filesystem access.
+- id: session-projection
+  name: '@deepseek-ai/dsh-session-projection'
+- id: working-directory
+  name: '@deepseek-ai/dsh-working-directory'
+- id: tool-executor-native
+  name: '@deepseek-ai/dsh-tool-executor-native'
 - id: llm
   name: "@deepseek-ai/dsh-llm"
 - id: session
@@ -55,7 +61,7 @@
 - id: system-prompt
   name: "@deepseek-ai/dsh-system-prompt"
   config:
-    persona: ""
+    personaPrefix: ""
 - id: agent-loop
   name: "@deepseek-ai/dsh-agent-loop"
   config:

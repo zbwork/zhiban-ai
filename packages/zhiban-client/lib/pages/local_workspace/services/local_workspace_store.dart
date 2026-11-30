@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:collection/collection.dart';
+import 'builtin_employee.dart';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -145,6 +147,48 @@ class LocalWorkspaceStore {
     }
   }
 
+  Future<void> ensureBuiltinEmployee() async {
+    await db.transaction((txn) async {
+      await txn.insert('employees', BuiltinEmployee.row(),
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+      final rows = await txn.query('employees',
+          where: 'id = ?', whereArgs: [BuiltinEmployee.id], limit: 1);
+      final metadata = Map<String, dynamic>.from(
+          jsonDecode(rows.single['metadata'] as String) as Map);
+      // Upgrade the bundled portrait without replacing chat preferences/history.
+      if (metadata['official_collection_version'] != 2 &&
+          metadata['avatar_url'] != BuiltinEmployee.avatarUrl) {
+        metadata['avatar_url'] = BuiltinEmployee.avatarUrl;
+        await txn.update('employees', {'metadata': jsonEncode(metadata)},
+            where: 'id = ?', whereArgs: [BuiltinEmployee.id]);
+      }
+    });
+  }
+
+  /// Official profile refresh must never replace chat settings or user data.
+  Future<void> syncBuiltinProfile(Map<String, dynamic> item) async {
+    if (item['uuid'] != BuiltinEmployee.id) return;
+    await ensureBuiltinEmployee();
+    await db.transaction((txn) async {
+      final row = (await txn.query('employees', where: 'id = ?',
+          whereArgs: [BuiltinEmployee.id], limit: 1)).single;
+      final metadata = Map<String, dynamic>.from(
+          jsonDecode(row['metadata'] as String) as Map);
+      metadata.addAll({
+        'official_collection_version': 2,
+        'avatar_url': item['avatar_url'],
+        'description': item['intro'] ?? '',
+        'welcome_msg': item['welcome_msg'] ?? '',
+        'system_prompt': item['system_prompt'],
+        'tags': item['tags'] ?? [],
+      });
+      await txn.update('employees', {
+        'name': item['name'], 'prompt': item['system_prompt'],
+        'metadata': jsonEncode(metadata),
+      }, where: 'id = ?', whereArgs: [BuiltinEmployee.id]);
+    });
+  }
+
   Future<List<LocalRow>> employees() => db.rawQuery('''
     SELECT e.*, (SELECT content FROM messages WHERE employee_id=e.id ORDER BY created DESC, rowid DESC LIMIT 1) AS last_content, (SELECT MAX(created) FROM messages WHERE employee_id=e.id) AS last_message
     FROM employees e ORDER BY COALESCE(last_message,e.created) DESC
@@ -208,18 +252,48 @@ class LocalWorkspaceStore {
       whereArgs: [employee],
       orderBy: 'created, rowid');
 
+  /// Conditional update preserves concurrent manual choices and other fields.
+  Future<int> fillMissingEmployeeModels(String providerId, String modelId) =>
+      db.update('employees', {'provider_id': providerId, 'model_id': modelId},
+          where: "COALESCE(provider_id, '') = '' AND COALESCE(model_id, '') = ''");
+
   Future<void> saveEmployee(LocalRow row) async {
     final value = Map<String, Object?>.from(row)
       ..remove('last_message')
       ..remove('last_content');
     await db.transaction((txn) async {
+      if (value['id'] == BuiltinEmployee.id) {
+        final existing = await txn.query('employees',
+            where: 'id = ?', whereArgs: [BuiltinEmployee.id], limit: 1);
+        if (existing.isEmpty ||
+            !const DeepCollectionEquality().equals(
+                _builtinProfile(existing.single),
+                _builtinProfile({...existing.single, ...value}))) {
+          throw StateError('小知是内置员工，不能编辑');
+        }
+      }
       final count = await txn.update('employees', value,
           where: 'id = ?', whereArgs: [value['id']]);
       if (count == 0) await txn.insert('employees', value);
     });
   }
 
+  // Chat preferences remain configurable; the built-in identity and persona do not.
+  static LocalRow _builtinProfile(LocalRow row) {
+    final metadata = Map<String, dynamic>.from(
+        jsonDecode(row['metadata'] as String? ?? '{}') as Map)
+      ..remove('workspace')
+      ..remove('permission_mode');
+    return {
+      'name': row['name'],
+      'prompt': row['prompt'],
+      'skills': row['skills'],
+      'metadata': metadata,
+    };
+  }
+
   Future<void> deleteEmployee(String id) async {
+    if (id == BuiltinEmployee.id) throw StateError('小知是内置员工，不能删除');
     await db.transaction((txn) async {
       await txn
           .delete('local_tasks', where: 'employee_id = ?', whereArgs: [id]);

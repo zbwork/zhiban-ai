@@ -1,4 +1,7 @@
 {
+  "local.command_timeout": "命令超过执行时限，已请求停止。可能已有部分文件写入，请检查实际结果；这不是用户拒绝批准，不要原样反复重试。",
+  "local.process_stop_partial": "命令停止后仍检测到残留进程，工作目录已锁定。请检查残留进程，不要重试或声称已经全部停止。",
+  "local.command_start_failed": "本机命令进程启动失败，请检查运行环境；这不是用户拒绝批准。",
   "local.file_not_directory": "该路径是文件而非目录，list_files 只能列目录。读取文本内容请使用 read_file；只需文件列表时使用已有列表回答，不必继续读取。",
   "local.file_not_regular": "该路径不是可读取的普通文件。目录请使用 list_files，不读取目录、链接或特殊文件。",
   "local.file_missing": "文件或目录不存在，请用 list_files 核对实际相对路径后再操作，不要重复猜测。",
@@ -7,7 +10,7 @@
   "local.file_size_limit": "文件超过该工具大小限制，请按实际限制分段处理或经已授权的 local_shell 处理，不反复调用相同读取。",
   "local.file_changed": "文件读取或修改期间发生变化，请重新读取并核对摘要后重试。",
   "local.file_operation_failed": "文件操作未完成，未确认结果。请核对相对路径、文件类型和授权，不得声称用户拒绝或文件已生成。",
-  "local.skill_unavailable": "此 code 未在本轮关联技能中加载，请核对可用关联技能清单。Codex 随包 office-local、visual-materials 应用原生只读工具读取系统提示中的受管技能路径，不使用 read_skill_file；不要猜其他私有路径。",
+  "local.skill_unavailable": "此 code 不是本轮已加载关联技能或内置 office-local、visual-materials，请核对可用技能清单，不要猜其他私有路径。",
   "local.web_search_invalid": "公开检索参数无效；query 为最多500字的公开关键词，limit 为1到10，不传 URL、凭据或文件。",
   "local.web_search_unavailable": "公开搜索服务未配置或暂时不可用，本轮停止搜索。请如实说明未查证，不要索取密钥、编造结果或自动改用浏览器搜索。",
   "local.web_search_limited": "搜索额度、调用次数或并发限制已触发。不要重试或改用浏览器搜索；说明尚未完成的部分。",
@@ -52,5 +55,6 @@
   "local.computer_window_unavailable": "目标应用没有可截取的可见窗口，请先打开应用并确认窗口可见。",
   "local.computer_screenshot_failed": "窗口截图失败或超过大小限制，未获得可用截图。",
   "local.computer_failed": "桌面操作未确认成功，请检查目标应用状态，不要声称已经完成。",
-  "local.image_read_failed": "无法读取该图片，请确认路径、授权范围与格式；支持 PNG/JPEG/WebP/GIF，单张不超过 1.5 MB，大图先生成缩略图。"
+  "local.image_read_failed": "无法读取该图片，请确认路径、授权范围与格式；支持 PNG/JPEG/WebP/GIF，单张不超过 1.5 MB，大图先生成缩略图。",
+  "local.skill_file_missing": "技能包内没有这个文件。可选缓存或记录文件（如 .last-update-check）缺失属正常，按技能说明跳过即可；需要核对时读取技能目录中的 SKILL.md 或用原生只读工具查看技能目录，不要用工作目录 list_files 检查技能包。"
 }

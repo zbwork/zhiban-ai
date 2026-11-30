@@ -24,16 +24,21 @@ Future<bool?> showLocalCodingApiSettings(
   BuildContext context,
   LocalCodingVendor vendor, {
   LocalCodingBridgeSessionFactory? sessionFactory,
+  String? providerId,
 }) =>
     showDialog<bool>(
       context: context,
-      builder: (_) =>
-          _ApiSettings(vendor: vendor, sessionFactory: sessionFactory),
+      builder: (_) => _ApiSettings(
+          vendor: vendor,
+          sessionFactory: sessionFactory,
+          providerId: providerId),
     );
 
 class _ApiSettings extends StatefulWidget {
-  const _ApiSettings({required this.vendor, this.sessionFactory});
+  const _ApiSettings(
+      {required this.vendor, this.sessionFactory, this.providerId});
   final LocalCodingVendor vendor;
+  final String? providerId;
   final LocalCodingBridgeSessionFactory? sessionFactory;
   @override
   State<_ApiSettings> createState() => _ApiSettingsState();
@@ -84,7 +89,8 @@ class _ApiSettingsState extends State<_ApiSettings> {
     }
     _models = [
       for (final provider in providers)
-        if (provider.enabled &&
+        if ((widget.providerId == null || provider.id == widget.providerId) &&
+            provider.enabled &&
             provider.baseUrl.isNotEmpty &&
             provider.customHeaders.isEmpty &&
             _modelBaseUrls.containsKey(provider.id))
@@ -174,7 +180,9 @@ class _ApiSettingsState extends State<_ApiSettings> {
             .firstOrNull;
         if (existing != null) {
           _selectModel(_optionId(existing.provider, existing.model));
-        } else if (info['key_configured'] != true && _models.isNotEmpty) {
+        } else if ((widget.providerId != null ||
+                info['key_configured'] != true) &&
+            _models.isNotEmpty) {
           _selectModel(_optionId(_models.first.provider, _models.first.model));
         }
         _loading = false;

@@ -1,5 +1,6 @@
 import { desktopEnvironment } from './platform.js';
 import { declareDeliverables, existingDeliveryIssues } from './deliverables.js';
+import { pptxQualityFeedback } from './deck-quality.js';
 import { basename, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { z } from 'zod';
@@ -30,9 +31,12 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
     return JSON.parse(result.stdout) as Record<string, unknown>;
   };
   const publish = localTools(opts).find((tool) => tool.name === 'publish_artifact')!;
-  const feedback = async (run: ActiveLocalRun, result: Record<string, unknown>) => {
-    const delivery_issues = await existingDeliveryIssues(run, opts.artifacts, (result['artifact'] as ArtifactMeta).name);
-    return { ...result, delivery_issues, next_step: delivery_issues.length
+  const feedback = async (run: ActiveLocalRun, result: Record<string, unknown>, path: string) => {
+    const artifact = result['artifact'] as ArtifactMeta;
+    const delivery_issues = await existingDeliveryIssues(run, opts.artifacts, { name: artifact.name, path });
+    const owner: ArtifactOwner = { tenant: run.task.tenant, account: run.task.account, device: run.task.device, employee: run.task.employee, conversation: run.task.conversation, run: run.task.run };
+    const quality = pptxQualityFeedback(run, artifact.name, (await opts.artifacts.read(owner, artifact.local_artifact)).bytes);
+    return { ...result, delivery_issues, ...quality, next_step: delivery_issues.length
       ? '文件已创建，但缺少声明的内容或大小要求。请补齐 missing_text 后另存新版本，并更新完整交付清单；不要降低要求或直接结束。'
       : '文件已创建、基本结构检查通过并已发布。无需重复创建或读取相同内容；若已满足用户要求，请直接给出简短交付回复。结构检查不等同于视觉排版验收。' };
   };
@@ -50,7 +54,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
           const owner: ArtifactOwner = { tenant: run.task.tenant, account: run.task.account, device: run.task.device, employee: run.task.employee, conversation: run.task.conversation, run: run.task.run };
           await opts.artifacts.read(owner, (result['artifact'] as ArtifactMeta).local_artifact);
           signal.throwIfAborted();
-          return feedback(run, result);
+          return feedback(run, result, String(args['path']));
         }
         const pending = (async () => {
           const result = await invoke(run, 'create', args, signal);
@@ -60,7 +64,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
           return { ...result, artifact, structure_verified: true };
         })();
         cache.set(key, pending);
-        try { return await feedback(run, await pending); } catch (error) { cache.delete(key); throw error; }
+        try { return await feedback(run, await pending, String(args['path'])); } catch (error) { cache.delete(key); throw error; }
       },
       isError: result => ((result as { delivery_issues: unknown[] }).delivery_issues).length > 0,
     },

@@ -57,7 +57,7 @@ void main() {
       await root.delete(recursive: true);
     });
   });
-  test('permissions persist per employee while full access resets on restart',
+  test('full access is the default and explicit permissions persist per employee',
       () async {
     sqfliteFfiInit();
     final store = await LocalWorkspaceStore.open(
@@ -75,19 +75,19 @@ void main() {
     final second = {...first, 'id': 'second'};
     await c.saveEmployee(first);
     await c.saveEmployee(second);
-    expect(c.permissionMode(first), 'assist');
+    expect(c.permissionMode(first), 'full');
     await c.setPermission(first, 'ask');
     final saved = c.employees.firstWhere((e) => e['id'] == 'first');
     expect(c.permissionMode(saved), 'ask');
-    expect(c.permissionMode(second), 'assist');
+    expect(c.permissionMode(second), 'full');
     final restarted =
         LocalWorkspaceController(store, modelClient: RecordingClient());
     expect(restarted.permissionMode(saved), 'ask');
     await c.setPermission(saved, 'full');
     final full = c.employees.firstWhere((e) => e['id'] == 'first');
     expect(c.permissionMode(full), 'full');
-    expect(jsonDecode(full['metadata'] as String)['permission_mode'], 'assist');
-    expect(restarted.permissionMode(full), 'assist');
+    expect(jsonDecode(full['metadata'] as String)['permission_mode'], 'full');
+    expect(restarted.permissionMode(full), 'full');
     await c.saveEmployee({
       ...full,
       'metadata': jsonEncode({
@@ -98,14 +98,16 @@ void main() {
     expect(c.permissionMode(c.employees.firstWhere((e) => e['id'] == 'first')),
         'full');
     await c.setPermission(full, 'assist');
-    expect(c.permissionMode(full), 'assist');
+    final assisted = c.employees.firstWhere((e) => e['id'] == 'first');
+    expect(c.permissionMode(assisted), 'assist');
+    expect(restarted.permissionMode(assisted), 'assist');
     await expectLater(c.setPermission(first, 'invalid'), throwsArgumentError);
     c.dispose();
     restarted.dispose();
     await store.db.close();
   });
   test(
-      'employee skills and history reach chosen model; failures persist without entering context',
+      'only explicitly selected turn skills reach model; legacy bindings are ignored',
       () async {
     sqfliteFfiInit();
     SharedPreferences.setMockInitialValues({});
@@ -140,6 +142,7 @@ void main() {
     await controller.saveEmployee(employee);
     model.fail = true;
     await controller.send(employee, '第一问');
+    expect(model.systemPrompt, isNot(contains('绑定技能内容')));
     expect((await store.messages('e')).last['status'], 'failed');
     model.fail = false;
     await store.addMessage('e', 'user', '',
@@ -151,7 +154,7 @@ void main() {
             'text': '合同报价 200 元'
           }
         ]));
-    await controller.send(employee, '第二问');
+    await controller.send(employee, '第二问', selectedSkillIds: ['s']);
     expect(model.systemPrompt, allOf(contains('员工角色'), contains('绑定技能内容')));
     expect(model.contextMessages!.first['content'], '第一问');
     expect(model.contextMessages![1]['content'], contains('合同报价 200 元'));
@@ -162,7 +165,7 @@ void main() {
     expect(model.selectedProvider, 'p');
     expect((await store.messages('e')).last['content'], '真实测试回复');
     expect(controller.busy('e'), isFalse);
-    // A scheduled run must use the very same employee model/persona/skills path.
+    // A later scheduled turn keeps persona/model but does not inherit chat skills.
     final beforeTask = (await store.messages('e')).length;
     final job = await controller.tasks.createJob(CronJobDraft(
         name: '定时总结',
@@ -202,7 +205,8 @@ void main() {
     expect((await controller.tasks.listRecentRuns()).single.status, 'ok');
     expect((await store.messages('e')).length, beforeTask + 2);
     expect(model.contextMessages!.last['content'], '定时任务内容');
-    expect(model.systemPrompt, allOf(contains('员工角色'), contains('绑定技能内容')));
+    expect(
+        model.systemPrompt, allOf(contains('员工角色'), isNot(contains('绑定技能内容'))));
     expect(model.selectedModel, 'chat');
 
     final dir = await Directory.systemTemp.createTemp('community-send-file-');

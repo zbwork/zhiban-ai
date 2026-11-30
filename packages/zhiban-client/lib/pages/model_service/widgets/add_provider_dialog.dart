@@ -1,7 +1,10 @@
 import 'package:zhiban_client/config/client_assets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
+import '../models/ai_provider_config.dart';
+import '../providers/model_service_providers.dart';
 import 'package:zhiban_ui/widgets/ui_content_dialog.dart';
 import 'package:zhiban_ui/widgets/ui_dialog_shell.dart';
 import 'package:zhiban_ui/widgets/ui_input.dart';
@@ -10,124 +13,248 @@ import 'package:zhiban_ui/widgets/ui_sheet_header.dart';
 class NewProviderInput {
   const NewProviderInput({
     required this.name,
-    required this.baseUrl
+    required this.baseUrl,
+    required this.apiKey,
+    this.remark = '',
+    this.website = '',
   });
-
   final String name;
   final String baseUrl;
+  final String apiKey;
+  final String remark;
+  final String website;
 }
 
-/// 新增一个「目录里没有」的自定义服务商。内置目录里的厂商默认就在左侧列表，
-/// 不需要走这个入口——这里只用于完全自定义/私有部署的服务地址。
-Future<NewProviderInput?> showAddProviderDialog(BuildContext context) {
-  return showDialog<NewProviderInput>(
-    context: context,
-    builder: (_) => const _AddProviderDialog(),
+Future<NewProviderInput?> showAddProviderDialog(
+  BuildContext context, {
+  Future<void> Function(NewProviderInput)? onSave,
+}) => showDialog<NewProviderInput>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => _AddProviderDialog(onSave: onSave),
+);
+
+/// Both entry points save to the existing model-service store.
+Future<AiProviderConfig?> showCreateModelServiceDialog(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  AiProviderConfig? created;
+  final input = await showAddProviderDialog(
+    context,
+    onSave: (input) async {
+      await ref.read(modelProvidersProvider.future);
+      created = await ref
+          .read(modelProvidersProvider.notifier)
+          .addProvider(
+            name: input.name,
+            baseUrl: input.baseUrl,
+            apiKey: input.apiKey,
+            remark: input.remark,
+            website: input.website,
+            enabled: true,
+          );
+    },
   );
+  return input == null ? null : created;
 }
 
 class _AddProviderDialog extends StatefulWidget {
-  const _AddProviderDialog();
-
+  const _AddProviderDialog({this.onSave});
+  final Future<void> Function(NewProviderInput)? onSave;
   @override
   State<_AddProviderDialog> createState() => _AddProviderDialogState();
 }
 
 class _AddProviderDialogState extends State<_AddProviderDialog> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _baseUrlController;
-  String? _nameError;
-  String? _baseUrlError;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController();
-    _baseUrlController = TextEditingController();
-  }
-
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _remark = TextEditingController();
+  final _apiKey = TextEditingController();
+  final _baseUrl = TextEditingController();
+  final _website = TextEditingController();
+  bool _visible = false;
+  bool _saving = false;
+  String? _error;
   @override
   void dispose() {
-    _nameController.dispose();
-    _baseUrlController.dispose();
+    for (final c in [_name, _remark, _apiKey, _baseUrl, _website]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _submit() {
-    final name = _nameController.text.trim();
-    final baseUrl = _baseUrlController.text.trim();
-    final nameError = name.isEmpty ? '请输入服务商名称' : null;
-    final baseUrlError = baseUrl.isEmpty ? '请输入 API 地址' : null;
-
-    if (nameError != null || baseUrlError != null) {
-      setState(() {
-        _nameError = nameError;
-        _baseUrlError = baseUrlError;
-      });
-      return;
+  String? _urlError(String? value, {bool optional = false}) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return optional ? null : '请输入请求地址';
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        !['https', 'http'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (!optional && (uri.hasQuery || uri.hasFragment))) {
+      return '请输入有效的 HTTP 或 HTTPS 地址';
     }
+    return null;
+  }
 
-    Navigator.of(context).pop(
-      NewProviderInput(
-        name: name,
-        baseUrl: baseUrl
-      )
+  Future<void> _submit() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final input = NewProviderInput(
+      name: _name.text.trim(),
+      baseUrl: _baseUrl.text.trim(),
+      apiKey: _apiKey.text.trim(),
+      remark: _remark.text.trim(),
+      website: _website.text.trim(),
     );
-  }
-
-  void _clearNameError(String _) {
-    if (_nameError == null) return;
-    setState(() => _nameError = null);
-  }
-
-  void _clearBaseUrlError(String _) {
-    if (_baseUrlError == null) return;
-    setState(() => _baseUrlError = null);
+    try {
+      await widget.onSave?.call(input);
+      if (mounted) Navigator.of(context).pop(input);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _error = '保存失败，请重试';
+        });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return UiContentDialog(
-      size: UiDialogSize.standard,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            UiSheetHeader(
-              title: '添加自定义服务商',
-              subtitle: '内置目录里的厂商已经在左侧列表，这里只用于目录之外的自定义地址',
-              onClose: () => Navigator.of(context).pop(),
-            ),
-            const SizedBox(height: 16),
-            UiInputField(
-              label: '名称',
-              controller: _nameController,
-              hintText: '服务商名称',
-              errorText: _nameError,
-              onChanged: _clearNameError,
-            ),
-            const SizedBox(height: 14),
-            UiInputField(
-              label: 'API 地址',
-              controller: _baseUrlController,
-              hintText: 'https://api.example.com',
-              errorText: _baseUrlError,
-              onChanged: _clearBaseUrlError,
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _submit,
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 13),
+    final name = UiInputField(
+      key: const ValueKey('provider-name'),
+      label: '名称 *',
+      labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      controller: _name,
+      hintText: '例如：Claude 官方',
+      enabled: !_saving,
+      autofocus: true,
+      validator: (v) => (v?.trim().isEmpty ?? true) ? '请输入服务商名称' : null,
+    );
+    final remark = UiInputField(
+      key: const ValueKey('provider-remark'),
+      label: '备注',
+      labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      controller: _remark,
+      hintText: '例如：公司专用账号',
+      enabled: !_saving,
+    );
+    return PopScope(
+      canPop: !_saving,
+      child: UiContentDialog(
+        size: UiDialogSize.standard,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _form,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  UiSheetHeader(
+                    title: '添加模型服务',
+                    onClose: _saving ? null : () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(height: 24),
+                  LayoutBuilder(
+                    builder: (_, c) => c.maxWidth < 440
+                        ? Column(
+                            children: [
+                              name,
+                              const SizedBox(height: 18),
+                              remark,
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: name),
+                              const SizedBox(width: 16),
+                              Expanded(child: remark),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 20),
+                  UiInputField(
+                    key: const ValueKey('provider-base-url'),
+                    label: '请求地址 *',
+                    labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                    controller: _baseUrl,
+                    hintText: 'https://your-api-endpoint.com',
+                    enabled: !_saving,
+                    validator: _urlError,
+                  ),
+                  const SizedBox(height: 20),
+                  UiInputField(
+                    key: const ValueKey('provider-api-key'),
+                    label: 'API Key *',
+                    labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                    controller: _apiKey,
+                    hintText: '输入 API Key',
+                    enabled: !_saving,
+                    obscureText: !_visible,
+                    validator: (v) =>
+                        (v?.trim().isEmpty ?? true) ? '请输入 API Key' : null,
+                    suffixIcon: IconButton(
+                      tooltip: _visible ? '隐藏密钥' : '显示密钥',
+                      onPressed: () => setState(() => _visible = !_visible),
+                      icon: Icon(
+                        _visible
+                            ? CupertinoIcons.eye_slash
+                            : CupertinoIcons.eye,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  UiInputField(
+                    key: const ValueKey('provider-website'),
+                    label: '官网链接',
+                    labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                    controller: _website,
+                    hintText: 'https://example.com（选填）',
+                    enabled: !_saving,
+                    validator: (v) => _urlError(v, optional: true),
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('取消'),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: _saving ? null : _submit,
+                        child: _saving
+                            ? const CupertinoActivityIndicator()
+                            : const Text('保存并启用'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              child: const Text('添加'),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -212,6 +339,16 @@ class ProviderIcon extends StatelessWidget {
           child: SvgPicture.asset(
             package: ClientAssets.packageName,
             iconAssetPath!,
+            colorFilter: scheme.brightness == Brightness.dark &&
+                const {
+                  'openai',
+                  'github-copilot',
+                  'radeon-cloud',
+                  'grok',
+                  'ollama',
+                  'openrouter',
+                }.contains(iconKey)
+                ? ColorFilter.mode(scheme.onSurface, BlendMode.srcIn) : null,
             width: iconSize,
             height: iconSize,
             fit: BoxFit.contain,

@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_client/pages/task/models/task_models.dart';
 import 'package:zhiban_client/pages/task/utils/task_utils.dart';
 import 'package:zhiban_ui/zhiban_ui.dart';
@@ -26,9 +27,9 @@ class TaskOverviewCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppearanceColors.surface(context, Colors.white),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE7ECF5)),
+        border: Border.all(color: AppearanceColors.outlineVariant(context, const Color(0xFFE7ECF5))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,16 +42,16 @@ class TaskOverviewCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF162033),
+              color: AppearanceColors.onSurface(context, const Color(0xFF162033)),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF667085)),
+            style: TextStyle(fontSize: 12, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085))),
           ),
         ],
       ),
@@ -129,7 +130,7 @@ class TaskJobCard extends StatelessWidget {
   }
 
   /// 单次任务状态：图标 + 文案一行展示，紧凑，不占额外一行。
-  Widget _runOnceStatusRow() {
+  Widget _runOnceStatusRow(BuildContext context) {
     final executed = !job.enabled && (job.state.lastRunAtMs ?? 0) > 0;
     final localStatus =
         job.localOnceAt == null ? null : job.state.lastRunStatus;
@@ -139,7 +140,7 @@ class TaskJobCard extends StatelessWidget {
         ? const Color(0xFFB42318)
         : executed && !running
             ? const Color(0xFF12B76A)
-            : const Color(0xFF98A2B3);
+            : AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3));
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -187,7 +188,7 @@ class TaskJobCard extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 148),
           padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppearanceColors.surface(context, Colors.white),
             borderRadius: BorderRadius.circular(20),
             boxShadow: const [
               BoxShadow(
@@ -218,10 +219,10 @@ class TaskJobCard extends StatelessWidget {
                                     job.name.isEmpty ? '未命名任务' : job.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1D2939),
+                                      color: AppearanceColors.onSurface(context, const Color(0xFF1D2939)),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
@@ -233,10 +234,10 @@ class TaskJobCard extends StatelessWidget {
                                         : job.payload.displayText,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       height: 1.55,
-                                      color: Color(0xFF667085),
+                                      color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                                     ),
                                   ),
                                 ],
@@ -271,7 +272,7 @@ class TaskJobCard extends StatelessWidget {
                 Container(
                   width: 1,
                   margin: const EdgeInsets.symmetric(vertical: 4),
-                  color: const Color(0xFFEFF1F5),
+                  color: AppearanceColors.outlineVariant(context, const Color(0xFFEFF1F5)),
                 ),
                 const SizedBox(width: 14),
                 SizedBox(
@@ -292,7 +293,7 @@ class TaskJobCard extends StatelessWidget {
                               ? Text(job.schedulingStatusLabel,
                                   textAlign: TextAlign.center)
                               : job.runOnce
-                                  ? _runOnceStatusRow()
+                                  ? _runOnceStatusRow(context)
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment:
@@ -301,9 +302,9 @@ class TaskJobCard extends StatelessWidget {
                                         Text(
                                           _nextRunLabelText(),
                                           textAlign: TextAlign.center,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12,
-                                            color: Color(0xFF98A2B3),
+                                            color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
                                           ),
                                         ),
                                         const SizedBox(height: 4),
@@ -311,10 +312,10 @@ class TaskJobCard extends StatelessWidget {
                                           Text(
                                             _nextRunDayPrefix(),
                                             textAlign: TextAlign.center,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
-                                              color: Color(0xFF475467),
+                                              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF475467)),
                                               height: 1.1,
                                             ),
                                           ),
@@ -330,12 +331,12 @@ class TaskJobCard extends StatelessWidget {
                                                     fit: BoxFit.scaleDown,
                                                     child: Text(
                                                       _nextRunTimeText(),
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         fontSize: 26,
                                                         fontWeight:
                                                             FontWeight.w700,
                                                         color:
-                                                            Color(0xFF1D2939),
+                                                            AppearanceColors.onSurface(context, const Color(0xFF1D2939)),
                                                         letterSpacing: 0.2,
                                                         height: 1.1,
                                                       ),
@@ -441,13 +442,13 @@ class _TaskMetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAEEF7),
+        color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFEAEEF7)),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: const Color(0xFF7A8499)),
+          Icon(icon, size: 13, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF7A8499))),
           const SizedBox(width: 2),
           // maxWidth 只是上限，实际可用宽度由外层 Wrap/父容器给的约束决定；
           // 用 Flexible 兜底真正可用空间不足 maxWidth 的场景，避免几像素级溢出
@@ -459,10 +460,10 @@ class _TaskMetaChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF54607A),
+                  color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF54607A)),
                 ),
               ),
             ),
@@ -521,13 +522,13 @@ class _TaskMoreMenu extends StatelessWidget {
             onDelete?.call();
         }
       },
-      child: const SizedBox(
+      child: SizedBox(
         width: 32,
         height: 32,
         child: Icon(
           Icons.more_vert_rounded,
           size: 18,
-          color: Color(0xFF98A2B3),
+          color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
         ),
       ),
     );
@@ -565,12 +566,12 @@ class _RunNowButton extends StatelessWidget {
         ),
         onPressed: onPressed,
         child: busy
-            ? const SizedBox(
+            ? SizedBox(
                 width: 14,
                 height: 14,
                 child: CupertinoActivityIndicator(
                   radius: 7,
-                  color: Colors.white,
+                  color: AppearanceColors.surface(context, Colors.white),
                 ),
               )
             : const Row(
@@ -597,7 +598,7 @@ class TaskRecentRunsPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppearanceColors.surface(context, Colors.white),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: const Color(0xFFE4E7EC)),
       ),
@@ -612,12 +613,12 @@ class TaskRecentRunsPanel extends StatelessWidget {
                 color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Text(
+              child: Text(
                 '还没有运行记录，创建并执行一个任务后就会出现在这里。',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.5,
-                  color: Color(0xFF667085),
+                  color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                 ),
               ),
             )
@@ -749,10 +750,10 @@ class TaskRunEntryTile extends StatelessWidget {
                             : entry.jobName.trim(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1D2939),
+                          color: AppearanceColors.onSurface(context, const Color(0xFF1D2939)),
                         ),
                       ),
                     ),
@@ -778,9 +779,9 @@ class TaskRunEntryTile extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       _timeText(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF98A2B3),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3)),
                       ),
                     ),
                   ],
@@ -800,7 +801,7 @@ class TaskRunEntryTile extends StatelessWidget {
                           ? visual.foreground
                           : entry.hasDisplayError
                               ? const Color(0xFFB42318)
-                              : const Color(0xFF667085),
+                              : AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
                     ),
                   ),
                 ],
@@ -881,7 +882,7 @@ class TaskTasksEmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(28, 56, 28, 56),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppearanceColors.surface(context, Colors.white),
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(
@@ -891,7 +892,7 @@ class TaskTasksEmptyState extends StatelessWidget {
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         children: [
           Icon(CupertinoIcons.sparkles, size: 32, color: Color(0xFF3361F0)),
           SizedBox(height: 14),
@@ -900,7 +901,7 @@ class TaskTasksEmptyState extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1D2939),
+              color: AppearanceColors.onSurface(context, const Color(0xFF1D2939)),
             ),
           ),
           SizedBox(height: 8),
@@ -910,7 +911,7 @@ class TaskTasksEmptyState extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.5,
               height: 1.6,
-              color: Color(0xFF667085),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
             ),
           ),
         ],

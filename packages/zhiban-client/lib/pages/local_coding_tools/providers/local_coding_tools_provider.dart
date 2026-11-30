@@ -725,7 +725,8 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   ///    不高于已装版本时给不出 available_version / adopt_version。
   /// ② 写配置:还没切到知办、或受管区域被改动时才写。
   /// ③ 验证永远做。
-  LocalCodingConnectPlan connectPlanFor(LocalCodingTarget target) {
+  LocalCodingConnectPlan connectPlanFor(LocalCodingTarget target,
+      {bool forceConfig = false}) {
     final snap = state.value?.snapshot;
     final tool = snap?.tools[target];
     if (snap == null || tool == null) return const LocalCodingConnectPlan();
@@ -747,7 +748,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
     }
     return LocalCodingConnectPlan(
       action: action,
-      writeConfig: _configWriteNeeded(target),
+      writeConfig: forceConfig || _configWriteNeeded(target),
       fromVersion: tool.installedVersion,
       toVersion: to,
     );
@@ -758,9 +759,12 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   /// 某一形态失败只让该形态进入"需要处理",不回滚另一形态;①失败时配置未动,
   /// 官方服务照常可用。取代此前的 下载安装(落位即切换)/ 切换为自定义模型 API /
   /// 一键修复 / 页脚升级与接管 四个入口,页脚不再按功能开关堆 if。
-  Future<Object?> connectTargets(List<LocalCodingTarget> targets) {
+  /// 显式重新配置时 forceConfig 保证新保存的模型设置写入应用，即使原配置未漂移。
+  Future<Object?> connectTargets(List<LocalCodingTarget> targets,
+      {bool forceConfig = false, String? successTitle}) {
     final plans = {
-      for (final target in targets) target: connectPlanFor(target),
+      for (final target in targets)
+        target: connectPlanFor(target, forceConfig: forceConfig),
     };
     // 这个包没带知办接入参数(开发 / 测试包常见):只做第①步,装完就停。
     final connectAllowed = state.value?.snapshot.registrationAvailable ?? false;
@@ -807,7 +811,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
         }
         // ② 写配置 + ③ 验证:还没切换 / 受管区域被改动才写;缺运行组件的桌面端
         // 由 _switchOne 先补组件。
-        if (_configWriteNeeded(target)) {
+        if (forceConfig || _configWriteNeeded(target)) {
           return _switchOne(target, repair: _switchedToZhiban(target));
         }
         // ③ 只验证:已切换且未漂移,重新确认能连上(缺组件先补)。
@@ -828,7 +832,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
       onAllSucceeded: (vendor) => connectAllowed
           ? LocalCodingPageBanner(
               kind: LocalCodingPageBannerKind.installComplete,
-              title: '接入完成，${localCodingVendorName(vendor)} 已可以使用自定义模型 API',
+              title: successTitle ?? '接入完成，${localCodingVendorName(vendor)} 已可以使用自定义模型 API',
               text: localCodingRelaunchHint,
             )
           : LocalCodingPageBanner(
@@ -853,6 +857,16 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   bool get _codexCliTooOld =>
       state.value?.snapshot.tools[LocalCodingTarget.codexCli]?.versionTooOld ??
       false;
+
+  /// 单独安装应用及其运行组件，保留用户当前的模型服务配置。
+  Future<Object?> installTargets(List<LocalCodingTarget> targets) =>
+      _changeVersion(
+        targets,
+        kind: LocalCodingBatchKind.install,
+        mode: LocalCodingInstallMode.install,
+        versionOf: (_) => '',
+        banner: (names) => '安装完成，$names 已可以使用',
+      );
 
   /// 契约 §2.7.4 · 卡级「升级」:对每个形态依次 换版本 →(Claude 桌面端补运行
   /// 组件)→ 已切换态再做一次全局验证。弹框复用安装四步 + 检测服务连接。
@@ -1007,11 +1021,15 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   /// 卡片「重新检测」(2026-09-15):先带进度读本机状态,再对该厂商已切换的形态做
   /// 全局验证(命令行真实请求 / 桌面端配置与凭证)。验证作为追加步骤接在同一份检测
   /// 进度后面,显示在卡片里,不弹进度弹框;成功 / 失败都用顶部浮动通知。
-  Future<Object?> recheckVendor(LocalCodingVendor vendor) async {
+  Future<Object?> recheckVendor(LocalCodingVendor vendor,
+      {bool desktopOnly = false}) async {
+    final vendorTargets = vendor.targets
+        .where((target) => !desktopOnly || target.isDesktop)
+        .toList();
     if (state.isLoading || _inspecting) return null;
     final data = state.value;
     if (data == null) return null;
-    if (data.hasRunningBatch(vendor) || vendor.targets.any(_isBusy)) {
+    if (data.hasRunningBatch(vendor) || vendorTargets.any(_isBusy)) {
       return null;
     }
     LocalCodingInspectProgress? last;
@@ -1044,7 +1062,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
         batches: _withoutFinishedWriteBatches(current.batches),
       ));
       final targets = [
-        for (final target in vendor.targets)
+        for (final target in vendorTargets)
           if (snap.hasTarget(target) &&
               snap.configurationFor(target).switchedToZhiban &&
               snap.stateFor(target).uiState !=
@@ -1083,7 +1101,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
         onAllSucceeded: (vendor) {
           // 靠备用模型通过的要说一声,否则用户打开工具第一句就撞上 502。
           LocalCodingModelWarning? warning;
-          for (final target in vendor.targets) {
+          for (final target in vendorTargets) {
             warning ??= _lastTerminal[target]?.modelWarning;
           }
           return LocalCodingPageBanner(

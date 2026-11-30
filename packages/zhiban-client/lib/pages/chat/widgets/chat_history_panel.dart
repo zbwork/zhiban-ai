@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:zhiban_client/network/api_image_auth.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
 import 'package:zhiban_client/pages/chat/providers/chat_providers.dart';
@@ -129,10 +130,10 @@ class _ChatHistoryPanelState extends ConsumerState<ChatHistoryPanel> {
     return Container(
       width: widget.width,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppearanceColors.surfaceContainerLow(context, Colors.white),
         border: widget.showLeftDivider
-            ? const Border(
-                left: BorderSide(color: Color(0xFFE8EDF4), width: 0.8),
+            ? Border(
+                left: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFE8EDF4)), width: 0.8),
               )
             : null,
         // 左缘弱阴影模拟企业微信"外接面板"的悬浮感,与左侧主对话区做视觉分隔。
@@ -567,19 +568,19 @@ class _Header extends StatelessWidget {
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: Color(0xFFE8EDF4), width: 0.8),
+          bottom: BorderSide(color: AppearanceColors.outlineVariant(context, const Color(0xFFE8EDF4)), width: 0.8),
         ),
       ),
       child: Row(
         children: [
-          const Text(
+          Text(
             '聊天历史',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF1D2129),
+              color: AppearanceColors.onSurface(context, const Color(0xFF1D2129)),
             ),
           ),
           const Spacer(),
@@ -587,7 +588,7 @@ class _Header extends StatelessWidget {
             tooltip: '关闭',
             iconSize: 20,
             splashRadius: 18,
-            color: const Color(0xFF4E5969),
+            color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF4E5969)),
             icon: const Icon(Icons.close_rounded),
             onPressed: onClose,
           ),
@@ -623,9 +624,9 @@ class _DayGroup extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Color(0xFF9CA3AF),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF9CA3AF)),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -695,8 +696,8 @@ class _MessageRowState extends State<_MessageRow> {
     final preview = _previewText(m);
     final highlighted = widget.selected || _pressed || _hover;
     final bgColor = widget.selected || _pressed
-        ? const Color(0xFFEFF4FF)
-        : (_hover ? const Color(0xFFF7F8FA) : Colors.transparent);
+        ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FF))
+        : (_hover ? AppearanceColors.surfaceContainerHigh(context, const Color(0xFFF7F8FA)) : Colors.transparent);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -722,9 +723,9 @@ class _MessageRowState extends State<_MessageRow> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 text: TextSpan(
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: Color(0xFF9CA3AF),
+                    color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF9CA3AF)),
                     height: 1.2,
                   ),
                   children: [
@@ -737,9 +738,9 @@ class _MessageRowState extends State<_MessageRow> {
               const SizedBox(height: 6),
               Text(
                 preview,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
-                  color: Color(0xFF1D2129),
+                  color: AppearanceColors.onSurface(context, const Color(0xFF1D2129)),
                   height: 1.45,
                   fontWeight: FontWeight.w400,
                 ),
@@ -798,7 +799,7 @@ class _Empty extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+          style: TextStyle(fontSize: 13, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF9CA3AF))),
         ),
       ),
     );
@@ -951,7 +952,7 @@ class _FilterChipState<T> extends State<_FilterChip<T>>
   @override
   Widget build(BuildContext context) {
     final fg =
-        widget.active ? const Color(0xFF1E66F5) : const Color(0xFF86909C);
+        widget.active ? AppearanceColors.primary(context, const Color(0xFF1E66F5)) : AppearanceColors.onSurfaceVariant(context, const Color(0xFF86909C));
 
     return UiDropdownMenu<T>(
       menuWidth: 140,
@@ -966,7 +967,7 @@ class _FilterChipState<T> extends State<_FilterChip<T>>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           decoration: BoxDecoration(
-            color: widget.active ? const Color(0xFFE8F0FE) : Colors.transparent,
+            color: widget.active ? AppearanceColors.primaryContainer(context, const Color(0xFFE8F0FE)) : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
           ),
           child: Row(
@@ -1012,7 +1013,7 @@ class _Sep extends StatelessWidget {
       width: 1,
       height: 12,
       margin: const EdgeInsets.symmetric(horizontal: 10),
-      color: const Color(0xFFE4E7EC),
+      color: AppearanceColors.outlineVariant(context, const Color(0xFFE4E7EC)),
     );
   }
 }
@@ -1076,8 +1077,8 @@ class _FileRowState extends State<_FileRow> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: widget.selected || _pressed
-                ? const Color(0xFFEFF4FF)
-                : (_hover ? const Color(0xFFEFF4FE) : Colors.transparent),
+                ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FF))
+                : (_hover ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FE)) : Colors.transparent),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -1093,18 +1094,18 @@ class _FileRowState extends State<_FileRow> {
                       e.file.fileName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF1D2129),
+                        color: AppearanceColors.onSurface(context, const Color(0xFF1D2129)),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       meta,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF9CA3AF),
+                        color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF9CA3AF)),
                       ),
                     ),
                   ],
@@ -1154,7 +1155,8 @@ class _FileTypeIcon extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: bg,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? fg.withValues(alpha: 0.18) : bg,
         borderRadius: BorderRadius.circular(8),
       ),
       alignment: Alignment.center,
@@ -1258,21 +1260,21 @@ class _MediaGroup extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Divider(color: Color(0xFFEFF1F5), height: 1),
+              Expanded(
+                child: Divider(color: AppearanceColors.outlineVariant(context, const Color(0xFFEFF1F5)), height: 1),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF86909C),
+                    color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF86909C)),
                   ),
                 ),
               ),
-              const Expanded(
-                child: Divider(color: Color(0xFFEFF1F5), height: 1),
+              Expanded(
+                child: Divider(color: AppearanceColors.outlineVariant(context, const Color(0xFFEFF1F5)), height: 1),
               ),
             ],
           ),
@@ -1343,11 +1345,11 @@ class _MediaTileState extends State<_MediaTile> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: widget.selected || _pressed
-                ? const Color(0xFFEFF4FF)
+                ? AppearanceColors.primaryContainer(context, const Color(0xFFEFF4FF))
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: widget.selected
-                ? Border.all(color: const Color(0xFF1E66F5), width: 2)
+                ? Border.all(color: AppearanceColors.primary(context, const Color(0xFF1E66F5)), width: 2)
                 : null,
           ),
           child: Padding(
@@ -1358,7 +1360,7 @@ class _MediaTileState extends State<_MediaTile> {
                 fit: StackFit.expand,
                 children: [
                   Container(
-                    color: const Color(0xFFF4F5F7),
+                    color: AppearanceColors.surfaceContainerLow(context, const Color(0xFFF4F5F7)),
                     child: (url.isEmpty || isVideo)
                         // 视频暂时不渲染首帧——前端没接 video_thumbnailer,
                         // 显示一个深灰底 + 播放图标的预留,符合微信视频缩略图视觉。
@@ -1367,7 +1369,7 @@ class _MediaTileState extends State<_MediaTile> {
                               isVideo
                                   ? Icons.videocam_outlined
                                   : Icons.image_not_supported_outlined,
-                              color: const Color(0xFFB5BAC1),
+                              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFFB5BAC1)),
                               size: 26,
                             ),
                           )
@@ -1378,7 +1380,7 @@ class _MediaTileState extends State<_MediaTile> {
                       child: ColoredBox(color: Color(0x33000000)),
                     ),
                   if (isVideo)
-                    const Center(
+                    Center(
                       child: Icon(
                         Icons.play_circle_fill_rounded,
                         color: Colors.white,
@@ -1431,10 +1433,10 @@ class _AuthedThumbState extends State<_AuthedThumb> {
           cacheKey: absoluteUrl,
           fit: BoxFit.cover,
           clip: false,
-          errorBuilder: (_, __, ___) => const Center(
+          errorBuilder: (_, __, ___) => Center(
             child: Icon(
               Icons.broken_image_outlined,
-              color: Color(0xFFB5BAC1),
+              color: AppearanceColors.onSurfaceVariant(context, const Color(0xFFB5BAC1)),
               size: 24,
             ),
           ),

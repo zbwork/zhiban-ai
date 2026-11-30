@@ -21,14 +21,14 @@ class UiFieldStyle {
 
   static Color defaultBorderColor(ColorScheme scheme) => scheme.outlineVariant;
   static Color enabledBorderColor(ColorScheme scheme) =>
-      scheme.outlineVariant.withValues(alpha: 0.5);
+      scheme.outlineVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.5);
   static Color disabledBorderColor(ColorScheme scheme) =>
       scheme.outlineVariant.withValues(alpha: 0.4);
   static Color hoverBorderColor(ColorScheme scheme) =>
       enabledBorderColor(scheme);
   static Color focusBorderColor(ColorScheme scheme) => PlatformUtils.isMobile
       ? enabledBorderColor(scheme)
-      : scheme.primary.withValues(alpha: 0.45);
+      : scheme.primary.withValues(alpha: scheme.brightness == Brightness.dark ? 0.85 : 0.45);
   static Color errorBorderColor(ColorScheme scheme) => scheme.error;
 
   /// 渲染字段 label；约定以 "*" 结尾表示必填，星号单独用 error 色高亮。
@@ -45,7 +45,11 @@ class UiFieldStyle {
     );
   }
 
-  static Color defaultFillColor(ColorScheme scheme) => scheme.surface;
+  static Color hintColor(ColorScheme scheme) => scheme.onSurfaceVariant
+      .withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.45);
+
+  static Color defaultFillColor(ColorScheme scheme) => scheme.brightness == Brightness.dark
+      ? scheme.surfaceContainerLow : scheme.surface;
   static Color hoverFillColor(ColorScheme scheme) => defaultFillColor(scheme);
   static Color disabledFillColor(ColorScheme scheme) =>
       scheme.onSurface.withValues(alpha: 0.04);

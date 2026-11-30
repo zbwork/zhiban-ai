@@ -38,13 +38,15 @@ class UiUnderlineTabs<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final shouldShowBorder = showBottomBorder ?? !PlatformUtils.isMobile;
     return Container(
       padding: EdgeInsets.fromLTRB(
           horizontalPadding, topPadding, horizontalPadding, 0),
       decoration: BoxDecoration(
         border: shouldShowBorder
-            ? const Border(bottom: BorderSide(color: Color(0xFFEFF1F5)))
+            ? Border(bottom: BorderSide(color: dark ? scheme.outlineVariant : const Color(0xFFEFF1F5)))
             : null,
       ),
       child: Row(
@@ -54,8 +56,8 @@ class UiUnderlineTabs<T> extends StatelessWidget {
             _UiUnderlineTabItem(
               label: tabs[i].label,
               active: tabs[i].value == current,
-              activeColor: activeColor,
-              inactiveColor: inactiveColor,
+              activeColor: dark ? scheme.primary : activeColor,
+              inactiveColor: dark ? scheme.onSurfaceVariant : inactiveColor,
               fontSize: fontSize,
               indicatorWidth: indicatorWidth,
               onTap: () => onChanged(tabs[i].value),

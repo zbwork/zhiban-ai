@@ -1,18 +1,33 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:zhiban_client/config/client_assets.dart';
 import 'package:dio/dio.dart';
 import 'package:zhiban_client/config/community_resources.dart';
 import 'dart:typed_data';
 
 /// Anonymous catalog client: intentionally has no session interceptors.
 class CommunitySkillCatalog {
-  CommunitySkillCatalog({Dio? dio})
-      : _dio = dio ??
+  CommunitySkillCatalog({Dio? dio, bool? offlineFallback})
+      : _embedded = false,
+        _offlineFallback = offlineFallback ?? dio == null,
+        _dio = dio ??
             Dio(BaseOptions(
               baseUrl: CommunityResources.skillsBaseUrl,
               connectTimeout: const Duration(seconds: 8),
               receiveTimeout: const Duration(seconds: 15),
               followRedirects: false,
             ));
+
+  /// Explicit offline snapshot for first-run fallback and deterministic tests.
+  CommunitySkillCatalog.bundled()
+      : _embedded = true,
+        _offlineFallback = false,
+        _dio = Dio();
+  final bool _offlineFallback;
+  String get _key => 'community_skills_collection_v2.${_dio.options.baseUrl}';
   final Dio _dio;
+  final bool _embedded;
 
   final Map<String, Map<String, dynamic>> _bundles = {};
 
@@ -30,6 +45,18 @@ class CommunitySkillCatalog {
   Future<({Uint8List bytes, String sha256})> downloadBundle(String uuid) async {
     if (!_bundles.containsKey(uuid)) await fetch();
     final item = _bundles[uuid];
+    if (item != null && item['bundle_asset'] != null) {
+      final asset = item['bundle_asset'] as String;
+      if (!RegExp(r'^assets/community_skills/[a-z0-9-]+\.zip$')
+          .hasMatch(asset)) {
+        throw const FormatException('内置技能路径无效');
+      }
+      final data = await rootBundle.load(ClientAssets.path(asset));
+      return (
+        bytes: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        sha256: item['bundle_sha256'] as String
+      );
+    }
     if (item == null ||
         item['bundle_url'] is! String ||
         !RegExp(r'^[a-f0-9]{64}$')
@@ -74,12 +101,48 @@ class CommunitySkillCatalog {
     throw StateError('技能包跳转次数过多');
   }
 
+  Future<Map<String, dynamic>> _bundled() async {
+    final data = Map<String, dynamic>.from(jsonDecode(
+        await rootBundle.loadString(
+            ClientAssets.path('assets/community_skills/catalog.json'))) as Map);
+    _bundles.clear();
+    for (final item in data['items'] as List) {
+      _bundles[item['skill_uuid'] as String] =
+          Map<String, dynamic>.from(item as Map);
+    }
+    return data;
+  }
+
   Future<Map<String, dynamic>> fetch() async {
+    if (_embedded) return _bundled();
+    try {
+      return await _fetchRemote();
+    } catch (_) {
+      if (!_offlineFallback) rethrow;
+      try {
+        final raw = (await SharedPreferences.getInstance()).getString(_key);
+        if (raw != null) return _parse(jsonDecode(raw));
+      } catch (_) {}
+      return _bundled();
+    }
+  }
+
+  Future<Map<String, dynamic>> _fetchRemote() async {
     final response = await _dio.get(CommunityResources.resolve(
         _dio.options.baseUrl, 'catalog/v1/skills.json'));
     final envelope = response.data;
+    final data = _parse(envelope);
+    try {
+      await (await SharedPreferences.getInstance())
+          .setString(_key, jsonEncode(envelope));
+    } catch (_) {/* Cache storage failure does not discard a valid response. */}
+    return data;
+  }
+
+  Map<String, dynamic> _parse(dynamic envelope) {
     if (envelope is! Map ||
         envelope['format_version'] != 1 ||
+        envelope['collection_version'] != 2 ||
         envelope['success'] != true ||
         envelope['data'] is! Map) {
       throw const FormatException('技能目录响应无效');

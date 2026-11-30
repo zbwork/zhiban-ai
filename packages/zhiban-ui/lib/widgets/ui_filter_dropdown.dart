@@ -63,7 +63,7 @@ class _UiFilterDropdownState<T> extends State<UiFilterDropdown<T>> {
                 size: 22,
                 color: _expanded
                     ? scheme.primary
-                    : scheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    : scheme.onSurfaceVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.55),
               ),
             ],
           ),

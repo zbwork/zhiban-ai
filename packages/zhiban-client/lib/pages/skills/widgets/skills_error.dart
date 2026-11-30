@@ -1,3 +1,4 @@
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:flutter/material.dart';
 
 class SkillsError extends StatelessWidget {
@@ -24,22 +25,22 @@ class SkillsError extends StatelessWidget {
               color: Color(0xFFEF4444),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               '技能列表加载失败',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF162033),
+                color: AppearanceColors.onSurface(context, const Color(0xFF162033)),
               ),
             ),
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.5,
-                color: Color(0xFF667085),
+                color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF667085)),
               ),
             ),
             const SizedBox(height: 12),

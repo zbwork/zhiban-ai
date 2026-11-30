@@ -81,6 +81,10 @@ class Skill {
   final String iconUrl;
   final String billingType;
   final String pricingMode;
+  final String author;
+  final String upstreamUrl;
+  final List<String> tags;
+  final List<String> scenarios;
 
   Skill({
     required this.uuid,
@@ -107,6 +111,10 @@ class Skill {
     this.iconUrl = '',
     this.billingType = 'free',
     this.pricingMode = 'per_skill',
+    this.author = '',
+    this.upstreamUrl = '',
+    this.tags = const [],
+    this.scenarios = const [],
   });
 
   bool get isPaid => billingType == 'paid';
@@ -172,6 +180,10 @@ class Skill {
       iconUrl: iconUrl,
       billingType: billingType,
       pricingMode: pricingMode,
+      author: author,
+      upstreamUrl: upstreamUrl,
+      tags: tags,
+      scenarios: scenarios,
     );
   }
 
@@ -214,6 +226,11 @@ class Skill {
           json['code']?.toString() ??
           json['slug']?.toString() ??
           '',
+      author: json['author']?.toString() ?? '',
+      upstreamUrl: json['upstream_url']?.toString() ?? '',
+      tags: (json['tags'] as List? ?? []).whereType<String>().toList(),
+      scenarios:
+          (json['scenarios'] as List? ?? []).whereType<String>().toList(),
       description: json['description']?.toString() ?? '',
       source: json['source']?.toString() ?? '',
       scopeKind: json['scope_kind']?.toString() ?? '',
@@ -286,6 +303,12 @@ class Skill {
       'description': description,
       'source': source,
       'scope_kind': scopeKind,
+      'author': author,
+      'upstream_url': upstreamUrl,
+      'tags': tags,
+      'scenarios': scenarios,
+      'usage_example': usageExample,
+      'icon_url': iconUrl,
       if (categoryId != null) 'category_id': categoryId,
       'status': status,
       'installStatus': installStatus,

@@ -23,6 +23,9 @@ void main() {
             onExpand: () {},
           )),
     ))));
+    final headerRight = tester.getRect(find.byType(AttachmentPreviewHeader)).right;
+    final closeRight = tester.getRect(find.byTooltip('关闭预览')).right;
+    expect(headerRight - closeRight, 8);
     expect(find.text('文件预览'), findsNothing);
     expect(find.text('7.5 KB'), findsOneWidget);
     expect(

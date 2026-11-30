@@ -6,7 +6,8 @@
  * 只经官方 @deepseek-ai/dsh-sdk-client 驱动（边界 2）；wire 无 cancel，杀进程即取消（边界 5）。
  */
 import { mkdir, rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HarnessClient, TransportClosedError } from '@deepseek-ai/dsh-sdk-client';
 import type { ContentBlock, HarnessNotification, NotificationSubscription } from '@deepseek-ai/dsh-sdk-client';
 import type { PoolMetrics } from '../obs/metrics.js';
@@ -623,10 +624,10 @@ export class ProcessPool {
         : undefined;
       const [command, ...args] = (cgroupDir ? SessionCgroups.attachPrelude(confined, cgroupDir) : confined) as [string, ...string[]];
       const clientOpts: ConstructorParameters<typeof HarnessClient>[0] = {
-        command,
-        args,
-        cwd: spec.processCwd,
-        env,
+        dshBin: resolve(dirname(fileURLToPath(import.meta.url)), '../../assets/bridge/dsh-confined.mjs'),
+        processCwd: spec.processCwd,
+        env: { ...env, ZHIBAN_DSH_LAUNCH: JSON.stringify([command, ...args]) },
+        initializeTimeoutMs: this.opts.spawnTimeoutMs,
         shutdownTimeoutMs: 500,
         disposeEofGraceMs: 500,
         disposeGraceMs: 1500,

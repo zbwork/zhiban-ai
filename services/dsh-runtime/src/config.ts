@@ -198,7 +198,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig 
   const durableDir = resolve(strEnv(env, 'DSH_RUNTIME_DURABLE_DIR', dataDir));
   const cacheDir = resolve(strEnv(env, 'DSH_RUNTIME_CACHE_DIR', resolve(dataDir, 'cache')));
   const agentBin = resolve(
-    strEnv(env, 'DSH_RUNTIME_AGENT_BIN', resolve(packageRoot, 'node_modules/@deepseek-ai/dsh-sdk-jsonrpc-demo/lib/bin.js')),
+    strEnv(env, 'DSH_RUNTIME_AGENT_BIN', resolve(packageRoot, 'assets/bridge/dsh-jsonrpc.mjs')),
   );
   const baseCordisPath = resolve(strEnv(env, 'DSH_RUNTIME_BASE_CORDIS', resolve(packageRoot, 'assets/agent.cordis.yml')));
   if (!existsSync(baseCordisPath)) throw new Error(`base assembly not found: ${baseCordisPath}`);

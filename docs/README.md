@@ -59,3 +59,5 @@
 - [官方资源 GitHub 迁移验收](verification/github-official-resources-2026-11-13.md)
 
 - [社区版 1.0.1 打包记录](releases/community-1.0.1.md)
+
+- [本地 Agent 与技能工作区最终需求（2026-11-30）](design/curated-community-workspace.md)

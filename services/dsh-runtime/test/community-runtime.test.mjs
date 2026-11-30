@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 
 // Windows includes AppContainer ACL setup/cleanup; use the tool's production default.
 const shellTimeoutMs = process.platform === 'win32' ? 60000 : 10000;
@@ -46,12 +47,12 @@ test('broker normalizes only the default Responses tool choice before BYOK forwa
   } finally { await broker.close(); }
 });
 
-test('file prerequisite refuses before side effects, permits reads and resumes after explicit declaration', async () => {
+test('publication prerequisite refuses before side effects, permits reads and resumes after explicit declaration', async () => {
   let executed = 0;
   const run = { task: { run: 'delivery-prerequisite' }, requireDeliveryDeclaration: true, controller: new AbortController(),
     policy: { execute: async (_request, call, signal) => { executed++; return call(signal); } } };
   const tools = [
-    { name: 'write_file', description: '', operation: 'write', schema: z.object({path:z.string(),text:z.string()}).strict(), inputSchema: {}, call: async () => ({ok:true}) },
+    { name: 'publish_artifact', description: '', operation: 'write', schema: z.object({path:z.string(),text:z.string()}).strict(), inputSchema: {}, call: async () => ({ok:true}) },
     { name: 'read_file', description: '', operation: 'read', schema: z.object({path:z.string()}).strict(), inputSchema: {}, call: async () => ({text:'read-only'}) },
     { name: 'declare_deliverables', description: '', operation: 'read', schema: z.object({files:z.array(z.object({name:z.string()}))}), inputSchema: {}, call: async (_run,args) => { run.deliverables=args.files; return {ok:true}; } },
   ];
@@ -59,13 +60,13 @@ test('file prerequisite refuses before side effects, permits reads and resumes a
   const base=await broker.listen();
   const call=async(name,args)=>(await fetch(base+'/worker/tools/call',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify({name,arguments:args})})).json();
   try {
-    const refused=await call('write_file',{path:'result.txt',text:'verified'});
+    const refused=await call('publish_artifact',{path:'result.txt',text:'verified'});
     assert.equal(refused.isError,true);assert.match(refused.content[0].text,/local.delivery_declaration_required/);assert.equal(executed,0);
     assert.equal((await call('read_file',{path:'input.txt'})).isError,false);assert.equal(executed,1);
     await call('declare_deliverables',{files:[{name:'result.txt'}]});
-    assert.equal((await call('write_file',{path:'result.txt',text:'verified'})).isError,false);assert.equal(executed,3);
+    assert.equal((await call('publish_artifact',{path:'result.txt',text:'verified'})).isError,false);assert.equal(executed,3);
     run.deliverables=undefined;run.requireDeliveryDeclaration=false;
-    assert.equal((await call('write_file',{path:'legacy.txt',text:'legacy'})).isError,false);assert.equal(executed,4);
+    assert.equal((await call('publish_artifact',{path:'legacy.txt',text:'legacy'})).isError,false);assert.equal(executed,4);
   } finally {await broker.close();}
 });
 
@@ -109,6 +110,29 @@ test('skill reference paths remain scoped with native separators and junctions',
     for (const path of ['../outside/secret.txt', 'references\\data.txt', join(outside, 'secret.txt'), 'outside/secret.txt']) {
       await assert.rejects(invoke(path), { code: 'local.invalid_path' });
     }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('bundled skills are readable without turn bindings and cannot escape their root', async () => {
+  const { localTools } = await import(pathToFileURL(join(packageRoot, 'dist/desktop/tools.js')));
+  const root = await mkdtemp(join(tmpdir(), 'community-builtin-skill-'));
+  const bundled = join(root, 'bundled');
+  await mkdir(join(bundled, 'office-local'), { recursive: true });
+  await mkdir(join(bundled, 'visual-materials'));
+  await mkdir(join(bundled, 'unlisted'));
+  await writeFile(join(bundled, 'office-local', 'SKILL.md'), 'office instructions');
+  await writeFile(join(bundled, 'visual-materials', 'SKILL.md'), 'visual instructions');
+  await writeFile(join(bundled, 'unlisted', 'SKILL.md'), 'not available');
+  await writeFile(join(root, 'outside.txt'), 'must-not-read');
+  await symlink(join(root, 'outside.txt'), join(bundled, 'office-local', 'escape.txt'));
+  try {
+    const tool = localTools({ privateRoot: root, artifacts: {}, brokerPort: 34567, bundledSkillsRoot: bundled }).find(tool => tool.name === 'read_skill_file');
+    const invoke = (skill_code, path = 'SKILL.md') => tool.call({ config: {} }, { skill_code, path }, new AbortController().signal);
+    assert.equal((await invoke('office-local')).text, 'office instructions');
+    assert.equal((await invoke('visual-materials')).text, 'visual instructions');
+    await assert.rejects(invoke('unlisted'), { code: 'local.skill_unavailable' });
+    await assert.rejects(invoke('office-local', '../unlisted/SKILL.md'), { code: 'local.invalid_path' });
+    await assert.rejects(invoke('office-local', 'escape.txt'), { code: 'local.invalid_path' });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -217,6 +241,11 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
   const stateRoot = join(root, 'community-runtime', mode === 'legacy-official' ? 'official-' + randomUUID() : employee);
   const customWorkspace = join(root, 'user-selected-workspace');
   await mkdir(customWorkspace);
+  let modelReceivedImage = false;
+  if (mode === 'allow') {
+    const sharp = createRequire(join(packageRoot, 'package.json'))('sharp');
+    await writeFile(join(customWorkspace, 'visual-probe.png'), await sharp({ create: { width: 64, height: 64, channels: 3, background: '#2189dc' } }).png().toBuffer());
+  }
   const skillsDir = join(stateRoot, 'skills', randomUUID());
   await mkdir(join(skillsDir, 'community-verification', 'references'), { recursive: true });
   await writeFile(join(skillsDir, 'community-verification', 'SKILL.md'), '---\nname: community-verification\ndescription: COMMUNITY_SKILL_RESOURCE_CHECK\n---\nUse references/data.txt.');
@@ -233,9 +262,12 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
     assert.equal(req.headers.authorization, 'Bearer test-only-key');
     assert.equal(req.url, mode.startsWith('codex') ? '/v1/responses' : '/v1/chat/completions');
     assert.equal(body.model, 'test-model');
+    if (mode === 'allow' && JSON.stringify(body.messages).includes('data:image/')) modelReceivedImage = true;
     if (!importedFile) {
       const serialized = JSON.stringify(body);
-      assert.ok(serialized.includes('本轮实际工具目录'));
+      // Codex gets a compact index (real schemas arrive through MCP); DSH keeps the full text backup.
+      assert.ok(serialized.includes(mode.startsWith('codex') ? '补充能力：本地 MCP' : '本轮实际工具目录'));
+      if (mode.startsWith('codex')) assert.equal(serialized.includes('本轮实际工具目录'), false);
       assert.equal(serialized.includes('search_files(scope=home)'), false);
       assert.equal(serialized.includes('computer_capabilities'), false);
       importedFile = serialized.match(/attachments-[^\/\\"]+\/1-input.txt/)?.[0];
@@ -252,9 +284,17 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
       ['read_file', { path: 'hello.txt' }],
       ['local_shell', { command: process.platform === 'win32' ? `[IO.File]::WriteAllText('shell-result.txt','shell-ok'); Write-Output 'shell-ok'` : 'printf shell-ok > shell-result.txt; printf shell-ok', timeout_ms: shellTimeoutMs }],
     ];
+    if (mode === 'allow') steps.push(['view_local_image', { path: 'visual-probe.png' }]);
     if (mode === 'no-declaration') {
       steps.splice(5, 1);
       steps[5] = ['local_shell', { command: process.platform === 'win32' ? "[IO.File]::WriteAllText('hello.txt','community-ok')" : 'printf community-ok > hello.txt', timeout_ms: shellTimeoutMs }];
+    }
+    if (mode === 'codex-full' || mode === 'full') {
+      steps.push(
+        ['read_skill_file', { skill_code: 'office-local', path: 'SKILL.md' }],
+        ['read_skill_file', { skill_code: 'visual-materials', path: 'SKILL.md' }],
+        ['office_create', { kind: 'pptx', path: 'permission-test.pptx', title: '可编辑演示验证', slides: [{ title: '直接生成', bullets: ['完整访问权限验证'] }] }],
+      );
     }
     const step = steps[calls++];
     if (mode.startsWith('codex')) {
@@ -320,8 +360,9 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
       assert.equal(await readFile(join(workspace, 'hello.txt'), 'utf8'), 'community-ok');
       return;
     }
-    assert.equal(result.frame.event, mode === 'cancel' ? 'message.cancelled' : 'message.completed', JSON.stringify(result));
+    assert.equal(result.frame.event, mode === 'cancel' ? 'message.cancelled' : 'message.completed', JSON.stringify({result,tools:events.filter(e=>e.frame?.event==='message.tool_result')}));
     assert.equal(workspace, customWorkspace);
+    if (mode === 'allow') assert.equal(modelReceivedImage, true, 'community DSH forwards actual image bytes to the model after durable storage');
     const preferences = JSON.parse(await readFile(join(stateRoot, 'workspaces.json'), 'utf8'));
     assert.equal(preferences.choices[0].workspace, customWorkspace);
     assert.equal(await readFile(join(workspace, 'hello.txt'), 'utf8').catch(e => { throw new Error(e.message + '\nEvents: ' + JSON.stringify(events)); }), 'community-ok');
@@ -345,8 +386,18 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
     assert.ok(toolResults.some(e => String(e.frame.data.tool_result).includes('full-package-resource')),
       'real engine reads installed package resources through the scoped skill tool');
     if (mode !== 'cancel') {
-      assert.equal(result.files.length, 1);
-      assert.equal(await readFile(result.files[0].path, 'utf8'), 'community-ok');
+      assert.equal(result.files.length, ['full', 'codex-full'].includes(mode) ? 2 : 1);
+      const textFile = result.files.find(file => file.path.endsWith('hello.txt'));
+      assert.equal(await readFile(textFile.path, 'utf8'), 'community-ok');
+      if (mode === 'codex-full' || mode === 'full') {
+        const { unzipSync } = await import(pathToFileURL(join(packageRoot, 'node_modules/fflate/esm/index.mjs')));
+        const pptFile = result.files.find(file => file.path.endsWith('permission-test.pptx'));
+        const entries = unzipSync(await readFile(pptFile.path));
+        const slide = new TextDecoder().decode(entries['ppt/slides/slide1.xml']);
+        assert.ok(slide.includes('<a:t>直接生成</a:t>'));
+        assert.ok(slide.includes('<a:t>完整访问权限验证</a:t>'));
+        assert.equal(toolResults.filter(e => String(e.frame.data.tool_result).includes('此 code')).length, 0);
+      }
     }
   } finally {
     child.stdin.end();

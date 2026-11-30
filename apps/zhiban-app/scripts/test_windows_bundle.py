@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from bundle_local_agent_windows import copy_tree, filesystem_path, promote_stage, validate_checks, prune_windows_dependencies
+from bundle_local_agent_windows import copy_skill_runtime, copy_tree, filesystem_path, promote_stage, validate_checks, prune_windows_dependencies
 
 
 class WindowsBundlePromotion(unittest.TestCase):
@@ -51,6 +51,29 @@ class WindowsBundlePromotion(unittest.TestCase):
                 self.assertIs(caught.exception, error)
                 stage.replace.assert_called_once_with(destination)
                 sleep.assert_not_called()
+
+
+class WindowsSkillRuntime(unittest.TestCase):
+    def test_requires_and_copies_python_and_headless_shell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package, helper = Path(directory) / 'package', Path(directory) / 'helper'
+            (helper / 'native').mkdir(parents=True)
+            with self.assertRaisesRegex(RuntimeError, 'skill Python'):
+                copy_skill_runtime(helper, package)
+            (package / 'native/python-win32-x64').mkdir(parents=True)
+            (package / 'native/python-win32-x64/python.exe').write_bytes(b'MZ')
+            with self.assertRaisesRegex(RuntimeError, 'skill browser'):
+                copy_skill_runtime(helper, package)
+            shell = package / 'native/ms-playwright-win32-x64/chromium_headless_shell-1243'
+            (shell / 'chrome-headless-shell-win64').mkdir(parents=True)
+            (shell / 'chrome-headless-shell-win64/chrome-headless-shell.exe').write_bytes(b'MZ')
+            with self.assertRaisesRegex(RuntimeError, 'skill browser'):
+                copy_skill_runtime(helper, package)
+            (shell / 'INSTALLATION_COMPLETE').touch()
+            copy_skill_runtime(helper, package)
+            self.assertTrue((helper / 'native/python-win32-x64/python.exe').is_file())
+            self.assertEqual((helper / 'native/python-win32-x64/python3.exe').read_bytes(), b'MZ')
+            self.assertTrue((helper / 'native/ms-playwright-win32-x64/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe').is_file())
 
 
 class WindowsBundleChecks(unittest.TestCase):
@@ -113,7 +136,7 @@ class WindowsProductionPruning(unittest.TestCase):
     def test_removes_only_duplicate_vendor_wrong_arch_and_symbols(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            removed = ['node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/codex/codex.exe',
+            removed = ['node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe',
                        'node_modules/node-pty/prebuilds/win32-arm64/pty.node',
                        'node_modules/node-pty/prebuilds/win32-x64/conpty.pdb']
             retained = ['native/codex/codex.exe', 'native/codex/LICENSE',

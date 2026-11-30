@@ -1,6 +1,6 @@
 /**
  * 渲染每员工的装配文件：基座 assets/agent.cordis.yml（rc.6/rc.8 实测通过的最小装配）
- * + 员工人设（system-prompt.persona）+ 会话持久化根。
+ * + 员工人设（system-prompt.personaPrefix）+ 会话持久化根。
  *
  * 纪律（CLAUDE.md 边界 2/5）：渲染器**只改基座已有条目的 config，不新增插件条目**；
  * 不得挂 stdout logger；jsonrpc 条目必须保留。任何违反都在渲染期抛错而不是上线后翻车。
@@ -67,7 +67,7 @@ export function renderCordis(inputs: RenderInputs): string {
 
   const persona = byId.get('system-prompt');
   if (!persona) throw new Error('base assembly lacks system-prompt entry');
-  persona.config = { ...(persona.config ?? {}), persona: inputs.personaSuffix ? `${inputs.agent.system_prompt}\n\n${inputs.personaSuffix}` : inputs.agent.system_prompt };
+  persona.config = { ...(persona.config ?? {}), personaPrefix: inputs.personaSuffix ? `${inputs.agent.system_prompt}\n\n${inputs.personaSuffix}` : inputs.agent.system_prompt };
   if (inputs.extraEntries && inputs.extraEntries.length > 0) {
     const at = entries.findIndex((e) => e.id === 'system-prompt');
     for (const extra of inputs.extraEntries) {

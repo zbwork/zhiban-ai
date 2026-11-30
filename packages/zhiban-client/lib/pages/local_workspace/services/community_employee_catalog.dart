@@ -1,21 +1,31 @@
 import 'dart:convert';
+import 'builtin_employee.dart';
 import 'package:zhiban_client/config/community_resources.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Same anonymous origin as the skill marketplace; no session interceptors.
 class CommunityEmployeeCatalog {
-  CommunityEmployeeCatalog({Dio? dio})
-      : _dio = dio ??
+  CommunityEmployeeCatalog({Dio? dio, bool? offlineFallback})
+      : _embedded = false,
+        _offlineFallback = offlineFallback ?? dio == null,
+        _dio = dio ??
             Dio(BaseOptions(
                 baseUrl: CommunityResources.agentsBaseUrl,
                 followRedirects: false,
                 connectTimeout: const Duration(seconds: 8),
                 receiveTimeout: const Duration(seconds: 15)));
+  CommunityEmployeeCatalog.bundled()
+      : _embedded = true,
+        _offlineFallback = false,
+        _dio = Dio();
+  final bool _offlineFallback;
   final Dio _dio;
+  final bool _embedded;
   String get _key =>
-      'community_employee_catalog_github_v1.${_dio.options.baseUrl}';
+      'community_employee_catalog_github_v2.${_dio.options.baseUrl}';
   Future<List<Map<String, dynamic>>> cached() async {
+    if (_embedded) return [BuiltinEmployee.catalogItem];
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_key);
       return raw == null ? [] : _parse(jsonDecode(raw));
@@ -74,11 +84,23 @@ class CommunityEmployeeCatalog {
   }
 
   Future<List<Map<String, dynamic>>> fetch() async {
+    if (_embedded) return [BuiltinEmployee.catalogItem];
+    try {
+      return await _fetchRemote();
+    } catch (_) {
+      if (!_offlineFallback) rethrow;
+      final snapshot = await cached();
+      return snapshot.isEmpty ? [BuiltinEmployee.catalogItem] : snapshot;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchRemote() async {
     final response = await _dio.get(CommunityResources.resolve(
         _dio.options.baseUrl, 'catalog/v1/employees.json'));
     final envelope = response.data;
     if (envelope is! Map ||
         envelope['format_version'] != 1 ||
+        envelope['collection_version'] != 2 ||
         envelope['success'] != true ||
         envelope['data'] is! Map) {
       throw const FormatException('数字员工目录响应无效');

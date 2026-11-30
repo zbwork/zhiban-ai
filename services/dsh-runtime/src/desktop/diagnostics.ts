@@ -14,7 +14,7 @@ import { confineDesktop } from './confinement.js';
 export async function desktopComponentCheck(): Promise<{ node: string; checks: Record<string, boolean> }> {
   const checks: Record<string, boolean> = { node: Number(process.versions.node.split('.')[0]) >= 24, engine: false, office: false, browser: false, isolation: false };
   const require = createRequire(import.meta.url);
-  try { require.resolve('@deepseek-ai/dsh-sdk-jsonrpc-demo/package.json'); require.resolve('@deepseek-ai/dsh-sdk-client'); checks.engine = true; } catch { /* missing */ }
+  try { require.resolve('@deepseek-ai/dsh-app-boot/package.json'); require.resolve('@deepseek-ai/dsh-sdk-client'); checks.engine = true; } catch { /* missing */ }
   try { for (const dep of ['docx', 'exceljs', 'pptxgenjs', 'officeparser']) require.resolve(dep); checks.office = true; } catch { /* missing */ }
   checks.browser = !!desktopBrowser();
   if (process.platform === 'darwin' || process.platform === 'win32') {

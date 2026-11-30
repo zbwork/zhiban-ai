@@ -1,3 +1,5 @@
+import 'package:zhiban_ui/themes/night_style.dart';
+import 'package:zhiban_client/config/appearance_colors.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,8 +44,8 @@ class ModelServicePage extends ConsumerWidget {
     final activeIndex = _activeProviderIndex(rows, selection);
     final activeSelection =
         activeIndex < 0 ? null : _selectionForProviderRow(rows[activeIndex]);
-    final page = Scaffold(
-      backgroundColor: ColorConfig.pageBackground,
+    final page = NightBackdrop(child: Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.transparent : ColorConfig.pageBackground,
       appBar: const UiPageBar(title: '模型服务'),
       body: SafeArea(
         child: Row(
@@ -74,7 +76,7 @@ class ModelServicePage extends ConsumerWidget {
           ],
         ),
       ),
-    );
+    ));
     return ModelServicePageTheme(child: page);
   }
 }
@@ -127,7 +129,7 @@ class ModelServicePageTheme extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final accentColor = scheme.onSurfaceVariant;
+    final accentColor = scheme.brightness == Brightness.dark ? scheme.primary : scheme.onSurfaceVariant;
     final lineColor = UiFieldStyle.enabledBorderColor(scheme);
     final disabledColor = scheme.onSurface.withValues(alpha: 0.38);
     final disabledLineColor = UiFieldStyle.disabledBorderColor(scheme);
@@ -233,12 +235,8 @@ class _ModelServiceProviderListPaneState
 
   /// 「添加服务商」只用于目录之外的自定义地址——目录里的厂商本来就常驻列表。
   Future<void> _addCustomProvider() async {
-    final input = await showAddProviderDialog(context);
-    if (input == null) return;
-    final created = await ref.read(modelProvidersProvider.notifier).addProvider(
-          name: input.name,
-          baseUrl: input.baseUrl
-        );
+    final created = await showCreateModelServiceDialog(context, ref);
+    if (created == null || !mounted) return;
     widget.onSelect(ModelServiceSelection.local(created.id));
   }
 
@@ -297,7 +295,7 @@ class _ModelServiceProviderListPaneState
                         ? '没有匹配的服务商'
                         : '没有符合筛选条件的服务商',
                     style:
-                        const TextStyle(fontSize: 12, color: Color(0xFF98A2B3)),
+                        TextStyle(fontSize: 12, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3))),
                   ),
                 );
               }
@@ -356,8 +354,8 @@ class _ModelServiceProviderListPaneState
                         .state = false,
                     child: ReorderableDragStartListener(
                       index: index,
-                      child: const Icon(Icons.drag_indicator,
-                          size: 16, color: Color(0xFF98A2B3)),
+                      child: Icon(Icons.drag_indicator,
+                          size: 16, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3))),
                     ),
                   ),
                 ),
@@ -412,10 +410,10 @@ class _EmptyDetailPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Text(
         '从左侧选择一个服务商查看详情',
-        style: TextStyle(fontSize: 13, color: Color(0xFF98A2B3)),
+        style: TextStyle(fontSize: 13, color: AppearanceColors.onSurfaceVariant(context, const Color(0xFF98A2B3))),
       ),
     );
   }

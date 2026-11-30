@@ -1,5 +1,7 @@
 // Explicit opt-in against the exported real static publication, no Bus involved.
 import 'dart:io';
+import 'dart:convert';
+import 'package:zhiban_client/pages/skills/services/skill_example_artifact.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
@@ -68,8 +70,16 @@ void main() {
             final client = CommunitySkillCatalog(dio: dio);
             final data = await client.fetch();
             final rows = (data['items'] as List).cast<Map>();
-            expect(employees, isNotEmpty);
-            expect(rows, isNotEmpty);
+            expect(employees, hasLength(1));
+            expect(employees.single['name'], '小知');
+            expect(rows, hasLength(6));
+            final snapshot = jsonDecode(File('../../packages/zhiban-client/assets/community_skills/catalog.json').readAsStringSync()) as Map;
+            for (final row in rows) {
+              final before = (snapshot['items'] as List).cast<Map>().singleWhere((item) => item['code'] == row['code']);
+              for (final key in ['skill_uuid', 'name', 'description', 'author', 'tags', 'scenarios', 'usage_example', 'upstream_url', 'sort_order']) {
+                expect(row[key], before[key], reason: '${row['code']} $key changed');
+              }
+            }
             final ids = rows.map((r) => r['skill_uuid']).toSet();
             for (final employee in employees) {
               expect(ids.containsAll(employee['skill_uuids'] as List), true);
@@ -82,7 +92,9 @@ void main() {
               final result = await dio.get<List<int>>(url,
                   options: Options(responseType: ResponseType.bytes));
               expect(sha256.convert(result.data!).toString(),
-                  Uri.parse(url).pathSegments.last.split('.').first);
+                  Uri.parse(url).pathSegments.contains('skills')
+                      ? Uri.parse(url).pathSegments[Uri.parse(url).pathSegments.length - 2]
+                      : Uri.parse(url).pathSegments.last.split('.').first);
               final codec = await ui
                   .instantiateImageCodec(Uint8List.fromList(result.data!));
               final frame = await codec.getNextFrame();
@@ -102,11 +114,41 @@ void main() {
               });
               expect((parsed['prompt'] as String).trim().isNotEmpty, true);
             }
+            final cache = await Directory.systemTemp.createTemp('resource-examples-');
+            addTearDown(() => cache.delete(recursive: true));
+            var pages = 0;
+            var downloads = 0;
+            for (final row in rows) {
+              final artifact = (await SkillExampleArtifact.load(row['code'] as String,
+                  dio: dio, cacheDirectory: cache, offlineFallback: false))!;
+              expect(artifact.prompt, row['usage_example']);
+              for (final page in artifact.pages) {
+                for (final key in [page.image, page.thumbnail]) {
+                  final bytes = await artifact.bundle!.load(key);
+                  final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+                  final frame = await codec.getNextFrame();
+                  expect(frame.image.width, greaterThan(0));
+                  frame.image.dispose(); codec.dispose();
+                }
+                pages++;
+              }
+              for (final file in artifact.files.values) {
+                final bytes = await artifact.bundle!.load(file.asset);
+                expect(bytes.lengthInBytes, greaterThan(0));
+                downloads++;
+              }
+              // The second read must be fulfilled from verified disk cache.
+              final beforeRequests = paths.length;
+              await artifact.bundle!.load(artifact.pages.first.image);
+              expect(paths.length, beforeRequests);
+            }
+            expect(pages, 78);
+            expect(downloads, 12);
             expect(errors, isEmpty);
             expect(paths.any((p) => p.startsWith('/api/')), false);
             // Do not expose prompts, content or credentials in logs.
             debugPrint(
-                'Verified ${employees.length} employees, ${rows.length} bundles, ${imageUrls.length} images over anonymous static HTTP');
+                'Verified ${employees.length} employees, ${rows.length} bundles, ${imageUrls.length} icons, $pages example pages and $downloads downloads over anonymous static HTTP');
           }, _RealHttp()),
       skip:
           path.isEmpty ? 'Requires explicit local exported publication' : false,

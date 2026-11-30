@@ -40,7 +40,7 @@ class CommunityRuntime {
     required String messageId,
     required String engine,
     String? workspace,
-    String permissionMode = 'assist',
+    String permissionMode = 'full',
     String? skillsDir,
     List<LocalAttachment> attachments = const [],
     required String message,
@@ -68,6 +68,11 @@ class CommunityRuntime {
             'WINDIR',
             'TEMP',
             'TMP',
+            if (Platform.isWindows) ...[
+              'ProgramW6432',
+              'ProgramFiles',
+              'ProgramFiles(x86)',
+            ],
             'LOCALAPPDATA'
           ])
             if (Platform.environment[key] != null)
@@ -229,7 +234,8 @@ class CommunityRuntime {
               : 'openai-compatible'
         }
       });
-      final value = await result.future.timeout(const Duration(minutes: 16));
+      // Allow long skill authoring and visual checks; the helper's lease is 60 minutes.
+      final value = await result.future.timeout(const Duration(minutes: 61));
       if (cancelToken.isCancelled) throw const LocalModelException('已停止生成');
       return value;
     } finally {

@@ -6,6 +6,7 @@ class UiAiGeneratedLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(
@@ -13,7 +14,7 @@ class UiAiGeneratedLabel extends StatelessWidget {
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               fontSize: 11,
               fontWeight: FontWeight.w400,
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+              color: scheme.onSurfaceVariant.withValues(alpha: scheme.brightness == Brightness.dark ? 1 : 0.6),
             ),
       ),
     );
