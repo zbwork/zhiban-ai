@@ -4,7 +4,25 @@ import { createInterface } from 'node:readline';
 import { createServer } from 'node:net';
 import { randomBytes, createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { mkdirSync, rmdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import WebSocket from 'ws';
+
+function prepareWindowsTemp() {
+  // SQLite uses GetTempPathW, which includes the AppContainer profile below
+  // the private LOCALAPPDATA. The fresh profile's directory may not exist yet.
+  const native = createRequire(import.meta.url)('../../native/zhiban-windows-path.node');
+  const temp = resolve(native.tempPath());
+  const firstCreated = mkdirSync(temp, { recursive: true });
+  if (!firstCreated) return;
+  process.once('exit', () => {
+    for (let path = temp; ; path = dirname(path)) {
+      try { rmdirSync(path); } catch { break; } // Leave directories still in use.
+      if (path === resolve(firstCreated) || path === dirname(path)) break;
+    }
+  });
+}
 
 export async function openCodexTransport(binary, options = {}) {
   const events = new EventEmitter();
@@ -31,6 +49,7 @@ export async function openCodexTransport(binary, options = {}) {
   // Same-AppContainer loopback only. No network capability or host exemption.
   // Reserve an ephemeral port inside the fresh per-task container. Authentication
   // gates clients; the cleartext capability never appears in the command line.
+  if (process.platform === 'win32' && process.env.LOCAL_AGENT_BROKER_PIPE) prepareWindowsTemp();
   const reservation = createServer();
   await new Promise((resolve, reject) => {
     reservation.once('error', reject);

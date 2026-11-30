@@ -1,4 +1,4 @@
-import { errorInfo } from './codex-error-info.mjs';
+import { errorInfo, rolloutAccessDenied } from './codex-error-info.mjs';
 import { visibleResult } from './codex-visible-result.mjs';
 /** Version-pinned adapter; Codex owns macOS sandboxing, Windows uses the host adapter. */
 import { openCodexTransport } from './codex-transport.mjs';
@@ -65,7 +65,11 @@ const toolTypes = new Set(['mcpToolCall','commandExecution','fileChange','dynami
 const handle = (message) => {
   if (message.id !== undefined && !message.method) {
     const p=pending.get(message.id); pending.delete(message.id);
-    if (message.error) p?.reject(new Error('app_server_request_failed')); else p?.resolve(message.result);
+    if (message.error) {
+      // Keep RPC error details local. The caller can distinguish a Windows
+      // rollout lookup failure before a turn starts from a failed turn.
+      p?.reject(new Error('app_server_request_failed', { cause: message.error }));
+    } else p?.resolve(message.result);
     return;
   }
   if (message.id !== undefined) {
@@ -159,9 +163,19 @@ try {
  // Keep Codex's own base prompt (as the desktop client does); the employee persona and local rules are developer instructions.
  const options={model:turn.model,modelProvider:'zhiban',cwd:turn.cwd,approvalPolicy:turn.mode==='full'?'never':'on-request',sandbox:turn.mode==='full'?'danger-full-access':'read-only',developerInstructions:turn.instructions};
  // Always override connection config: each run has a fresh broker URL/capability.
- const start=saved?.threadId
-   ? await request('thread/resume',{...options,threadId:saved.threadId,config:conf})
-   : await request('thread/start',{...options,ephemeral:!turn.statePath});
+ let start;
+ if (saved?.threadId) {
+   try {
+     start=await request('thread/resume',{...options,threadId:saved.threadId,config:conf});
+   } catch (error) {
+     if (!rolloutAccessDenied(error.cause)) throw error;
+     // The new AppContainer cannot resolve the previous container's rollout.
+     // No turn or tool has started. Keep the host workspace and history, and
+     // let Codex create a new native thread with the same permissions.
+     options.developerInstructions += '\n若本轮引用此前内容，先调用 read_conversation_history 读取当前会话记录。';
+   }
+ }
+ start ??= await request('thread/start',{...options,ephemeral:!turn.statePath});
  threadId=start.thread.id;
  // A resumed thread already carries the injected skill instructions; select each skill once per thread.
  const injected=new Set(saved?.threadId===threadId && Array.isArray(saved.skills)?saved.skills:[]);
