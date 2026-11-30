@@ -1,17 +1,11 @@
 /** One confined process per Office operation. No model loop, shell interpolation or macros. */
 import { constants } from 'node:fs';
-import { mkdir, open, writeFile } from 'node:fs/promises';
-import { dirname, extname } from 'node:path';
-import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from 'docx';
-import ExcelJS from 'exceljs';
+import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { dirname, extname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import type PptxModule from 'pptxgenjs';
-// PptxGenJS 4 exports CJS declarations for both entrypoints; use its matching CJS runtime.
-const PptxGenJS = createRequire(import.meta.resolve('pptxgenjs'))('pptxgenjs') as typeof PptxModule.default;
-import { OfficeParser } from 'officeparser';
 import { officeCreate, officeRead } from './office-schema.js';
-import { imageSize } from 'image-size';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { authorizedPath, readRegularFile, validateRelativePath } from './artifacts.js';
 
 async function run(): Promise<void> {
@@ -22,21 +16,57 @@ async function run(): Promise<void> {
     chunks.push(bytes);
   }
   const raw = Buffer.concat(chunks, size).toString('utf8');
-  const command = JSON.parse(raw) as { operation: string; args: unknown };
+  const command = JSON.parse(raw) as { operation: string; args: unknown; scratch?: string };
   if (command.operation === 'read') {
     const args = officeRead.parse(command.args);
     validateRelativePath(args.path);
-    if (!['.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf'].includes(extname(args.path).toLowerCase())) throw Error('unsupported_format');
+    const ext = extname(args.path).toLowerCase();
+    if (!['.doc', '.xls', '.ppt', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf', '.md', '.txt'].includes(ext)) throw Error('unsupported_format');
     const fd = await open(args.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = await fd.stat();
       if (!stat.isFile() || stat.nlink !== 1 || stat.size > 32 * 1024 * 1024) throw Error('size_limit');
-      const bytes = await fd.readFile();
+      let bytes = await fd.readFile();
       if (bytes.length !== stat.size) throw Error('file_changed');
-      const ast = await OfficeParser.parseOffice(bytes, { ocr: false, extractAttachments: false });
-      const { value } = await ast.to('text');
-      const text = String(value);
-      process.stdout.write(JSON.stringify({ format: ast.type, requires_ocr: ast.type === 'pdf' && text.trim() === '', text: text.slice(args.offset, args.offset + args.max_chars), total_chars: text.length, truncated: args.offset + args.max_chars < text.length }));
+      if (command.scratch) {
+        // Windows redirects the converter's temp directory inside the new
+        // AppContainer profile. Its parent is owned by this read operation.
+        if (process.platform === 'win32') await mkdir(tmpdir(), { recursive: true });
+        const inputPath = join(command.scratch, 'input' + ext);
+        const outputPath = inputPath + 'x';
+        await writeFile(inputPath, bytes, { flag: 'wx' });
+        const { createConverter } = await import('@deepseek-ai/libreoffice-kit');
+        const converter = await createConverter({
+          // Native Windows conversion requires anonymous pipes, which the
+          // AppContainer denies. Use the kit's bundled, in-process WASM engine.
+          resolveEnginePackage: process.platform === 'win32' ? (name) => {
+            if (name === '@deepseek-ai/libreoffice-kit-wasm') return createRequire(import.meta.url).resolve(name + '/package.json');
+            throw Object.assign(new Error('Use the bundled WASM engine'), { code: 'MODULE_NOT_FOUND' });
+          } : undefined,
+          timeoutMs: 60000, maxOutputBytes: 32 * 1024 * 1024, fontMetadataCacheDirectory: false,
+        });
+        try {
+          await converter.convert({ inputPath, outputPath });
+          bytes = await readFile(outputPath);
+        } finally { await converter.dispose(); }
+      }
+      let text: string;
+      if (ext === '.md' || ext === '.txt') {
+        const bom = bytes.length >= 2 ? bytes.readUInt16BE() : 0;
+        const encoding = bom === 0xfeff ? 'utf-16be' : bom === 0xfffe ? 'utf-16le' : 'utf-8';
+        try {
+          text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+        } catch (error) {
+          if (encoding !== 'utf-8') throw error;
+          // Chinese Windows editors can save unmarked TXT files in the local code page.
+          text = new TextDecoder('gb18030', { fatal: true }).decode(bytes);
+        }
+      } else {
+        const { OfficeParser } = await import('officeparser');
+        const ast = await OfficeParser.parseOffice(bytes, { ocr: false, extractAttachments: false });
+        text = String((await ast.to('text')).value);
+      }
+      process.stdout.write(JSON.stringify({ format: ext.slice(1), requires_ocr: ext === '.pdf' && text.trim() === '', text: text.slice(args.offset, args.offset + args.max_chars), total_chars: text.length, truncated: args.offset + args.max_chars < text.length }));
     } finally { await fd.close(); }
     return;
   }
@@ -45,6 +75,7 @@ async function run(): Promise<void> {
   if (extname(args.path).toLowerCase() !== `.${args.kind}`) throw Error('extension_mismatch');
   let bytes: Buffer;
   if (args.kind === 'docx') {
+    const { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } = await import('docx');
     // Form feed is a page break request, but is illegal as a literal XML 1.0 character.
     const paragraphs = args.paragraphs.map((text) => new Paragraph({
       children: text.split('\f').flatMap((part, index) => index === 0 ? [new TextRun(part)] : [new PageBreak(), new TextRun(part)]),
@@ -53,6 +84,7 @@ async function run(): Promise<void> {
     const doc = new Document({ creator: '知办AI', title: args.title, sections: [{ children: [new Paragraph({ text: args.title, heading: HeadingLevel.TITLE }), ...paragraphs] }] });
     bytes = await Packer.toBuffer(doc);
   } else if (args.kind === 'xlsx') {
+    const { default: ExcelJS } = await import('exceljs');
     const workbook = new ExcelJS.Workbook(); workbook.creator = '知办AI';
     const names = new Set<string>();
     for (const source of args.sheets) {
@@ -70,6 +102,10 @@ async function run(): Promise<void> {
     }
     bytes = Buffer.from(await workbook.xlsx.writeBuffer());
   } else {
+    // PptxGenJS 4 exports CJS declarations for both entrypoints.
+    const PptxGenJS = createRequire(import.meta.resolve('pptxgenjs'))('pptxgenjs') as typeof PptxModule.default;
+    const { imageSize } = await import('image-size');
+    const { createCanvas, loadImage } = await import('@napi-rs/canvas');
     const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE'; pptx.author = '知办AI'; pptx.title = args.title;
     pptx.theme = { headFontFace: 'Microsoft YaHei', bodyFontFace: 'Microsoft YaHei' };
     let imageBytes = 0;

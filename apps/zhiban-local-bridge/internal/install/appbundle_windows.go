@@ -113,7 +113,9 @@ func authenticodeVerify(ctx context.Context, path, requirement string) error {
 	if !filepath.IsAbs(path) || strings.TrimSpace(requirement) == "" {
 		return errPublisherMismatch
 	}
-	script := "$s = Get-AuthenticodeSignature -LiteralPath " + psQuote(path) + "; " +
+	// Use the modules shipped with Windows PowerShell even when the desktop
+	// inherited PSModulePath from PowerShell 7.
+	script := "$env:PSModulePath=$PSHOME+'\\Modules'; $s = Get-AuthenticodeSignature -LiteralPath " + psQuote(path) + "; " +
 		"Write-Output ('STATUS=' + $s.Status); " +
 		"if ($s.SignerCertificate) { Write-Output ('SUBJECT=' + $s.SignerCertificate.Subject) }; " +
 		"if ($s.Status -eq 'Valid') { exit 0 } else { exit 2 }"

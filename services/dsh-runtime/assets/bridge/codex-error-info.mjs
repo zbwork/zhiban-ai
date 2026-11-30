@@ -1,3 +1,9 @@
+// Only the pre-turn thread/resume call may recover from this native lookup error.
+export function rolloutAccessDenied(error, platform = process.platform) {
+  return platform === 'win32' && error?.code === -32603 && typeof error.message === 'string'
+    && /failed to resolve rollout path `[^`]+`:[^\n]*\(os error 5\)/.test(error.message);
+}
+
 /** Persist only fixed diagnostic tokens; never retain arbitrary upstream text. */
 export const errorInfo = (error) => {
   const value=error?.codexErrorInfo;

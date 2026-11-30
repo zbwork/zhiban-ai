@@ -37,7 +37,7 @@ export async function importCommunityAttachments(stateRoot: string, employee: st
       await writeFile(join(destination, name), bytes, { flag: 'wx', mode: 0o600 });
       index.push({ name: file.name, path: `${basename(destination)}/${name}` });
     }
-    return `用户附件已复制到授权工作目录，仅本轮用户选择的文件：${JSON.stringify(index)}。用相对路径读取和修改，保留源文件，修改结果另存并发布。`;
+    return `用户附件已复制到授权工作目录，仅本轮用户选择的文件：${JSON.stringify(index)}。分析 PDF、Word、PPT、Excel、Markdown 和 TXT 时，把清单中的相对路径传给 office_read 提取内容。返回 truncated 时按 offset 继续。保留源文件，修改结果另存并发布。`;
   } catch (error) {
     await rm(destination, { recursive: true, force: true });
     throw error;

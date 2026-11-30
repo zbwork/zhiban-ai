@@ -169,7 +169,9 @@ export class DesktopEngine {
     await writeFile(cordisPath, doc.toString(), { mode: 0o600 });
     const proc = await this.pool.ensure({
       sessionId: key, wireSessionId: `${key}--g${randomBytes(6).toString('hex')}`,
-      cordisPath, processCwd: cwd, workspace, provider: BYOK_PROVIDER, model: task.model,
+      // DSH resolves its session cwd inside the Windows sandbox. The broker
+      // resolves user file operations against the selected workspace.
+      cordisPath, processCwd: cwd, workspace: process.platform === 'win32' ? tmp : workspace, provider: BYOK_PROVIDER, model: task.model,
       configRevision: revision, labels: {}, tenant: task.tenant, user: task.account,
       dshHome: home, homeDir: home, tmpDir: tmp, readWrite: [sessions], readOnly: turn.skillsDir ? [turn.skillsDir] : [],
       env: { DEEPSEEK_API_KEY: turn.credential, DEEPSEEK_BASE_URL: `${this.broker.origin}/llmgw/v1/by-key`, LOCAL_AGENT_BROKER_URL: this.broker.origin, LOCAL_AGENT_BROKER_KEY: turn.credential },
