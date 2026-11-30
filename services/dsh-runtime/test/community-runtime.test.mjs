@@ -12,6 +12,8 @@ import { createRequire } from 'node:module';
 
 // Windows includes AppContainer ACL setup/cleanup; use the tool's production default.
 const shellTimeoutMs = process.platform === 'win32' ? 60000 : 10000;
+// These multi-tool turns include Windows AppContainer setup and ACL cleanup.
+const turnTimeoutMs = process.platform === 'win32' ? 330000 : 100000;
 const packageRoot = process.env.COMMUNITY_RUNTIME_TEST_ROOT;
 assert.ok(packageRoot, 'COMMUNITY_RUNTIME_TEST_ROOT must name a built runtime');
 const { communityModel, communityToolGuide } = await import(pathToFileURL(join(packageRoot, 'dist/desktop/community.js')));
@@ -233,7 +235,7 @@ test('model proxy rejects redirects, nonlocal HTTP, model mismatch and protocol 
   } finally { server.closeAllConnections(); server.close(); }
 });
 
-for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cancel', 'codex', 'codex-missing-response-id', 'codex-home-parent', 'ask', 'full', 'full-unconfirmed', 'codex-ask', 'codex-full']) test('real engine file/shell policy: ' + mode, { timeout: 120000 }, async () => {
+for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cancel', 'codex', 'codex-missing-response-id', 'codex-home-parent', 'ask', 'full', 'full-unconfirmed', 'codex-ask', 'codex-full']) test('real engine file/shell policy: ' + mode, { timeout: turnTimeoutMs + 20000 }, async () => {
   // Exercise user-profile ancestry without reading or changing real config.
   const root = await realpath(await mkdtemp(join(mode === 'codex-home-parent' ? homedir() : tmpdir(), 'community-runtime-test-')));
   let calls = 0;
@@ -356,7 +358,7 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
   });
   try {
     send({ type: 'initialize', privateRoot: stateRoot, documentsRoot: join(root, 'documents') });
-    const result = await Promise.race([done, new Promise((_, reject) => setTimeout(() => reject(new Error('runtime timeout: ' + JSON.stringify(events.slice(-5)))), 100000).unref())]);
+    const result = await Promise.race([done, new Promise((_, reject) => setTimeout(() => reject(new Error('runtime timeout: ' + JSON.stringify(events.slice(-5)))), turnTimeoutMs).unref())]);
     if (mode === 'full-unconfirmed') {
       assert.equal(result.code, 'local.full_confirmation_required');
       assert.equal(calls, 0);

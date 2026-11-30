@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { errorInfo } from '../assets/bridge/codex-error-info.mjs';
+import { errorInfo, rolloutAccessDenied } from '../assets/bridge/codex-error-info.mjs';
+
+test('only a Windows access-denied rollout lookup can recover on resume', () => {
+  const error = { code: -32603, message: 'failed to resolve rollout path `rollout.jsonl`: 拒绝访问。 (os error 5)' };
+  assert.equal(rolloutAccessDenied(error, 'win32'), true);
+  assert.equal(rolloutAccessDenied(error, 'darwin'), false);
+  assert.equal(rolloutAccessDenied({ ...error, code: -32602 }, 'win32'), false);
+  assert.equal(rolloutAccessDenied({ ...error, message: 'tool execution: Access is denied. (os error 5)' }, 'win32'), false);
+});
 
 test('Codex error diagnostics retain only known missing fields and fixed categories', () => {
   const result = errorInfo({codexErrorInfo:{responseStreamDisconnected:{httpStatusCode:502}},message:'stream disconnected parse missing field `id` and missing field "output" missing field `id` SECRET https://secret.example TOKEN'});
