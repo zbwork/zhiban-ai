@@ -82,6 +82,14 @@ const handle = (message) => {
       const questions=(message.params?.questions ?? []).map(q=>({question:q.question,options:(q.options ?? []).map(o=>o.label+(o.description?'：'+o.description:''))}));
       void post('/worker/tools/call',{name:'request_user_input',arguments:{questions}}).then(async result=>{
         if(result.isError) throw Error('invalid_confirmation');
+        const text = result.content?.find(block => block.type === 'text')?.text;
+        const checkpoint = text ? JSON.parse(text) : undefined;
+        if (checkpoint?.status === 'continue_generation') {
+          // Return the host policy to Codex, without choosing or approving an option.
+          const answers = Object.fromEntries(message.params.questions.map(q => [q.id, {answers:[checkpoint.instruction]}]));
+          send({id:message.id,result:{answers}});
+          return;
+        }
         waitingForUser=true;
         // Preserve the questions as a checkpoint; never fabricate user answers.
         tools.delete(message.params.itemId);
@@ -159,6 +167,6 @@ try {
  const injected=new Set(saved?.threadId===threadId && Array.isArray(saved.skills)?saved.skills:[]);
  const selected=skillInputs.filter(item=>!injected.has(item.path));
  if(turn.statePath){await writeFile(turn.statePath+'.tmp',JSON.stringify({threadId,skills:[...injected,...selected.map(item=>item.path)]}),{mode:0o600});await rename(turn.statePath+'.tmp',turn.statePath);}
- const result=await request('turn/start',{threadId,input:[...selected,{type:'text',text:saved?.threadId?turn.currentPrompt:turn.prompt}],model:turn.model,...(turn.effort?{effort:turn.effort}:{})});
+ const result=await request('turn/start',{threadId,input:[...selected,{type:'text',text:turn.prompt}],model:turn.model,...(turn.effort?{effort:turn.effort}:{})});
  turnId=result.turn.id;
 } catch { finish('failed');child.kill(); }

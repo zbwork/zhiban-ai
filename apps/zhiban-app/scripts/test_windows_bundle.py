@@ -7,10 +7,29 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from bundle_local_agent_windows import copy_skill_runtime, copy_tree, filesystem_path, promote_stage, validate_checks, prune_windows_dependencies
+from bundle_local_agent_windows import copy_skill_runtime, copy_tree, filesystem_path, promote_stage, publish_runtime, validate_checks, prune_windows_dependencies
 
 
 class WindowsBundlePromotion(unittest.TestCase):
+    def test_failed_upgrade_restores_previous_complete_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / 'local-agent', Path(tmp) / 'staged'
+            for tree in (old, new):
+                tree.mkdir()
+                (tree / 'version').write_text(tree.name)
+            def fail_new(source, target):
+                if source == new:
+                    raise PermissionError('busy')
+                promote_stage(source, target)
+            with patch('bundle_local_agent_windows.promote_stage', side_effect=fail_new):
+                with self.assertRaises(PermissionError):
+                    publish_runtime(new, old)
+            self.assertEqual((old / 'version').read_text(), 'local-agent')
+            self.assertEqual((new / 'version').read_text(), 'staged')
+            publish_runtime(new, old)
+            self.assertEqual((old / 'version').read_text(), 'staged')
+            self.assertEqual(list(Path(tmp).iterdir()), [old])
+
     def failure(self, code):
         error = OSError('rename failed')
         error.winerror = code

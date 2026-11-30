@@ -195,6 +195,17 @@ void main() {
     ], child: const MaterialApp(home: Scaffold(body: LocalWorkspacePage(section: '/digital-employee')))));
     await tester.pumpAndSettle();
     expect(find.text('小知'), findsOneWidget);
+    final grid = find.ancestor(of: find.text('定制数字员工'), matching: find.byType(Wrap)).first;
+    final slots = tester.widget<Wrap>(grid).children;
+    expect(find.descendant(of: find.byWidget(slots[0]), matching: find.text('小知')), findsOneWidget);
+    expect(find.descendant(of: find.byWidget(slots[1]), matching: find.text('定制数字员工')), findsOneWidget);
+    expect(find.descendant(of: find.byWidget(slots[2]), matching: find.text('自建助手')), findsOneWidget);
+    expect(find.text('新建数字员工'), findsOneWidget);
+    await tester.tap(find.text('联系商务'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('知办官方社群二维码'), findsOneWidget);
+    Navigator.of(tester.element(find.text('微信扫码加入知办官方社群，咨询数字员工定制。'))).pop();
+    await tester.pumpAndSettle();
     final cards = tester.widgetList<AgentCard>(find.byType(AgentCard));
     expect(cards.firstWhere((c) => c.agent.agentId == BuiltinEmployee.id).canEdit, isFalse);
     expect(cards.firstWhere((c) => c.agent.agentId == 'custom').canEdit, isTrue);
@@ -212,6 +223,7 @@ void main() {
     expect(find.text('自建助手'), findsNothing);
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
+    expect(find.text('定制数字员工'), findsNothing);
     expect(find.text('小知'), findsNothing);
     expect(find.text('自建助手'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '自建助手');
@@ -222,6 +234,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AgentCard), findsNothing);
     expect(find.text('暂无匹配的数字员工'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '定制');
+    await tester.pumpAndSettle();
+    expect(find.text('定制数字员工'), findsOneWidget);
+    expect(find.text('暂无匹配的数字员工'), findsNothing);
     await tester.enterText(find.byType(TextField), '');
     await tester.tap(find.text('全部'));
     await tester.pumpAndSettle();

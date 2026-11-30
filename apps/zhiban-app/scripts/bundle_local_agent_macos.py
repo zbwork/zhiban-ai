@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Bundle the pinned local helper before Xcode signs Runner; no global Node dependency."""
+import ctypes
 import hashlib
 import json
 import os
@@ -181,6 +182,21 @@ p.onExit(({exitCode}) => { clearTimeout(timer); process.exit(exitCode === 0 && o
     print(f"Local Agent bundled: Node {NODE_VERSION}, {arch}", flush=True)
 
 
+def publish_runtime(stage, destination):
+    if not destination.exists():
+        stage.replace(destination)
+        return
+    # Atomically swap the two complete bundles. A running client may start a
+    # helper even while Xcode is rebuilding. The caller cleans up the old tree.
+    rename_swap = 0x00000002  # RENAME_SWAP from the macOS stdio.h
+    rename = ctypes.CDLL(None, use_errno=True).renamex_np
+    rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(os.fsencode(stage), os.fsencode(destination), rename_swap) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
+
+
 def main():
     if sys.platform != "darwin":
         raise RuntimeError("macOS packaging requires a macOS builder")
@@ -206,9 +222,7 @@ def main():
             for arch in architectures:
                 bundle_arch(arch, stage / arch, snapshot)
         (stage / "manifest.json").write_text(json.dumps({"version": 2, "platform": "darwin", "architectures": architectures}, indent=2) + "\n")
-        if destination.exists():
-            shutil.rmtree(destination)
-        stage.replace(destination)
+        publish_runtime(stage, destination)
     finally:
         if stage.exists():
             shutil.rmtree(stage)

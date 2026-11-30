@@ -4,6 +4,15 @@ import 'package:zhiban_client/pages/local_workspace/services/local_turn_input.da
 import 'package:zhiban_client/pages/local_workspace/services/local_model_client.dart';
 
 void main() {
+  test('standalone model and date questions use the current client values', () {
+    final today = DateTime(2026, 11, 30);
+    String? answer(String text) =>
+        LocalTurnInput.clientFact(text, 'test-model', today);
+    expect(answer('你当前是什么模型？'), contains('test-model'));
+    expect(answer('今天几月几号'), contains('2026 年 11 月 30 日'));
+    expect(answer('你是什么模型？帮我做一份 PPT。'), isNull);
+    expect(answer('帮我做一页说明今天几月几号的 PPT'), isNull);
+  });
   test('message and persona limits fail before acceptance', () {
     LocalTurnInput.validate('a' * 120100, 'persona');
     expect(() => LocalTurnInput.validate('a' * 150001, ''),

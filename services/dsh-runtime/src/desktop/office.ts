@@ -42,7 +42,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
   };
   return [
     { name: 'office_read', description: '读取工作目录内 Word、Excel、PPT、PDF、RTF/ODF 文本及表格。支持 offset 分页；不执行宏，不包含扫描件 OCR。', operation: 'read', schema: officeRead, inputSchema: z.toJSONSchema(officeRead) as Record<string, unknown>, call: (run, args, signal) => invoke(run, 'read', args, signal) },
-    { name: 'office_create', description: '生成并交付可编辑 Word/Excel/PPT 文件，不能传空参数。Word 必传 kind="docx", path="报告.docx", title="报告", paragraphs=["正文段落"]；Excel 传 kind="xlsx", path, sheets；PPT 传 kind="pptx", path, title, slides。请求批准模式由宿主等待用户批准后写入。拒绝覆盖已有文件；表格不声称执行了公式。', operation: 'write', schema: officeCreate, inputSchema: z.toJSONSchema(officeCreateInput) as Record<string, unknown>,
+    { name: 'office_create', description: '生成并交付可编辑 Word/Excel/PPT 文件，不能传空参数。Word 必传 kind="docx", path="报告.docx", title="报告", paragraphs=["正文段落"]；Excel 传 kind="xlsx", path, sheets；PPT 传 kind="pptx", path, title, slides。图片版 slides 按页序传 [{image_path:"pages/01.png"}, ...]，每页只放这一张完整图片，直接组装并发布。请求批准模式由宿主等待用户批准后写入。拒绝覆盖已有文件；表格不声称执行了公式。', operation: 'write', schema: officeCreate, inputSchema: z.toJSONSchema(officeCreateInput) as Record<string, unknown>,
       call: async (run, args, signal) => {
         signal.throwIfAborted();
         const cache = creations.get(run) ?? new Map<string, Promise<Record<string, unknown>>>();

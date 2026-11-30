@@ -70,4 +70,9 @@ test('native image tool publishes a nested PNG and reports decoded dimensions in
  assert.deepEqual(await readFile(join(workspace,'slides/01-slide.png')),png);
  assert.equal(run.artifacts.length,1);assert.equal(run.deliverables[0].name,'slides/01-slide.png');
  assert.deepEqual((await artifacts.read({tenant:task.tenant,account:task.account,device:task.device,employee:task.employee,conversation:task.conversation,run:task.run},result.artifact.local_artifact)).bytes,png);
+ const page=await tool.call(run,{prompt:'slide',path:'slides/02.png',slide_asset:true},new AbortController().signal);
+ assert.equal(page.artifact,undefined);
+ assert.deepEqual(await readFile(join(workspace,page.path)),png);
+ assert.equal(run.artifacts.length,1);
+ assert.equal(run.deliverables.length,1);
 });

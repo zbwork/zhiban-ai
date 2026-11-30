@@ -73,7 +73,7 @@ String _extOfUrl(String url) {
 
 bool _isSvgUrl(String url) => _extOfUrl(url) == 'svg';
 
-bool _isDocUrl(String url) => _kDocFileExtensions.contains(_extOfUrl(url));
+bool isChatDocumentUrl(String url) => _kDocFileExtensions.contains(_extOfUrl(url));
 
 // 从 url 路径反推一个友好的文件名（最后一段），找不到就用 alt/fallback。
 String _fileNameFromUrl(String url, {String? fallback}) {
@@ -521,7 +521,7 @@ class _MarkdownImageState extends State<_MarkdownImage> {
   Widget build(BuildContext context) {
     // 万一 agent 用 ![](url) 把 PPT/Word/PDF 等文档当图片塞过来（实际发生过），
     // 直接拦下来按"文件下载卡片"渲染，避免出现一格灰色预留符欺骗用户。
-    if (_isDocUrl(imageUrl)) {
+    if (isChatDocumentUrl(imageUrl)) {
       return _MarkdownFileChip(
         url: imageUrl,
         displayName: (alt != null && alt!.trim().isNotEmpty)
@@ -604,8 +604,9 @@ class _MarkdownFileChip extends StatelessWidget {
     await showAttachmentPreviewDialog(
       context,
       rawUrl: trimmed,
-      displayName:
-          safeDisplayName.isEmpty ? _fileNameFromUrl(trimmed) : safeDisplayName,
+      displayName: trimmed.startsWith('file:') || safeDisplayName.isEmpty
+          ? _fileNameFromUrl(trimmed)
+          : safeDisplayName,
     );
   }
 
@@ -741,7 +742,7 @@ class _CursorLinkBuilder extends MarkdownWidgetBuilder {
     // `/app/openclaw-drive/files/<uuid>/preview`(末尾 preview 无扩展名),
     // 但 agent 写出来的 link text 几乎一定带扩展名(`报告.pptx`),
     // 否则会被当成普通超链接,点击走系统 openUrl → macOS -50 打不开。
-    if (_isDocUrl(linkNode.url) || _isDocUrl(linkText)) {
+    if (isChatDocumentUrl(linkNode.url) || isChatDocumentUrl(linkText)) {
       return _MarkdownFileChip(
         url: linkNode.url,
         displayName:

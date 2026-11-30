@@ -10,7 +10,10 @@ import { randomUUID, createHash } from 'node:crypto';
 
 const packageRoot = process.env.COMMUNITY_RUNTIME_TEST_ROOT;
 assert.ok(packageRoot, 'COMMUNITY_RUNTIME_TEST_ROOT must name a built runtime');
-for (const mode of ['codex-native-full', 'codex-native-ask', 'codex-native-deny']) test('real Codex native workspace: ' + mode, { timeout: 120000 }, async () => {
+for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-deny', 'codex-native-wrapped']) test('real Codex native workspace: ' + scenario, { timeout: 120000 }, async () => {
+  const wrapped = scenario === 'codex-native-wrapped';
+  const mode = wrapped ? 'codex-native-full' : scenario;
+  const model = wrapped ? 'gpt-6-astra' : 'test-model';
   // Exercise user-profile ancestry without reading or changing real config.
   const root = await realpath(await mkdtemp(join(tmpdir(), 'community-runtime-test-')));
   let calls = 0;
@@ -35,9 +38,10 @@ for (const mode of ['codex-native-full', 'codex-native-ask', 'codex-native-deny'
     const body = JSON.parse(Buffer.concat(chunks));
     assert.equal(req.headers.authorization, 'Bearer test-only-key');
     assert.equal(req.url, mode.startsWith('codex') ? '/v1/responses' : '/v1/chat/completions');
-    assert.equal(body.model, 'test-model');
+    assert.equal(body.model, model);
     if (!importedFile) {
       const serialized = JSON.stringify(body);
+      assert.ok(!serialized.includes('OLD_SLIDE_BRIEF_FROM_HISTORY'), 'old user requests stay in the scoped history tool');
       // Codex gets a compact index (real schemas arrive through MCP); DSH keeps the full text backup.
       assert.ok(serialized.includes(mode.startsWith('codex') ? '补充能力：本地 MCP' : '本轮实际工具目录'));
       if (mode.startsWith('codex')) assert.equal(serialized.includes('本轮实际工具目录'), false);
@@ -51,7 +55,7 @@ for (const mode of ['codex-native-full', 'codex-native-ask', 'codex-native-deny'
       ? `node -e "require('pptxgenjs');require('node:fs').writeFileSync('native.txt','native-ok');console.log(process.cwd())"`
       : `node -e "require('pptxgenjs');require('node:fs').writeFileSync('native.txt','native-ok');console.log(process.cwd())"`;
     if (mode === 'codex-native-full' && process.platform === 'darwin') command += ` && npm --version && npx --version && npm install --offline --no-audit --ignore-scripts ./fixture-package && python3 -m venv --without-pip .native-venv && node -e "const s=require('http').createServer((q,r)=>r.end('preview-ok'));s.listen(0,'127.0.0.1',async()=>{console.log(await (await fetch('http://127.0.0.1:'+s.address().port)).text());s.close()})"`;
-    const steps = [ ['exec_command', {cmd:command,login:false,yield_time_ms:1000,max_output_tokens:2000,...(mode !== 'codex-native-full' ? {sandbox_permissions:'require_escalated',justification:'Native workspace execution test'} : {})}],
+    const steps = [ ['exec_command', {cmd:command,login:false,yield_time_ms:10000,max_output_tokens:2000,...(mode !== 'codex-native-full' ? {sandbox_permissions:'require_escalated',justification:'Native workspace execution test'} : {})}],
       ...(!denied ? [['publish_artifact',{path:'native.txt',mime:'text/plain'}]] : []) ];
     const step = steps[calls++];
     if (mode.startsWith('codex')) {
@@ -59,7 +63,15 @@ for (const mode of ['codex-native-full', 'codex-native-ask', 'codex-native-deny'
       const namespace = (body.tools ?? []).find(tool => tool.type === 'namespace' && tool.tools?.some(child => child.name === step?.[0]));
       const name = namespace ? step?.[0] : (body.tools ?? []).find(tool => tool.name?.endsWith(step?.[0]))?.name ?? 'mcp__local__' + step?.[0];
       const item = step ? { type: 'function_call', id: 'fc_' + calls, call_id: 'call-' + calls, name, ...(namespace ? { namespace: namespace.name } : {}), arguments: JSON.stringify(step[1]), status: 'completed' } : { type: 'message', id: 'msg_' + calls, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: '本机验证完成', annotations: [] }] };
-      const response = { id: 'resp_' + calls, object: 'response', status: 'completed', model: 'test-model', output: [item], usage: { input_tokens: 10, output_tokens: 10, total_tokens: 20 } };
+      if (wrapped && step) {
+        assert.ok(body.input.some(item => item.type === 'additional_tools' && item.tools?.some(ns =>
+          ns.name === 'functions' && ns.tools?.some(t => t.name === 'exec' && t.type === 'custom'))));
+        item.name = 'exec';
+        delete item.namespace;
+        const tool = step[0] === 'exec_command' ? 'exec_command' : 'mcp__local__publish_artifact';
+        item.arguments = JSON.stringify({input: 'text(await tools.' + tool + '(' + JSON.stringify(step[1]) + '));'});
+      }
+      const response = { id: 'resp_' + calls, object: 'response', status: 'completed', model, output: [item], usage: { input_tokens: 10, output_tokens: 10, total_tokens: 20 } };
       const events = [ ['response.created', { response: { ...response, status: 'in_progress', output: [] } }], ['response.output_item.added', { output_index: 0, item: step ? { ...item, arguments: '' } : item }],
         ...(step ? [['response.function_call_arguments.delta', { item_id: item.id, output_index: 0, delta: item.arguments }], ['response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: item.arguments }]] : []),
         ['response.output_item.done', { output_index: 0, item }], ['response.completed', { response: mode === 'codex-missing-response-id' && calls === 1 ? Object.fromEntries(Object.entries(response).filter(([key]) => key !== 'id')) : response }] ];
@@ -87,7 +99,7 @@ for (const mode of ['codex-native-full', 'codex-native-ask', 'codex-native-deny'
           const proof = await fetch(broker + '/app/workspaces/full-confirmation', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ conversation: employee }) });
           confirmation = (await proof.json()).id;
         }
-        send({ type: 'submit', mode: mode.endsWith('ask') ? 'ask' : mode === 'codex-native-full' ? 'full' : 'assist', ...(confirmation ? { confirmation } : {}), id: run, employee, name: 'test', messageId: randomUUID(), workspace: customWorkspace, engine: mode.startsWith('codex') ? 'codex_app_server' : 'dsh', model: 'test-model', message: 'Write hello.txt, read it and run a shell command. This is an integration test.', persona: 'Use tools.', skillsDir, attachments: [attachment], history: '[]', route: { baseURL: 'http://127.0.0.1:' + server.address().port, apiKey: 'test-only-key', headers: {}, protocol: 'openai-compatible' } });
+        send({ type: 'submit', mode: mode.endsWith('ask') ? 'ask' : mode === 'codex-native-full' ? 'full' : 'assist', ...(confirmation ? { confirmation } : {}), id: run, employee, name: 'test', messageId: randomUUID(), workspace: customWorkspace, engine: mode.startsWith('codex') ? 'codex_app_server' : 'dsh', model, message: 'Write hello.txt, read it and run a shell command. This is an integration test.', persona: 'Use tools.', skillsDir, attachments: [attachment], history: JSON.stringify([{ role: 'user', content: 'OLD_SLIDE_BRIEF_FROM_HISTORY' }]), route: { baseURL: 'http://127.0.0.1:' + server.address().port, apiKey: 'test-only-key', headers: {}, protocol: 'openai-compatible' } });
       }
       if (event.type === 'accepted') workspace = event.workspace;
       if (event.type === 'approval') {

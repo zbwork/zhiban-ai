@@ -37,6 +37,7 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
     this.desktopFilterTabs,
     this.filterTrailing,
     this.localCatalog,
+    this.localPlatformCard,
     this.onLocalCreate,
     this.onLocalEdit,
     this.onLocalDelete,
@@ -69,6 +70,7 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
   /// 桌面端过滤 tab 行右侧的操作区（搜索框 + 新建按钮），与 tab 同一行。
   final Widget? filterTrailing;
   final DigitalEmployeeCatalog? localCatalog;
+  final Widget? localPlatformCard;
   final Future<void> Function()? onLocalCreate;
   final Future<void> Function(AgentItem)? onLocalEdit;
   final Future<void> Function(AgentItem)? onLocalDelete;
@@ -723,6 +725,10 @@ class OpenClawDigitalEmployeeGalleryState
         ? requestedFilter
         : DigitalEmployeeCatalogFilter.all;
     final filtered = widget.desktopFilterEnabled ? catalog.itemsFor(filter) : catalog.all;
+    final showLocalPlatform = widget.localCatalog != null &&
+        (filter == DigitalEmployeeCatalogFilter.all ||
+            filter == DigitalEmployeeCatalogFilter.platform);
+    final platformCard = showLocalPlatform ? widget.localPlatformCard : null;
     final publicLoading = widget.publicTemplatesLoading &&
         (filter == DigitalEmployeeCatalogFilter.all ||
             filter == DigitalEmployeeCatalogFilter.platform);
@@ -734,6 +740,22 @@ class OpenClawDigitalEmployeeGalleryState
           builder: (context, constraints) {
             final cardWidth =
                 debugResolveDesktopAgentCardWidth(constraints.maxWidth);
+            Widget employeeCard(DigitalEmployeeCatalogItem entry) {
+              final builtin = widget.localCatalog != null && entry.agent.isDefault;
+              final label = builtin ? '内置助手' : entry.sourceLabel;
+              return SizedBox(
+                width: cardWidth,
+                child: AgentCard(
+                  agent: entry.agent,
+                  sourceLabel: label,
+                  canEdit: entry.canEdit && !builtin,
+                  onTap: () => _openAgentDetail(context, entry.agent, label),
+                  onEdit: () => _editAgent(entry.agent),
+                  onDelete: () => _deleteAgent(entry.agent),
+                ),
+              );
+            }
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -762,6 +784,7 @@ class OpenClawDigitalEmployeeGalleryState
                     ],
                   ),
                 if (filtered.isEmpty &&
+                    platformCard == null &&
                     !widget.showCreateCard &&
                     !publicLoading)
                   const SizedBox(
@@ -772,22 +795,13 @@ class OpenClawDigitalEmployeeGalleryState
                   spacing: _desktopAgentGridGap,
                   runSpacing: _desktopAgentGridGap,
                   children: [
+                    if (showLocalPlatform)
+                      for (final entry in catalog.platform) employeeCard(entry),
+                    if (platformCard != null)
+                      SizedBox(width: cardWidth, child: platformCard),
                     for (final entry in filtered)
-                      SizedBox(
-                        width: cardWidth,
-                        child: AgentCard(
-                          agent: entry.agent,
-                          sourceLabel: widget.localCatalog != null && entry.agent.isDefault
-                              ? '内置助手' : entry.sourceLabel,
-                          canEdit: entry.canEdit &&
-                              !(widget.localCatalog != null && entry.agent.isDefault),
-                          onTap: () => _openAgentDetail(
-                              context, entry.agent, widget.localCatalog != null && entry.agent.isDefault
-                                  ? '内置助手' : entry.sourceLabel),
-                          onEdit: () => _editAgent(entry.agent),
-                          onDelete: () => _deleteAgent(entry.agent),
-                        ),
-                      ),
+                      if (!showLocalPlatform || entry.source != DigitalEmployeeCatalogSource.platform)
+                        employeeCard(entry),
                     if (publicLoading)
                       for (var i = 0; i < 4; i++)
                         SizedBox(

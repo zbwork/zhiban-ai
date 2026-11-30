@@ -1,6 +1,6 @@
 /** Repair only response-local omissions and unambiguous advertised tool names.
  * Never replay a request/tool or invent an identity. */
-export function normalizeResponsesTools(response: Response, tools: unknown): Response {
+export function normalizeResponsesTools(response: Response, tools: unknown, input?: unknown): Response {
   if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) return response;
   const aliases = new Map<string, { name: string; namespace: string } | null>();
   const advertised = Array.isArray(tools) ? tools : [];
@@ -13,11 +13,34 @@ export function normalizeResponsesTools(response: Response, tools: unknown): Res
     }
   }
   for (const tool of advertised) if (typeof tool?.name === 'string' && tool.type !== 'namespace' && aliases.has(tool.name)) aliases.set(tool.name, null);
+  // Code-mode models advertise functions.exec in a developer additional_tools item.
+  // Some upstreams return its single free-form input as JSON function arguments.
+  const declaration = Array.isArray(input)
+    ? input.filter(item => item?.type === 'additional_tools' && item.role === 'developer').at(-1)
+    : undefined;
+  const candidates = [...advertised, ...(Array.isArray(declaration?.tools) ? declaration.tools : [])]
+    .flatMap(tool => tool?.type === 'namespace' && Array.isArray(tool.tools)
+      ? tool.tools.map((child: {type?: string; name?: string}) => ({...child, namespace: tool.name}))
+      : [tool])
+    .filter(tool => tool?.name === 'exec');
+  const customExec = candidates.length > 0 && candidates.every(tool => tool.namespace === 'functions' && tool.type === 'custom');
   let responseId: string | undefined;
   let conflictingIds = false;
   const normalize = (item: unknown): boolean => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
     const value = item as Record<string, unknown>;
+    if (customExec && value['type'] === 'function_call' &&
+        (value['name'] === 'exec' || value['name'] === 'functions.exec') &&
+        (!value['namespace'] || value['namespace'] === 'functions') &&
+        typeof value['arguments'] === 'string' && value['arguments']) {
+      let args;
+      try { args = JSON.parse(value['arguments']); } catch { /* Incomplete argument delta. */ }
+      if (args && Object.keys(args).length === 1 && typeof args.input === 'string') {
+        Object.assign(value, {type: 'custom_tool_call', name: 'exec', namespace: 'functions', input: args.input});
+        delete value['arguments'];
+        return true;
+      }
+    }
     if (value['type'] !== 'function_call' || value['namespace'] !== undefined && value['namespace'] !== null && value['namespace'] !== '') return false;
     const alias = aliases.get(String(value['name']));
     if (!alias) return false;

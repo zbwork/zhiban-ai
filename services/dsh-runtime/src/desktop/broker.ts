@@ -214,7 +214,7 @@ export class DesktopBroker {
         run.modelResponseFailed = false;
         try {
           const upstream = await opts.model(run.task, protocol, body, signal);
-          const response = protocol === 'responses' && upstream.ok ? normalizeResponsesTools(upstream, body['tools']) : upstream;
+          const response = protocol === 'responses' && upstream.ok ? normalizeResponsesTools(upstream, body['tools'], body['input']) : upstream;
           if (!response.ok || !response.body) {
             const failure = await readModelFailure(response, signal);
             if (run.modelRequestSequence === sequence && !signal.aborted) {

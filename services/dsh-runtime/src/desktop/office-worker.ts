@@ -10,7 +10,9 @@ import type PptxModule from 'pptxgenjs';
 const PptxGenJS = createRequire(import.meta.resolve('pptxgenjs'))('pptxgenjs') as typeof PptxModule.default;
 import { OfficeParser } from 'officeparser';
 import { officeCreate, officeRead } from './office-schema.js';
-import { validateRelativePath } from './artifacts.js';
+import { imageSize } from 'image-size';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { authorizedPath, readRegularFile, validateRelativePath } from './artifacts.js';
 
 async function run(): Promise<void> {
   const chunks: Buffer[] = []; let size = 0;
@@ -70,7 +72,27 @@ async function run(): Promise<void> {
   } else {
     const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE'; pptx.author = '知办AI'; pptx.title = args.title;
     pptx.theme = { headFontFace: 'Microsoft YaHei', bodyFontFace: 'Microsoft YaHei' };
+    let imageBytes = 0;
     for (const [index, source] of args.slides.entries()) {
+      if ('image_path' in source) {
+        const file = await authorizedPath(process.cwd(), source.image_path);
+        const data = await readRegularFile(file, 12 * 1024 * 1024);
+        const { type, width, height } = imageSize(data);
+        if (type !== 'png' || !width || !height || width * height > 16_000_000) throw Error('unsupported_format');
+        // Fit the whole page without cutting off lettering when the provider rounds the aspect ratio.
+        const canvas = createCanvas(1920, 1080);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const scale = Math.min(canvas.width / width, canvas.height / height);
+        const w = Math.round(width * scale), h = Math.round(height * scale);
+        ctx.drawImage(await loadImage(data), (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        const jpg = await canvas.encode('jpeg', 94);
+        imageBytes += jpg.length;
+        if (imageBytes > 31 * 1024 * 1024) throw Error('size_limit');
+        pptx.addSlide().addImage({data: 'image/jpeg;base64,' + jpg.toString('base64'), x: 0, y: 0, w: 40 / 3, h: 7.5});
+        continue;
+      }
       const slide = pptx.addSlide(); slide.background = { color: 'F8FAFC' };
       slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.16, h: 7.5, fill: { color: '1F3D5B' }, line: { color: '1F3D5B' } });
       slide.addText(source.title, { x: 0.7, y: 0.6, w: 11.8, h: 1.0, fontSize: 30, bold: true, color: '183048', fit: 'shrink', breakLine: false });

@@ -4,8 +4,8 @@ import { cp, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
-import { historyGuide, historyRows } from './history.js';
-import { deliveryReplyGuide } from './reply-guide.js';
+import { historyRows } from './history.js';
+import { deliveryReplyGuide, presentationGuide } from './reply-guide.js';
 import { skillRuntime } from './skill-runtime.js';
 import { dirname, join, resolve } from 'node:path';
 import type { DesktopTurn, DesktopEngine } from './engine.js';
@@ -22,7 +22,8 @@ export function codexSessionKey(turn: DesktopTurn): string {
   // Pipe helpers and credentials rotate per turn; neither defines a conversation.
   // version 2: persona moved from baseInstructions to developerInstructions; do not resume v1 threads.
   // version 5: native workspace execution with writable conversation skill copies.
-  return createHash('sha256').update(JSON.stringify({ version: 5, tenant: turn.task.tenant,
+  // Version 6 keeps previous briefs out of the current user message.
+  return createHash('sha256').update(JSON.stringify({ version: 6, tenant: turn.task.tenant,
     account: turn.task.account, device: turn.task.device, conversation: turn.task.conversation,
     workspace: turn.workspace, model: turn.task.model, protocol: turn.protocol,
     persona: turn.persona, skills: turn.skillsDir,
@@ -120,11 +121,13 @@ export class CodexDesktopEngine {
     let pending = '', terminal = false;
     // Retain Codex's own agent loop, tools and base instructions. The selected skill owns its workflow.
     const instructions = `${turn.persona}
+当前请求以本轮用户消息为准。直接回应问候和问题；仅在用户要求续作或引用旧内容时使用会话上下文，必要时用 read_conversation_history 读取原会话。技能与文件交付规则只在本轮请求相关时适用。当前宿主选择的模型标识为 ${JSON.stringify(turn.task.model)}。
+${deliveryReplyGuide}
 本机事实：${JSON.stringify(systemInfo())}。当前工作目录为 ${workspace}，原生命令、文件读取和补丁工具可直接在此执行，优先使用它们完成技能脚本、依赖检查、文件编辑和图片查看。工作目录外的访问仍受授权范围限制。
 按所选技能的完整工作流程执行，包括必要的方案、确认和审阅；用户明确授权代选时按技能处理。需要等待用户时可以直接提问并结束本轮，也可用本地 request_user_input 登记多个独立问题。无需为了结束准备阶段而声明尚未生成的成品。
 依赖缺失时先检查现有环境；权限允许时可在工作目录创建虚拟环境、安装依赖或编写辅助脚本。所选技能位于本会话独立副本，可按技能脚本在副本中安装依赖，共享技能原件保持不变。预览和渲染失败时读取具体错误并修复，不能跳过验收声称成功。
-最终需要显示为附件的文件，检查后调用 publish_artifact（工作目录相对路径和 MIME）即可，无需先 declare_deliverables。资料、分析、脚本等内部文件不作为成品附件；用户或技能明确要求交付的源文件除外。只报告实际完成的结果。`;
-    const prompt = `${deliveryReplyGuide}\n\n${historyGuide(turn.history)}本轮请求：\n${turn.prompt ?? turn.task.message}`;
+最终需要显示为附件的文件，检查后调用 publish_artifact（工作目录相对路径和 MIME）即可，无需先 declare_deliverables。资料、分析、脚本等内部文件不作为成品附件；用户或技能明确要求交付的源文件除外。只报告实际完成的结果。${turn.presentationSkill ? '\n' + presentationGuide : ''}`;
+    const prompt = turn.prompt ?? turn.task.message;
     try {
       await mkdir(home, { recursive: true });
       if (skills && !existsSync(skills)) {
@@ -146,7 +149,7 @@ export class CodexDesktopEngine {
         cwd: workspace, env: { ...runtime.environment(desktopEnvironment(home)), CODEX_HOME: home, NODE_PATH: resolve(this.opts.packageRoot, 'node_modules'), LOCAL_AGENT_BROKER_URL: url.origin, LOCAL_AGENT_BROKER_KEY: turn.credential },
         signal, timeoutMs: Math.max(1, Math.min(60 * 60_000, turn.task.expiresAt-Date.now())), maxOutputBytes: 16_000_000,
         limits: { cpuSeconds: 900, maxRssMb: 2048, maxProcesses: 64, intervalMs: 1000 },
-        input: JSON.stringify({ binary, cwd: workspace, mode: turn.mode ?? 'assist', statePath: join(root, 'thread.json'), messageId: turn.task.messageId, model: turn.task.model, effort: /^gpt-6(?:[.-]|$)/.test(turn.task.model) ? 'high' : undefined, instructions, prompt, currentPrompt: turn.prompt ?? turn.task.message, skillsDir: skills }),
+        input: JSON.stringify({ binary, cwd: workspace, mode: turn.mode ?? 'assist', statePath: join(root, 'thread.json'), messageId: turn.task.messageId, model: turn.task.model, effort: /^gpt-6(?:[.-]|$)/.test(turn.task.model) ? 'high' : undefined, instructions, prompt, skillsDir: skills }),
         onStdout: (chunk) => {
           pending += chunk;
           if (pending.length > 4_000_000) throw new LocalError('local.invalid_engine_event');

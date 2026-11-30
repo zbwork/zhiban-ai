@@ -1,5 +1,7 @@
 # 社区版文档
 
+- [本地工作区最终需求](design/curated-community-workspace.md) · [页面与主题定稿](design/final/index.html)
+
 - [里程碑二：后台到客户端实机验收与剩余项（2026-11-17）](verification/community-admin-milestone2-2026-11-17.md)
 
 - [本机两个里程碑 UI 验收（2026-11-13）](verification/community-local-milestones-2026-11-13.md)
@@ -12,7 +14,6 @@
 - [后台逐页请求矩阵（2026-11-12）](verification/admincore-page-matrix-2026-11-12.md)
 
 - [安装与启动](INSTALL.md)
-- [本地工作区需求与验收](requirements/local-workspace.md)
 - [可选服务器工作区](requirements/server-workspace.md)
 - [社区版复用与缺陷修复范围](requirements/community-capability-parity.md)
 - [社区数据库复用核对](architecture/community-schema-reuse.md)
@@ -59,5 +60,3 @@
 - [官方资源 GitHub 迁移验收](verification/github-official-resources-2026-11-13.md)
 
 - [社区版 1.0.1 打包记录](releases/community-1.0.1.md)
-
-- [本地 Agent 与技能工作区最终需求（2026-11-30）](design/curated-community-workspace.md)

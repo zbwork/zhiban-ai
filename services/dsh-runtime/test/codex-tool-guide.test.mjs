@@ -18,7 +18,9 @@ test('Codex guide is a compact index without duplicating MCP schemas; DSH keeps 
   assert.doesNotMatch(codex, /"properties"|parameters/);
   assert.ok(codex.length < communityToolGuide(tools).length);
   assert.match(communityToolGuide(tools), /"parameters"/);
-  // Images stay partial on slides unless the user asks for full-page images.
+  // Page art and editable text are compatible when the artwork is generated without lettering.
   assert.match(communityImageGuide, /image_generate/);
-  assert.match(communityImageGuide, /不把整页做成一张图片/);
+  assert.match(communityImageGuide, /每页调用 image_generate/);
+  assert.match(communityImageGuide, /gpt-image-2/);
+  assert.match(communityImageGuide, /无字底图.*原生文本框/);
 });

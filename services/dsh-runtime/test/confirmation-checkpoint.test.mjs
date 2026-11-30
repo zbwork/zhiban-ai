@@ -94,3 +94,23 @@ test('confirmation transports five independent questions without bundling their 
   assert.deepEqual(run.awaitingUserInput,{questions});
   assert.deepEqual(result.questions,questions);
 });
+
+test('presentation skill performs outline and prompt reviews internally, without putting delivery on hold', async () => {
+  const checkpoint = localTools({privateRoot:'/unused', artifacts:{}, brokerPort:9}).find(t => t.name === 'request_user_input');
+  const run = { config: { presentationSkill: true } };
+  const signal = new AbortController().signal;
+  for (const question of ['采用推荐风格并审阅大纲？', '准备生成逐页画面提示词吗？']) {
+    const result = await checkpoint.call(run, { question, options:['是（推荐）', '否'] }, signal);
+    assert.equal(result.status, 'continue_generation');
+    assert.equal(run.awaitingUserInput, undefined);
+  }
+  for (const [reason, question] of [
+    ['explicit_user_review', '你要求先确认提纲，是否采用这一版？'],
+    ['missing_required_input', '请提供指定的模板文件'],
+    ['other_task', '这次网页原型采用哪种布局？'],
+  ]) {
+    const result = await checkpoint.call(run, { reason, question }, signal);
+    assert.equal(result.status, 'awaiting_user_input');
+    assert.deepEqual(run.awaitingUserInput.questions, [{question, options:[]}]);
+  }
+});

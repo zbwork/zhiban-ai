@@ -161,6 +161,11 @@ void main() {
     expect(model.contextMessages.toString(),
         isNot(contains('/private/local-only')));
     expect(model.contextMessages!.last['content'], '第二问');
+    final sent = (await store.messages('e')).where((m) => m['role'] == 'user');
+    expect(jsonDecode(sent.first['blocks'] as String), isEmpty);
+    expect(jsonDecode(sent.last['blocks'] as String), [
+      {'type': 'skill', 'slug': 's', 'name': '总结'},
+    ]);
     expect(model.selectedModel, 'chat');
     expect(model.selectedProvider, 'p');
     expect((await store.messages('e')).last['content'], '真实测试回复');

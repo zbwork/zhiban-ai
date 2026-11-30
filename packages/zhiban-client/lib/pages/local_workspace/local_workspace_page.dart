@@ -13,6 +13,7 @@ import '../chat/widgets/prompt_input/rich_prompt_controller.dart';
 import '../chat/widgets/file_preview/attachment_preview_host.dart';
 import '../chat/utils/open_chat_attachment.dart';
 import 'services/local_attachment.dart';
+import 'services/local_download_cards.dart';
 import 'package:path_provider/path_provider.dart';
 import '../chat/widgets/create_agent_dialog.dart';
 
@@ -56,6 +57,7 @@ import '../skills/models/skill_source.dart';
 import '../skills/providers/skills_providers.dart';
 import '../../widgets/page_header.dart';
 import 'local_chat_model_control.dart';
+import 'custom_employee_card.dart';
 import 'local_workspace_controller.dart';
 import 'services/local_model_client.dart';
 import 'services/local_workspace_store.dart';
@@ -113,11 +115,13 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
 
   final _messageLoads =
       <String, ({int revision, Future<List<LocalRow>> future})>{};
+  final _downloadCards = LocalDownloadCards();
   final _messageViews = <String, List<ChatMessage>>{};
   Future<List<LocalRow>> _messages(LocalWorkspaceController c, String id) {
     final load = _messageLoads[id];
     if (load != null && load.revision == c.dataRevision) return load.future;
-    final future = c.store.messages(id);
+    final future = c.store.messages(id).then(
+        (rows) => Future.wait(rows.map(_downloadCards.project)));
     _messageLoads[id] = (revision: c.dataRevision, future: future);
     return future;
   }
@@ -245,8 +249,9 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
             for (final key in keys) {
               _attachments.remove(key);
             }
-            // Keep the selected skill for its confirmation/review turns.
-            // The user can remove or replace it through the existing skill tag.
+          }
+          if (_draftSkills[id] == selectedSkill) {
+            _draftSkills.remove(id);
           }
           _openSkillPanels.remove(id);
           setState(() {});
@@ -445,6 +450,9 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                 UiSegmentedTab(value: DigitalEmployeeCatalogFilter.personal, label: '我的'),
               ],
               showCreateCard: false,
+              localPlatformCard: CustomEmployeeCard.matches(_keyword)
+                  ? const CustomEmployeeCard()
+                  : null,
               localCatalog: DigitalEmployeeCatalog(
                 personal: [
                   for (final e in employees)
@@ -1095,6 +1103,10 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                                   row['timeline'],
                                                 ),
                                           ),
+                                          empBlocks: (jsonDecode(
+                                            row['blocks'] as String? ?? '[]',
+                                          ) as List).cast<Map<String, dynamic>>(),
+                                          outputFiles: row['output_files'] as List<ChatFileItem>? ?? const [],
                                           files: LocalAttachment.decode(
                                             row['attachments'],
                                           ).map((f) => f.file).toList(),
@@ -1129,6 +1141,16 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                               final session = ChatSessionView(
                                 showAiDisclaimer: false,
                                 taskComposer: true,
+                                agentSkills: [
+                                  for (final skill in c.skills)
+                                    AgentSkillItem(
+                                      slug: skill['id'] as String,
+                                      skillName: skill['name'] as String,
+                                      iconUrl: skill['icon_url'] as String? ?? '',
+                                      status: 'active',
+                                      isInstalled: skill['executable'] != 0,
+                                    ),
+                                ],
                                 taskSkillsPanel: _taskSkillPanel(c, id),
                                 taskSkillSelection: _taskSkillSelection(c, id),
                                 taskSuggestions: _taskSuggestions(

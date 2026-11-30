@@ -81,7 +81,7 @@ void main() {
                   body: Column(children: [
                 SizedBox(
                     width: 176,
-                    child: AppearanceSwitch(collapsed: false, controller: a)),
+                    child: AppearanceSwitch(controller: a)),
                 TextField(controller: draft),
                 Builder(
                     builder: (context) => ColoredBox(
@@ -94,7 +94,8 @@ void main() {
     expect(
         tester.widget<ColoredBox>(find.byKey(const ValueKey('bubble'))).color,
         const Color(0xFFDCEBFF));
-    await tester.tap(find.text('夜间'));
+    expect(find.byIcon(CupertinoIcons.moon_fill), findsOneWidget);
+    await tester.tap(find.byTooltip('切换到夜间模式'));
     await tester.pumpAndSettle();
     final context = tester.element(find.byType(TextField));
     expect(Theme.of(context).brightness, Brightness.dark);
@@ -103,7 +104,8 @@ void main() {
     expect(
         tester.widget<ColoredBox>(find.byKey(const ValueKey('bubble'))).color,
         AppTheme.dark().colorScheme.primaryContainer);
-    await tester.tap(find.text('日间'));
+    expect(find.byIcon(CupertinoIcons.sun_max_fill), findsOneWidget);
+    await tester.tap(find.byTooltip('切换到日间模式'));
     await tester.pumpAndSettle();
     expect(Theme.of(context).brightness, Brightness.light);
     expect(
@@ -119,7 +121,7 @@ void main() {
         home: Scaffold(
             body: SizedBox(
                 width: 64,
-                child: AppearanceSwitch(collapsed: true, controller: a)))));
+                child: AppearanceSwitch(controller: a)))));
     await tester.tap(find.byTooltip('切换到夜间模式'));
     await tester.pumpAndSettle();
     expect(a.value, ThemeMode.dark);

@@ -14,6 +14,22 @@ class LocalTurnInput {
             '附件：${f.name}\n<file_content>\n${f.text}\n</file_content>'
       ].where((s) => s.isNotEmpty).join('\n\n');
 
+  /// Only standalone questions whose answer is authoritative on this device.
+  static String? clientFact(String text, String modelId, DateTime now) {
+    final question = text.trim().replaceFirst(RegExp(r'[？?。！!]+$'), '').trim();
+    if (RegExp(
+            r'^(?:你(?:当前|现在)?(?:用的|使用的)?|当前(?:使用的)?|现在(?:使用的)?)是(?:什么|哪个)模型$')
+        .hasMatch(question)) {
+      return '当前对话使用的模型是 $modelId。';
+    }
+    if (const {'今天几月几号', '今天是几月几号', '今天几号', '今天是几号', '今天的日期是什么'}
+        .contains(question)) {
+      final today = now.toLocal();
+      return '今天是 ${today.year} 年 ${today.month} 月 ${today.day} 日。';
+    }
+    return null;
+  }
+
   static void validate(String message, String persona) {
     if (message.length > maxMessage) {
       throw const LocalModelException('消息和附件合计超过 150,000 字符，请拆分后发送');

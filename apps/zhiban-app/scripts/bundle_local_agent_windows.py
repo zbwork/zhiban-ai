@@ -106,6 +106,28 @@ def promote_stage(stage, destination):
             time.sleep(min(0.5, remaining))
 
 
+def publish_runtime(stage, destination):
+    if not destination.exists():
+        promote_stage(stage, destination)
+        return
+    # Windows cannot exchange two populated directories. Move the intact old
+    # bundle aside on the same volume and restore it if promotion fails.
+    backup_dir = Path(tempfile.mkdtemp(prefix='.previous-local-agent-', dir=destination.parent))
+    backup = backup_dir / 'runtime'
+    try:
+        promote_stage(destination, backup)
+        try:
+            promote_stage(stage, destination)
+        except OSError:
+            if not destination.exists():
+                promote_stage(backup, destination)
+            raise
+        shutil.rmtree(filesystem_path(backup))
+    finally:
+        if not backup.exists():
+            backup_dir.rmdir()
+
+
 def validate_checks(checks, allow_unavailable_codex=False):
     required = ['node', 'engine', 'office', 'isolation']
     if not allow_unavailable_codex:
@@ -203,9 +225,7 @@ def main():
             report = json.loads(subprocess.check_output([stage / 'node/node.exe', helper / 'dist/desktop/main.js', '--self-check'], cwd=helper, env=env, text=True, timeout=120))
             validate_checks(report['checks'], os.environ.get('ZHIBAN_WINDOWS_ALLOW_UNAVAILABLE_CODEX') == '1')
             (stage / 'manifest.json').write_text(json.dumps({'version': 1, 'platform': 'win32', 'arch': 'x64', 'node': NODE_VERSION, 'dsh': '0.2.2-rc.5', 'codex_app_server': '0.172.0', 'codex_build': json.loads((codex / 'build.json').read_text()), 'checks': report['checks'], 'lock_sha256': lock, 'packaging_pruned': pruned}, indent=2) + '\n')
-            if destination.exists():
-                shutil.rmtree(filesystem_path(destination))
-            promote_stage(stage, destination)
+            publish_runtime(stage, destination)
         finally:
             if stage.exists():
                 shutil.rmtree(filesystem_path(stage))

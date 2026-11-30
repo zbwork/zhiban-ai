@@ -247,6 +247,11 @@ void main() {
     for (final label in ['模型服务', '本地开发工具', '官方社群']) {
       expect(find.text(label).hitTestable(), findsOneWidget);
     }
+    final toggle = find.byTooltip('切换到夜间模式');
+    final community = tester.getCenter(find.text('官方社群'));
+    expect(tester.getSize(toggle), const Size.square(32));
+    expect(tester.getCenter(toggle).dy, closeTo(community.dy, 1));
+    expect(tester.getCenter(toggle).dx, greaterThan(community.dx));
     await tester.tap(find.text('模型服务'));
     await tester.pumpAndSettle();
     expect(find.text('page:${RoutePaths.modelService}'), findsOneWidget);
@@ -265,6 +270,7 @@ void main() {
     await tester.tap(find.byTooltip('收起菜单'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(toggle.hitTestable(), findsOneWidget);
     for (final label in ['模型服务', '本地开发工具', '官方社群']) {
       expect(find.byTooltip(label).hitTestable(), findsOneWidget);
     }

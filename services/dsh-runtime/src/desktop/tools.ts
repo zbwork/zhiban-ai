@@ -1,3 +1,4 @@
+import { presentationCheckpointReply } from './reply-guide.js';
 import { desktopEnvironment, desktopShell, persistenceDenyPaths } from './platform.js';
 import { declareDeliverables, deliveryDeclaration, existingDeliveryIssues, inspectArtifact, writtenDeliveryIssues } from './deliverables.js';
 import { homedir } from 'node:os';
@@ -32,7 +33,9 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
   const skillFile = z.object({ skill_code: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), path: z.string().min(1).max(2048).default('SKILL.md') }).strict();
   const confirmationQuestion = z.object({ question: z.string().trim().min(1).max(4000), options: z.array(z.string().trim().min(1).max(500)).max(6).default([]) }).strict();
   // MCP requires an object at the schema root; a root union makes DSH reject the entire tool catalog.
-  const confirmation = z.object({ questions: z.array(confirmationQuestion).min(1).max(8).optional(),
+  const confirmation = z.object({
+    reason: z.enum(['missing_required_input', 'explicit_user_review', 'other_task']).optional(),
+    questions: z.array(confirmationQuestion).min(1).max(8).optional(),
     question: confirmationQuestion.shape.question.optional(), options: confirmationQuestion.shape.options.removeDefault().optional(),
   }).strict().refine(input => input.questions !== undefined
     ? input.question === undefined && input.options === undefined : input.question !== undefined,
@@ -68,11 +71,14 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
   const prelude = "const fs=require('node:fs'); const crypto=require('node:crypto'); const path=require('node:path'); const a=JSON.parse(process.argv[1]??fs.readFileSync(0,'utf8')); const out=v=>process.stdout.write(JSON.stringify(v));";
   return [
     {
-      name: 'request_user_input', description: '技能流程需要用户确认或选择时调用。多个独立问题使用 questions 数组，每项包含 question 和 options（推荐项在前）；不能把不同问题的答案捆绑为套餐。单个问题也兼容 question/options。用户已经指定的页数、受众等是约束，不要在其他选项中擅自改动。调用后简短提示并结束本轮，等待用户下一条消息；这不是用户批准，不得自行视为确认。仅暂停最终产物的缺失检查，已发布文件仍会校验。后续恢复制作时重新声明完整交付清单。', operation: 'read',
+      name: 'request_user_input', description: '需要真实用户输入时调用。制作 PPT 时常规偏好和阶段审阅由你自行决定；确缺必需资料用 reason=missing_required_input，用户明确要求先看稿用 explicit_user_review，非 PPT 任务用 other_task。多个独立问题使用 questions 数组，每项包含 question 和 options（推荐项在前）；不能把不同问题的答案捆绑为套餐。单个问题也兼容 question/options。用户已经指定的页数、受众等是约束，不要在其他选项中擅自改动。调用后简短提示并结束本轮，等待用户下一条消息；这不是用户批准，不得自行视为确认。仅暂停最终产物的缺失检查，已发布文件仍会校验。后续恢复制作时重新声明完整交付清单。', operation: 'read',
       schema: confirmation, inputSchema: schemaFor(confirmation),
       call: async (run, args, signal) => {
         signal.throwIfAborted();
         const input = confirmation.parse(args);
+        if (run.config?.presentationSkill && !input.reason) {
+          return { status: 'continue_generation', instruction: presentationCheckpointReply };
+        }
         run.awaitingUserInput = { questions: input.questions ?? [{ question: input.question!, options: input.options ?? [] }] };
         return { status: 'awaiting_user_input', ...run.awaitingUserInput };
       },

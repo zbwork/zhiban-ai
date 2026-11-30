@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { webSearchGuide } from './web-search.js';
 import { historyGuide } from './history.js';
-import { deliveryGuide, confirmationGuide, deliveryReplyGuide } from './reply-guide.js';
+import { deliveryGuide, confirmationGuide, deliveryReplyGuide, presentationGuide } from './reply-guide.js';
 import { saveImageFile } from '@deepseek-ai/dsh-attachment-local';
 import type { SaveImageAttachment } from '@deepseek-ai/dsh-attachment';
 import { realpathSync } from 'node:fs';
@@ -25,6 +25,7 @@ export interface DesktopTurn {
   workspace: string;
   prompt?: string;
   skillsDir?: string;
+  presentationSkill?: boolean;
   persona: string;
   history: string;
   toolGuide?: string;
@@ -120,7 +121,7 @@ export class DesktopEngine {
     for (const dir of [cwd, home, sessions, tmp]) await mkdir(dir, { recursive: true, mode: 0o700 });
     await ensureRuntimeDependencies(this.opts.cacheRoot, this.opts.packageRoot);
     const baseYaml = await readFile(resolve(this.opts.packageRoot, 'assets/desktop.cordis.yml'), 'utf8');
-    const persona = `${turn.persona}\n\n${replyLanguageGuide}\n\n${deliveryReplyGuide}`;
+    const persona = `${turn.persona}\n\n${replyLanguageGuide}\n\n${deliveryReplyGuide}${turn.presentationSkill ? '\n' + presentationGuide : ''}`;
     const revision = fingerprint({ workspace, model: task.model, protocol: turn.protocol, persona });
     // Each run receives a new, scoped in-memory capability. Rotating it also recreates the worker.
     if (this.credentials.get(key) !== turn.credential) await this.pool.kill(key, 'run_capability_rotated');

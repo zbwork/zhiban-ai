@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, realpath } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -25,6 +25,7 @@ import { captureDeclaredDeliverables, verifyLocalDeliverables } from './delivera
 import { desktopComponentCheck } from './diagnostics.js';
 import { importCommunityAttachments } from './community-attachments.js';
 import { readModelFailure } from './model-error.js';
+import { presentationSkillCodes } from './reply-guide.js';
 import { materializeSkills, skillRuntime } from './skill-runtime.js';
 import { visionTool } from './vision.js';
 import { officeRenderTool } from './office-render.js';
@@ -48,11 +49,11 @@ export function communityToolGuide(tools: Array<{ name: string; description: str
 
 /** Codex receives real MCP schemas natively; keep only names and the first sentence as a discovery index. */
 export function codexToolGuide(tools: Array<{ name: string; description: string }>): string {
-  return '本轮 local MCP 工具（Codex 中位于 mcp__local 命名空间，参数以 MCP 定义为准，不猜未列出的工具）：' + tools.map(({ name, description }) => `${name}：${description.split(/[。；]/)[0]!.slice(0, 80)}`).join('；') + '。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限。';
+  return '本轮 local MCP 工具（Codex 中位于 mcp__local 命名空间，参数以 MCP 定义为准，不猜未列出的工具）：' + tools.map(({ name, description }) => `${name}：${description.split(/[。；]/)[0]!.slice(0, 80)}`).join('；') + '。若本轮使用 functions.exec，先用 text(ALL_TOOLS.filter(t => t.name.startsWith("mcp__local__"))) 查询签名，随后在 functions.exec 中用 await tools.mcp__local__工具名(参数) 调用。无需等待额外授权来发现工具。';
 }
 
-/** Platform image generation replaces Codex's built-in tool; slides keep images partial. */
-export const communityImageGuide = '本环境自带生图工具 image_generate（平台图片模型，按次计费）。技能要求使用"环境自带的生图工具"时用它生成配图，图片写入工作目录后再引用到 HTML 或 PPT；技能里另外调用本机 Codex、外部生图脚本或要求用户提供 API key 的方式在此不可用，不要索取密钥。PPT/幻灯片中图片只作页面局部（主视觉区、场景或产品示意等），标题、正文和数据保持可编辑文本与原生图表，不把整页做成一张图片，除非用户明确要求整页图片。';
+/** Shared by both community engines so the selected engine does not change the slide format. */
+export const communityImageGuide = '新建 PPT 默认交付图片版 PPTX。所选技能用于提炼内容、确定视觉风格和逐页提示词。用户最新要求“每页一张图片”时覆盖旧稿的可编辑要求。直接按下列流程做完，无须准备 HTML、安装技能导出器或生成多个候选模板。每页调用 image_generate，使用 ChatGPT Image（gpt-image-2）、size=1536x864、slide_asset=true 和不同的相对 PNG 路径。把该页的准确标题、正文、数字和构图写进提示词，整页含字一次成图。核对实际页图，复用已完成的正确页图。全部齐备后用 office_create(kind="pptx", path, title, slides=[{image_path:"pages/01.png"}, ...]) 按序组装，每页只有一张图片；最终只交付 PPTX。用户在当前请求明确指定可编辑文字、模板或其他格式且未改为图片版时，执行相应流程：需要可编辑文字的生图页使用无字底图叠加原生文本框。';
 
 /** The parent chooses the destination; workers cannot redirect credentials. */
 export async function communityModel(route: ModelRoute, task: LocalTask, protocol: 'chat/completions' | 'messages' | 'responses', body: Record<string, unknown>, signal: AbortSignal, diagnose?: (event: CommunityModelDiagnostic) => Promise<void>): Promise<Response> {
@@ -172,11 +173,10 @@ export async function runCommunity(): Promise<void> {
           tools.push(visionTool({ privateRoot: stateRoot, brokerPort: port }));
           tools.push(officeRenderTool({ privateRoot: stateRoot, brokerPort: port }));
           const runtimeGuide = skillRuntime(packageRoot).description;
-          const platformGuide = runtimeGuide + '\n' + communityImageGuide;
-          toolGuide = communityToolGuide(tools) + '\n' + platformGuide;
+          toolGuide = communityToolGuide(tools) + '\n' + runtimeGuide;
           codexGuide = '补充能力：本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。'
-            + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', '技能脚本通过原生命令按原命令运行。')
-            + '\n本环境平台生图使用 image_generate；整页图片还是可编辑对象由用户要求和所选技能决定，不强行改写技能的输出形式。';
+            + '\n' + codexToolGuide(tools)
+            + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', '技能脚本通过原生命令按原命令运行。');
           const dsh = new DesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'engine'), brokerURL });
           const engine = new LocalEngineRouter(dsh, new CodexDesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'codex'), brokerURL }));
           supervisor = new LocalSupervisor({ identity, ledger, engine,
@@ -220,9 +220,13 @@ export async function runCommunity(): Promise<void> {
           if (!isAbsolute(request.skillsDir) || candidate !== resolve(request.skillsDir) || dirname(candidate) !== expected) throw new LocalError('local.invalid_skills_path');
           skillsDir = await materializeSkills(candidate, communityStateRoot);
         }
+        const presentationSkill = !!skillsDir && (await readdir(skillsDir)).some(code => presentationSkillCodes.has(code));
+        const presentationRequest = presentationSkill || /ppt|powerpoint|幻灯片|演示文稿/i.test(request.message);
+        const platformInstructions = request.engine === 'codex_app_server' ? codexGuide : toolGuide;
+        const persona = [request.persona, platformInstructions, ...(presentationRequest ? [communityImageGuide] : [])].join('\n\n');
         const attachmentGuide = await importCommunityAttachments(communityStateRoot, request.employee, selection.workspace, request.attachments);
         routes.set(task.run, request.route);
-        try { await supervisor.accept(task, { ...selection, toolGuide, persona: request.persona + '\n\n' + (request.engine === 'codex_app_server' ? codexGuide : toolGuide), prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route.protocol }); }
+        try { await supervisor.accept(task, { ...selection, presentationSkill, toolGuide, persona, prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route.protocol }); }
         catch (error) { routes.delete(task.run); throw error; }
         output({ type: 'accepted', id: request.id, workspace: selection.workspace });
       } catch (error) { output({ type: 'error', id: requestID, code: error instanceof LocalError ? error.code : 'local.request_failed' }); }

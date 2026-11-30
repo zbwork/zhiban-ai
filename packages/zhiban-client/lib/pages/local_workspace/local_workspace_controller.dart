@@ -548,6 +548,11 @@ class LocalWorkspaceController extends ChangeNotifier {
           id,
           'user',
           text.trim(),
+          blocks: [
+            for (final skill in skills)
+              if (bound.contains(skill['id']))
+                {'type': 'skill', 'slug': skill['id'], 'name': skill['name']},
+          ],
           attachments: jsonEncode(saved.map((f) => f.toJson()).toList()),
         );
       } catch (_) {
@@ -558,6 +563,15 @@ class LocalWorkspaceController extends ChangeNotifier {
       }
       onAccepted?.call();
       replyId = await store.addMessage(id, 'assistant', '', status: 'pending');
+      if (bound.isEmpty && attachments.isEmpty) {
+        final answer = LocalTurnInput.clientFact(text, model.modelId, DateTime.now());
+        if (answer != null) {
+          await store.finishMessage(replyId, answer, 'complete');
+          return (await store.db.query('messages',
+                  where: 'id = ?', whereArgs: [replyId]))
+              .single;
+        }
+      }
       await refresh();
       final messages = [
         ...previous,

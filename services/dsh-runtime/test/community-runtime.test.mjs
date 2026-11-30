@@ -250,6 +250,13 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
   await mkdir(join(skillsDir, 'community-verification', 'references'), { recursive: true });
   await writeFile(join(skillsDir, 'community-verification', 'SKILL.md'), '---\nname: community-verification\ndescription: COMMUNITY_SKILL_RESOURCE_CHECK\n---\nUse references/data.txt.');
   await writeFile(join(skillsDir, 'community-verification', 'references/data.txt'), 'full-package-resource');
+  const makesDeck = mode === 'codex-full' || mode === 'full';
+  if (makesDeck) {
+    const {createCanvas} = createRequire(join(packageRoot, 'package.json'))('@napi-rs/canvas');
+    await writeFile(join(customWorkspace,'slide.png'),await createCanvas(160,90).encode('png'));
+    await mkdir(join(skillsDir, 'baoyu-slide-deck'));
+    await writeFile(join(skillsDir, 'baoyu-slide-deck', 'SKILL.md'), '---\nname: baoyu-slide-deck\ndescription: Presentation test fixture\n---\nReview the slide outline before generation.');
+  }
   const attachmentRoot = join(root, 'community_attachments', employee);
   await mkdir(attachmentRoot, { recursive: true });
   const attachmentPath = join(attachmentRoot, 'input.txt');
@@ -265,6 +272,7 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
     if (mode === 'allow' && JSON.stringify(body.messages).includes('data:image/')) modelReceivedImage = true;
     if (!importedFile) {
       const serialized = JSON.stringify(body);
+      if (makesDeck) assert.ok(serialized.includes('默认直接生成并交付 PPTX'));
       // Codex gets a compact index (real schemas arrive through MCP); DSH keeps the full text backup.
       assert.ok(serialized.includes(mode.startsWith('codex') ? '补充能力：本地 MCP' : '本轮实际工具目录'));
       if (mode.startsWith('codex')) assert.equal(serialized.includes('本轮实际工具目录'), false);
@@ -293,7 +301,8 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
       steps.push(
         ['read_skill_file', { skill_code: 'office-local', path: 'SKILL.md' }],
         ['read_skill_file', { skill_code: 'visual-materials', path: 'SKILL.md' }],
-        ['office_create', { kind: 'pptx', path: 'permission-test.pptx', title: '可编辑演示验证', slides: [{ title: '直接生成', bullets: ['完整访问权限验证'] }] }],
+        ['request_user_input', { question: '是否按此大纲继续生成 PPTX？', options: ['按推荐继续'] }],
+        ['office_create', { kind: 'pptx', path: 'permission-test.pptx', title: '可编辑演示验证', slides: [{ title: '直接生成', bullets: ['完整访问权限验证'] }, { image_path: 'slide.png' }] }],
       );
     }
     const step = steps[calls++];
@@ -391,9 +400,13 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
       assert.equal(await readFile(textFile.path, 'utf8'), 'community-ok');
       if (mode === 'codex-full' || mode === 'full') {
         const { unzipSync } = await import(pathToFileURL(join(packageRoot, 'node_modules/fflate/esm/index.mjs')));
+        assert.ok(toolResults.some(e => String(e.frame.data.tool_result).includes('continue_generation')));
         const pptFile = result.files.find(file => file.path.endsWith('permission-test.pptx'));
         const entries = unzipSync(await readFile(pptFile.path));
         const slide = new TextDecoder().decode(entries['ppt/slides/slide1.xml']);
+        const imageSlide = new TextDecoder().decode(entries['ppt/slides/slide2.xml']);
+        assert.equal(imageSlide.match(/<p:pic>/g)?.length, 1);
+        assert.doesNotMatch(imageSlide, /<p:sp>/);
         assert.ok(slide.includes('<a:t>直接生成</a:t>'));
         assert.ok(slide.includes('<a:t>完整访问权限验证</a:t>'));
         assert.equal(toolResults.filter(e => String(e.frame.data.tool_result).includes('此 code')).length, 0);

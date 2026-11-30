@@ -41,6 +41,14 @@ class LocalSidebarContent extends StatelessWidget {
                   color: scheme.onSurfaceVariant.withValues(alpha: 0.22)),
         );
 
+    final communityLink = _MenuRow(
+      label: '官方社群',
+      collapsed: collapsed,
+      trailingInset: 0,
+      icon: const Icon(CupertinoIcons.chat_bubble_2, size: 22),
+      onTap: () => showOfficialCommunityDialog(context),
+    );
+
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -131,14 +139,20 @@ class LocalSidebarContent extends StatelessWidget {
             children: [
               const SizedBox(height: 18),
               const Spacer(),
-              AppearanceSwitch(collapsed: collapsed),
-              const SizedBox(height: 8),
-              _MenuRow(
-                label: '官方社群',
-                collapsed: collapsed,
-                icon: const Icon(CupertinoIcons.chat_bubble_2, size: 22),
-                onTap: () => showOfficialCommunityDialog(context),
-              ),
+              if (collapsed) ...[
+                const AppearanceSwitch(),
+                const SizedBox(height: 8),
+                communityLink,
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Row(
+                    children: [
+                      Expanded(child: communityLink),
+                      const AppearanceSwitch(),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 8),
             ],
           ),
@@ -155,12 +169,14 @@ class _MenuRow extends StatelessWidget {
     required this.collapsed,
     required this.onTap,
     this.selected = false,
+    this.trailingInset = 12,
   });
 
   final String label;
   final Widget icon;
   final bool collapsed;
   final bool selected;
+  final double trailingInset;
   final VoidCallback onTap;
 
   @override
@@ -173,8 +189,8 @@ class _MenuRow extends StatelessWidget {
       selected: selected,
       label: collapsed ? label : null,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-            horizontal: collapsed ? 8 : 12, vertical: 2),
+        padding: EdgeInsets.fromLTRB(
+            collapsed ? 8 : 12, 2, collapsed ? 8 : trailingInset, 2),
         child: DecoratedBox(
           decoration: selected && NightStyle.enabled(scheme)
               ? NightStyle.glass(scheme, BoxDecoration(borderRadius: BorderRadius.circular(10)), selected: true)

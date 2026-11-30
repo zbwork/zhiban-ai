@@ -36,7 +36,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  testWidgets('selected skill survives acceptance and review replies until removed',
+  testWidgets('accepted message consumes selected skill; the next message is plain',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1060, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -72,16 +72,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('local-task-send-button')));
       await tester.pumpAndSettle();
       expect(draft.textWithoutAttachmentTokens, isEmpty);
-      expect(find.byType(SelectedSkillTag), findsOneWidget);
+      expect(find.byType(SelectedSkillTag), findsNothing);
     }
-    expect(c.selections, [['skill'], ['skill']]);
-    tester.widget<SelectedSkillTag>(find.byType(SelectedSkillTag)).onRemove!();
-    await tester.pumpAndSettle();
-    draft.text = '新任务不使用技能';
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('local-task-send-button')));
-    await tester.pumpAndSettle();
-    expect(c.selections.last, isEmpty);
+    expect(c.selections, [['skill'], isEmpty]);
     await tester.pumpWidget(const SizedBox.shrink());
     scope.dispose();
     c.dispose();

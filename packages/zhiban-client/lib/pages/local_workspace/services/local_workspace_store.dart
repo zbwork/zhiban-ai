@@ -30,9 +30,13 @@ class LocalWorkspaceStore {
         '${(await getApplicationSupportDirectory()).path}/community_workspace_v1.db';
     final database = await (factory ?? databaseFactory).openDatabase(location,
         options: OpenDatabaseOptions(
-          version: 7,
+          version: 8,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
+            if (oldVersion < 8) {
+              await db.execute(
+                  "ALTER TABLE messages ADD COLUMN blocks TEXT NOT NULL DEFAULT '[]'");
+            }
             if (oldVersion < 7) await _createTaskTables(db);
             if (oldVersion < 6) {
               await db.execute(
@@ -66,7 +70,7 @@ class LocalWorkspaceStore {
             await db.execute(
                 'CREATE TABLE employees (id TEXT PRIMARY KEY, name TEXT NOT NULL, prompt TEXT NOT NULL, provider_id TEXT NOT NULL, model_id TEXT NOT NULL, skills TEXT NOT NULL, created INTEGER NOT NULL)');
             await db.execute(
-                'CREATE TABLE messages (id TEXT PRIMARY KEY, employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL)');
+                "CREATE TABLE messages (id TEXT PRIMARY KEY, employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, blocks TEXT NOT NULL DEFAULT '[]')");
             await db.execute(
                 "ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'");
             await db.execute(
@@ -302,7 +306,9 @@ class LocalWorkspaceStore {
   }
 
   Future<String> addMessage(String employee, String role, String content,
-      {String status = 'complete', String attachments = '[]'}) async {
+      {String status = 'complete',
+      String attachments = '[]',
+      List<Map<String, Object?>> blocks = const []}) async {
     final id = uuid.v4();
     await db.insert('messages', {
       'id': id,
@@ -310,6 +316,7 @@ class LocalWorkspaceStore {
       'role': role,
       'content': content,
       'attachments': attachments,
+      'blocks': jsonEncode(blocks),
       'status': status,
       'created': DateTime.now().millisecondsSinceEpoch,
     });
