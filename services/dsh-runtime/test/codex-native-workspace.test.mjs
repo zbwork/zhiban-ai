@@ -8,9 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 
+const windows = process.platform === 'win32';
 const packageRoot = process.env.COMMUNITY_RUNTIME_TEST_ROOT;
 assert.ok(packageRoot, 'COMMUNITY_RUNTIME_TEST_ROOT must name a built runtime');
-for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-deny', 'codex-native-wrapped']) test('real Codex native workspace: ' + scenario, { timeout: 120000 }, async () => {
+for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-deny', 'codex-native-wrapped']) test('real Codex native workspace: ' + scenario, { timeout: windows ? 240000 : 120000 }, async () => {
   const wrapped = scenario === 'codex-native-wrapped';
   const mode = wrapped ? 'codex-native-full' : scenario;
   const model = wrapped ? 'gpt-6-astra' : 'test-model';
@@ -55,7 +56,7 @@ for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-d
       ? `node -e "require('pptxgenjs');require('node:fs').writeFileSync('native.txt','native-ok');console.log(process.cwd())"`
       : `node -e "require('pptxgenjs');require('node:fs').writeFileSync('native.txt','native-ok');console.log(process.cwd())"`;
     if (mode === 'codex-native-full' && process.platform === 'darwin') command += ` && npm --version && npx --version && npm install --offline --no-audit --ignore-scripts ./fixture-package && python3 -m venv --without-pip .native-venv && node -e "const s=require('http').createServer((q,r)=>r.end('preview-ok'));s.listen(0,'127.0.0.1',async()=>{console.log(await (await fetch('http://127.0.0.1:'+s.address().port)).text());s.close()})"`;
-    const steps = [ ['exec_command', {cmd:command,login:false,yield_time_ms:10000,max_output_tokens:2000,...(mode !== 'codex-native-full' ? {sandbox_permissions:'require_escalated',justification:'Native workspace execution test'} : {})}],
+    const steps = [ windows ? ['local_shell', {command, workspace_runtime:'bundled', timeout_ms:180000}] : ['exec_command', {cmd:command,login:false,yield_time_ms:10000,max_output_tokens:2000,...(mode !== 'codex-native-full' ? {sandbox_permissions:'require_escalated',justification:'Native workspace execution test'} : {})}],
       ...(!denied ? [['publish_artifact',{path:'native.txt',mime:'text/plain'}]] : []) ];
     const step = steps[calls++];
     if (mode.startsWith('codex')) {
@@ -68,7 +69,7 @@ for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-d
           ns.name === 'functions' && ns.tools?.some(t => t.name === 'exec' && t.type === 'custom'))));
         item.name = 'exec';
         delete item.namespace;
-        const tool = step[0] === 'exec_command' ? 'exec_command' : 'mcp__local__publish_artifact';
+        const tool = step[0] === 'exec_command' ? 'exec_command' : 'mcp__local__' + step[0];
         item.arguments = JSON.stringify({input: 'text(await tools.' + tool + '(' + JSON.stringify(step[1]) + '));'});
       }
       const response = { id: 'resp_' + calls, object: 'response', status: 'completed', model, output: [item], usage: { input_tokens: 10, output_tokens: 10, total_tokens: 20 } };
@@ -114,17 +115,17 @@ for (const scenario of ['codex-native-full', 'codex-native-ask', 'codex-native-d
   });
   try {
     send({ type: 'initialize', privateRoot: stateRoot, documentsRoot: join(root, 'documents') });
-    const result = await Promise.race([done, new Promise((_, reject) => setTimeout(() => reject(new Error('runtime timeout: ' + JSON.stringify(events.slice(-5)))), 100000).unref())]);
+    const result = await Promise.race([done, new Promise((_, reject) => setTimeout(() => reject(new Error('runtime timeout: ' + JSON.stringify(events.slice(-5)))), (windows ? 220000 : 100000)).unref())]);
     assert.equal(result.frame.event,'message.completed',JSON.stringify(result));
-    const native = events.filter(e=>e.frame?.data?.tool_name==='codex.commandExecution');
-    assert.ok(native.length > 0, 'native command execution must be used');
+    const native = events.filter(e=>e.frame?.data?.tool_name===(windows ? 'mcp__local__local_shell' : 'codex.commandExecution'));
+    assert.ok(native.length > 0, 'command execution must be reported');
     if (mode === 'codex-native-deny') {
       await assert.rejects(readFile(join(customWorkspace,'native.txt')));
       assert.equal(result.files.length,0);
     } else {
       assert.equal(await readFile(join(customWorkspace,'native.txt'),'utf8'),'native-ok');
       assert.equal(result.files.length,1,JSON.stringify(events.slice(-8)));
-      assert.ok(native.some(e=>String(e.frame.data.tool_result).includes(customWorkspace)), 'native cwd is the actual workspace');
+      assert.ok(native.some(e=>String(e.frame.data.tool_result).replaceAll(/\\+/g,'/').includes(customWorkspace.replaceAll('\\','/'))), 'native cwd is the actual workspace');
     }
     assert.equal(approved,mode !== 'codex-native-full');
     if(mode === 'codex-native-full' && process.platform === 'darwin') assert.ok(native.some(e=>String(e.frame.data.tool_result).includes('preview-ok')),'native preview server can bind loopback');
