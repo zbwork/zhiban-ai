@@ -220,7 +220,12 @@ def main():
             shutil.copy2(args.sandbox, helper / 'native/zhiban-local-sandbox.exe')
             shutil.copy2(args.path_addon, helper / 'native/zhiban-windows-path.node')
             copy_tree(codex, helper / 'native/codex')
+            # Codex resolves its code-mode host beside the compatibility CLI. The npm
+            # vendor directory is pruned below, after preserving this locked sidecar.
+            host = 'node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex-code-mode-host.exe'
+            shutil.copy2(helper / host, helper / 'native/codex/codex-code-mode-host.exe')
             copy_skill_runtime(helper)
+            run([helper / 'native/python-win32-x64/python.exe', '-I', '-B', '-c', 'import openpyxl'])
             pruned = prune_windows_dependencies(helper)
             report = json.loads(subprocess.check_output([stage / 'node/node.exe', helper / 'dist/desktop/main.js', '--self-check'], cwd=helper, env=env, text=True, timeout=120))
             validate_checks(report['checks'], os.environ.get('ZHIBAN_WINDOWS_ALLOW_UNAVAILABLE_CODEX') == '1')
