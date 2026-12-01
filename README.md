@@ -8,13 +8,11 @@
 
 ## 从这里开始
 
-本次发布编号为 1.0.3，提供的 Windows 和 macOS 安装包版本均为 `1.0.4+10402`。
-
 | 你的设备 | 安装包 |
 | --- | --- |
-| Apple Silicon Mac（M 系列） | [下载 DMG](https://github.com/zbwork/zhiban-ai/releases/download/1.0.3/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
-| Intel Mac | [下载 DMG](https://github.com/zbwork/zhiban-ai/releases/download/1.0.3/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
-| Windows x64 | [下载 EXE](https://github.com/zbwork/zhiban-ai/releases/download/1.0.3/ZhiBanAI_Community_1.0.4_windows_x64.exe) |
+| Apple Silicon Mac（M 系列） | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
+| Intel Mac | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
+| Windows x64 | [下载 1.0.4 · EXE](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_windows_x64.exe) |
 
 1. **连接模型。** 打开客户端，直接进入本地工作区。在「模型服务」选择服务商，填写 API 密钥，检测连接，获取或添加要用的模型。
 2. **和小知对话。** 在「对话」里选模型，直接提问。处理本地资料时，可以添加附件，或在输入框下方选择工作目录和访问权限。
