@@ -27,6 +27,9 @@ const conf = {
   'mcp_servers.local.required': true,
   // This exact host-owned server enforces LocalPolicy itself; avoid a second MCP approval layer.
   'mcp_servers.local.default_tools_approval_mode': 'approve',
+  // The native Windows shell opens NUL inside the AppContainer and fails before spawn.
+  // The local MCP shell supplies pipes and applies the same host tool approval policy.
+  ...(process.platform === 'win32' ? { 'features.shell_tool': false, 'features.unified_exec': false } : {}),
   web_search: 'disabled',
   // Login shells run path_helper on macOS and replace the bundled Python PATH.
   allow_login_shell: false,

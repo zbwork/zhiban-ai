@@ -5,13 +5,21 @@ import { dirname, delimiter, join } from 'node:path';
 export function desktopEnvironment(home: string): NodeJS.ProcessEnv {
   if (process.platform !== 'win32') return { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, TMPDIR: home, TMPPREFIX: join(home, '.zsh-tmp') };
   const root = process.env['SystemRoot'] ?? 'C:\\Windows';
-  return { SystemRoot: root, WINDIR: root, PATH: [dirname(process.execPath), join(root, 'System32'), join(root, 'System32/WindowsPowerShell/v1.0')].join(delimiter),
-    HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home, LOCALAPPDATA: home, APPDATA: home };
+  return { SystemRoot: root, WINDIR: root, PATHEXT: '.COM;.EXE;.BAT;.CMD', ComSpec: join(root, 'System32/cmd.exe'), PATH: [dirname(process.execPath), join(root, 'System32'), join(root, 'System32/WindowsPowerShell/v1.0')].join(delimiter),
+    PYTHONIOENCODING: 'utf-8', HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home, LOCALAPPDATA: home, APPDATA: home };
 }
 
 export function desktopShell(command: string): string[] {
   if (process.platform !== 'win32') return ['/bin/zsh', '-f', '-c', command];
-  return [join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command];
+  // Windows PowerShell may initialize its provider at C:\ inside AppContainer,
+  // even when the process working directory is the authorized workspace.
+  const setup = [
+    '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)',
+    'try { Set-Location -LiteralPath $env:HOME -ErrorAction Stop } catch {',
+    'New-PSDrive -Name ZbWork -PSProvider FileSystem -Root $env:HOME -Scope Global -ErrorAction Stop | Out-Null',
+    "Set-Location -LiteralPath 'ZbWork:/' -ErrorAction Stop }",
+  ].join('\n') + '\n';
+  return [join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', setup + command];
 }
 
 /**

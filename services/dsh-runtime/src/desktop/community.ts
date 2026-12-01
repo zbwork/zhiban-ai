@@ -178,9 +178,10 @@ export async function runCommunity(): Promise<void> {
           tools.push(officeRenderTool({ privateRoot: stateRoot, brokerPort: port }));
           const runtimeGuide = skillRuntime(packageRoot).description;
           toolGuide = communityToolGuide(tools) + '\n' + runtimeGuide;
-          codexGuide = '补充能力：本地 MCP 读取 Office、PDF 或需要分页的文本用 office_read。扫描 PDF 或图片式演示需提取页图并实际查看，再回答可见内容。本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。'
+          codexGuide = '补充能力：本地 MCP 读取 Office、PDF 或需要分页的文本用 office_read。扫描 PDF 或图片式演示需提取页图并实际查看，再回答可见内容。'
+            + (process.platform === 'win32' ? '本地 MCP 提供 Windows 命令执行、文件读取、平台生图、Office 渲染、附件发布和确认问题。' : '本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。')
             + '\n' + codexToolGuide(tools)
-            + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', '技能脚本通过原生命令按原命令运行。');
+            + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', process.platform === 'win32' ? '技能脚本通过 local_shell 运行。' : '技能脚本通过原生命令按原命令运行。');
           const dsh = new DesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'engine'), brokerURL });
           const engine = new LocalEngineRouter(dsh, new CodexDesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'codex'), brokerURL }));
           supervisor = new LocalSupervisor({ identity, ledger, engine,

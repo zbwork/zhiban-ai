@@ -28,7 +28,7 @@ export function skillRuntime(packageRoot: string) {
   const esmHook = join(packageRoot, 'assets/bridge/esm-module-root.mjs');
   const readOnly = [pythonRoot, npmRoot, ...developerTools, ...(existsSync(search) ? [searchBin] : []), ...fonts, ...(process.platform === 'darwin' ? [office] : []), ...(hasBrowser ? [browsers] : []), esmHook].filter(existsSync);
   return {
-    readOnly, browser: hasBrowser,
+    readOnly, pythonRoot: existsSync(python) ? pythonRoot : undefined, browser: hasBrowser,
     environment: (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...base,
       PATH: [existsSync(python) ? pythonBin : '', existsSync(search) ? searchBin : '', process.platform === 'darwin' && existsSync(office) ? join(office, 'Contents/MacOS') : '', base.PATH].filter(Boolean).join(delimiter),
       PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1',
@@ -36,7 +36,7 @@ export function skillRuntime(packageRoot: string) {
       // On Windows, match confineWindows: skip ancestor lstat of the (AppContainer-unreadable) volume root.
       ...(existsSync(esmHook) && existsSync(moduleRoot) ? { ZHIBAN_MODULE_ROOT: moduleRoot, NODE_OPTIONS: `${process.platform === 'win32' ? '--preserve-symlinks --preserve-symlinks-main ' : ''}--import="${pathToFileURL(esmHook).href}"` } : {}),
     }),
-    description: existsSync(python) ? `技能执行环境：${process.platform === 'win32' ? 'python（兼容 python3）' : 'python3'} 为随包 Python 3.12，含 python-pptx、lxml、Pillow、PyMuPDF、fontTools、uharfbuzz、skia-pathops、PyYAML、Flask${hasBrowser ? '、playwright' : ''}。node 可直接 require/import 随包 pptxgenjs、pdf-lib${hasBrowser ? '、playwright' : ''} 等依赖（含技能自带 .mjs 脚本），不需要 npm install 或 pip install。${hasBrowser ? 'Node 与 Python 的 Playwright 共用随包 Chromium headless shell，chromium.launch() 无头模式直接可用（仅随包 headless shell，无完整版 Chromium，检测 chromium.executable_path 的脚本会误报缺少 playwright，以实际运行结果为准），不要下载浏览器或借用系统 Chrome。' : ''}技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。${fonts.filter(existsSync).length ? '可读字体目录：' + fonts.filter(existsSync).join('、') + '。' : ''}${windowsOffice ? 'PPTX 转 PDF 使用 office_render_pdf（已检测到 Windows LibreOffice）；随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。' : ''}${existsSync(office) ? 'PPTX 转 PDF 使用 office_render_pdf，直接在 local_shell 调用 macOS soffice 会缺少 AppKit IPC。随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。该渲染器为 LibreOffice，与 PowerPoint 的字体和文本自适应可能不同。' : ''}` : '未安装随包 Python；需要 Python 的技能应报告缺失，不能用其他流程冒充执行。',
+    description: existsSync(python) ? `技能执行环境：${process.platform === 'win32' ? 'python（兼容 python3）' : 'python3'} 为随包 Python 3.12，含 openpyxl、python-pptx、lxml、Pillow、PyMuPDF、fontTools、uharfbuzz、skia-pathops、PyYAML、Flask${hasBrowser ? '、playwright' : ''}。node 可直接 require/import 随包 pptxgenjs、pdf-lib${hasBrowser ? '、playwright' : ''} 等依赖（含技能自带 .mjs 脚本），不需要 npm install 或 pip install。${hasBrowser ? 'Node 与 Python 的 Playwright 共用随包 Chromium headless shell，chromium.launch() 无头模式直接可用（仅随包 headless shell，无完整版 Chromium，检测 chromium.executable_path 的脚本会误报缺少 playwright，以实际运行结果为准），不要下载浏览器或借用系统 Chrome。' : ''}技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。${fonts.filter(existsSync).length ? '可读字体目录：' + fonts.filter(existsSync).join('、') + '。' : ''}${windowsOffice ? 'PPTX 转 PDF 使用 office_render_pdf（已检测到 Windows LibreOffice）；随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。' : ''}${existsSync(office) ? 'PPTX 转 PDF 使用 office_render_pdf，直接在 local_shell 调用 macOS soffice 会缺少 AppKit IPC。随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。该渲染器为 LibreOffice，与 PowerPoint 的字体和文本自适应可能不同。' : ''}` : '未安装随包 Python；需要 Python 的技能应报告缺失，不能用其他流程冒充执行。',
   };
 }
 

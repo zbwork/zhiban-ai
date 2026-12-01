@@ -292,12 +292,12 @@ for (const mode of ['allow', 'no-declaration', 'legacy-official', 'deny', 'cance
       ['declare_deliverables', { files: [{ name: 'hello.txt', mime: 'text/plain', text_contains: ['community-ok'] }] }],
       ['write_file', { path: 'hello.txt', text: 'community-ok' }],
       ['read_file', { path: 'hello.txt' }],
-      ['local_shell', { command: process.platform === 'win32' ? `[IO.File]::WriteAllText('shell-result.txt','shell-ok'); Write-Output 'shell-ok'` : 'printf shell-ok > shell-result.txt; printf shell-ok', timeout_ms: shellTimeoutMs }],
+      ['local_shell', { command: process.platform === 'win32' ? `[IO.File]::WriteAllText('shell-result.txt','shell-ok'); Write-Output 'shell-ok'` : 'printf shell-ok > shell-result.txt; printf shell-ok', timeout_ms: shellTimeoutMs, ...(process.platform === 'win32' ? { workspace_runtime: 'system' } : {}) }],
     ];
     if (mode === 'allow') steps.push(['view_local_image', { path: 'visual-probe.png' }]);
     if (mode === 'no-declaration') {
       steps.splice(5, 1);
-      steps[5] = ['local_shell', { command: process.platform === 'win32' ? "[IO.File]::WriteAllText('hello.txt','community-ok')" : 'printf community-ok > hello.txt', timeout_ms: shellTimeoutMs }];
+      steps[5] = ['local_shell', { command: process.platform === 'win32' ? "[IO.File]::WriteAllText('hello.txt','community-ok')" : 'printf community-ok > hello.txt', timeout_ms: shellTimeoutMs, ...(process.platform === 'win32' ? { workspace_runtime: 'system' } : {}) }];
     }
     if (mode === 'codex-full' || mode === 'full') {
       steps.push(
