@@ -4,25 +4,27 @@
 
 知办AI 是一款桌面 AI 工作区。你可以和内置数字员工「小知」聊天，把本地资料交给它整理，也可以选用演示技能制作 PPT，在对话里下载成品。个人使用可以直接进入本地工作区；团队可以部署社区服务端，管理成员和数字员工。
 
-[下载安装包](https://github.com/zbwork/zhiban-ai/releases) · [安装与源码构建](docs/INSTALL.md) · [反馈问题](https://github.com/zbwork/zhiban-ai/issues)
+[下载最新版本](https://github.com/zbwork/zhiban-ai/releases/latest) · [安装与源码构建](docs/INSTALL.md) · [反馈问题](https://github.com/zbwork/zhiban-ai/issues)
 
 ## 从这里开始
 
 | 你的设备 | 安装包 |
 | --- | --- |
-| Apple Silicon Mac（M 系列） | [下载 v1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
-| Intel Mac | [下载 v1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
-| Windows x64 | [下载 v1.0.2 · EXE](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.2/ZhiBanAI_Community_1.0.2_windows_x64.exe) |
+| Apple Silicon Mac（M 系列） | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
+| Intel Mac | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
+| Windows x64 | [下载 1.0.4 · EXE](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_windows_x64.exe) |
 
 1. **连接模型。** 打开客户端，直接进入本地工作区。在「模型服务」选择服务商，填写 API 密钥，检测连接，获取或添加要用的模型。
 2. **和小知对话。** 在「对话」里选模型，直接提问。处理本地资料时，可以添加附件，或在输入框下方选择工作目录和访问权限。
 3. **制作第一份 PPT。** 进入「技能广场」，点击卡片上的「查看示例」翻阅成品和提示词。打开「使用」菜单，选择「在知办中使用」，在聊天框写下自己的主题、听众、页数和资料，然后发送。
 
-下图均截自 macOS 客户端的白天主题。侧栏底部的月亮或太阳按钮可随时切换外观。
+本文截图均使用 macOS 客户端的日间主题。点击侧栏底部的月亮按钮，可从浅底蓝色切换到深底青蓝色的夜间主题。点击太阳按钮即可切回。新建任务和数字员工弹框也会跟随当前主题。
 
 ## 对话与文件交付
 
-同一个聊天框既能接普通问题，也能带着技能执行任务。发送成功后，选中的技能会显示在对应消息上，输入框随即清空本次选择。小知生成文件后，可直接点击回复里的下载卡片；同一份成品重复发布时只显示一张卡片。
+可以在聊天框附上 TXT、Markdown、Word、PDF、PPT 或 Excel，让小知提取要点、对比多份资料，或把数据汇总为新的 Excel。扫描版 PDF 和图片式 PPT 需要使用支持看图的模型识别页面。
+
+带技能的消息发送成功后，技能名称会显示在对应消息上，输入框随即清空本次选择。小知生成文件后，可直接点击回复里的下载卡片；同一份成品重复发布时只显示一张卡片。
 
 ## 技能广场
 
