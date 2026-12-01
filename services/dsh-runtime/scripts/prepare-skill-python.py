@@ -41,7 +41,7 @@ if actual_machine not in expected_machines[arch]:
 if system == 'win32':
     shutil.copy2(python, target / 'python3.exe')
 subprocess.run([uv, 'pip', 'install', '--break-system-packages', '--python', str(python), '-r', str(root / 'scripts/skill-python-requirements.txt')], check=True)
-subprocess.run([str(python), '-c', 'import pptx, lxml, PIL, fitz, fontTools, uharfbuzz, pathops, yaml, flask, playwright.sync_api; print("skill-runtime-ok")'], check=True)
+subprocess.run([str(python), '-c', 'import openpyxl, pptx, lxml, PIL, fitz, fontTools, uharfbuzz, pathops, yaml, flask, playwright.sync_api; print("skill-runtime-ok")'], check=True)
 if system == 'win32':
     subprocess.run([str(target / 'python3.exe'), '-c', 'import pptx, fitz, playwright.sync_api; print("skill-python3-alias-ok")'], check=True)
 (target / 'zhiban-runtime.json').write_text(json.dumps({'python': '3.12.12', 'platform': system, 'arch': arch}) + '\n')
