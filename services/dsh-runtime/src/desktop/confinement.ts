@@ -5,6 +5,8 @@ import { LocalError } from './ledger.js';
 
 export interface DesktopGrants {
   readOnly: string[];
+  /** System/standalone Python shells do not use the Node preload or native addon. */
+  windowsStandaloneShell?: boolean;
   /** Windows npm search directories. Only stat/traverse the directory itself. */
   directoryMetadata?: string[];
   readWrite: string[];
@@ -100,7 +102,8 @@ export function confineWindows(argv: string[], grants: DesktopGrants): string[] 
   if (!existsSync(helper) || !existsSync(preload)) throw new LocalError('local.isolation_unavailable');
   if (!argv.length || !Number.isInteger(grants.brokerPort) || grants.brokerPort < 1 || grants.brokerPort > 65535) throw new LocalError('local.invalid_command');
   const args = [helper, '--broker-port', String(grants.brokerPort)];
-  for (const [flag, paths] of [['--directory-metadata', grants.directoryMetadata ?? []], ['--read', [dirname(process.execPath), dirname(preload), dirname(helper), ...grants.readOnly]], ['--write', grants.readWrite], ['--deny', grants.deny ?? []]] as const) {
+  const bootstrap = grants.windowsStandaloneShell ? [] : [dirname(process.execPath), dirname(preload), dirname(helper)];
+  for (const [flag, paths] of [['--directory-metadata', grants.directoryMetadata ?? []], ['--read', [...bootstrap, ...grants.readOnly]], ['--write', grants.readWrite], ['--deny', grants.deny ?? []]] as const) {
     for (const path of new Set(paths)) {
       // Deny entries must keep working for targets that do not exist yet; see canonicalPath.
       args.push(flag, canonicalPath(path));

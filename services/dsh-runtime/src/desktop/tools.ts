@@ -2,9 +2,9 @@ import { presentationCheckpointReply } from './reply-guide.js';
 import { desktopEnvironment, desktopShell, persistenceDenyPaths } from './platform.js';
 import { declareDeliverables, deliveryDeclaration, existingDeliveryIssues, inspectArtifact, writtenDeliveryIssues } from './deliverables.js';
 import { homedir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import { open, realpath } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { existsSync, constants } from 'node:fs';
 import { z } from 'zod';
 import { type ArtifactStore, type ArtifactOwner, validateRelativePath } from './artifacts.js';
 import type { DesktopTool } from './broker.js';
@@ -28,6 +28,8 @@ async function publishSerially<T>(run: ActiveLocalRun, publish: () => Promise<T>
 
 /** File operations execute inside the same OS boundary as shell, preventing symlink-race escapes from host I/O. */
 export function localTools(opts: LocalToolOptions): DesktopTool[] {
+  const windows = process.platform === 'win32';
+  const shellEnvironment = z.enum(['system', 'python', 'bundled']);
   const schemaFor = (schema: z.ZodType) => z.toJSONSchema(schema) as Record<string, unknown>;
   const file = z.object({ path: z.string().min(1).max(2048) }).strict();
   const skillFile = z.object({ skill_code: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), path: z.string().min(1).max(2048).default('SKILL.md') }).strict();
@@ -175,26 +177,47 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
       },
     },
     {
-      name: 'local_shell', description: '在已授权工作目录执行命令；可用 node 执行代码，并通过 require 加载随包 docx、exceljs、pptxgenjs、officeparser 库处理或修改文件。ask/assist 逐次批准且禁止直接联网与工作目录外访问；full 按本机确认范围执行。', operation: 'shell',
+      name: 'local_shell', description: '在已授权工作目录执行命令；可用 node 执行代码，并通过 require 加载随包 docx、exceljs、pptxgenjs、officeparser 库处理或修改文件。ask/assist 逐次批准且禁止直接联网与工作目录外访问；full 按本机确认范围执行。' + (windows ? ' 在工作目录执行时请传 workspace_runtime：普通 PowerShell/cmd 选 system，Python 脚本或 Excel 统计选 python，Node 或混合工具选 bundled。完整访问模式下需要用户主目录时省略此参数。' : ''), operation: 'shell',
       isError: (result) => (result as { code: number }).code !== 0,
-      schema: z.object({ command: z.string().min(1).max(32_000), timeout_ms: z.number().int().min(100).max(300_000).default(60_000) }).strict(),
-      inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout_ms: { type: 'integer', minimum: 100, maximum: 300000 } }, required: ['command'] },
+      schema: z.object({ command: z.string().min(1).max(32_000), timeout_ms: z.number().int().min(100).max(300_000).optional(), ...(windows ? { workspace_runtime: shellEnvironment.optional() } : {}) }).strict(),
+      inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout_ms: { type: 'integer', minimum: 100, maximum: 300000 }, ...(windows ? { workspace_runtime: { type: 'string', enum: shellEnvironment.options } } : {}) }, required: ['command'] },
       call: async (run, args, signal) => {
         const workspace = await realpath(run.config.workspace);
         const full = run.policy.mode === 'full';
+        const command = String(args['command']);
+        // Legacy callers omit workspace_runtime. Only infer a smaller sandbox for literal
+        // workspace listings and echo probes. Arbitrary scripts retain their existing scope.
+        const simple = /^(?:cmd(?:\.exe)? \/c echo [\w -]+|(?:dir|Get-ChildItem)(?: [\w-]+)?)$/i.test(command.trim());
+        const scope = windows ? args['workspace_runtime'] ?? (simple ? 'system' : undefined) : undefined;
+        const timeoutMs = Number(args['timeout_ms'] ?? (scope === 'bundled' ? 180_000 : 60_000));
+        const standalone = scope === 'system' || scope === 'python';
         const home = full ? await realpath(homedir()) : undefined;
-        const roots = home ? [workspace, home] : [workspace];
+        const roots = home && !scope ? [workspace, home] : [workspace];
         const runtime = opts.packageRoot ? skillRuntime(opts.packageRoot) : undefined;
         // Full widens reads/writes to the home directory, but never to paths that would outlive the
         // session that granted it (Q1: denied outright, no per-task approval path).
-        const argv = confineDesktop(desktopShell(String(args['command'])), {
-          readOnly: [...roots, ...(opts.runtimeReadRoots ?? []), ...(runtime?.readOnly ?? []), ...(run.config.skillsDir ? [run.config.skillsDir] : []), ...(opts.bundledSkillsRoot ? [opts.bundledSkillsRoot] : [])], readWrite: roots,
+        const dependencies = standalone ? (scope === 'python' && runtime?.pythonRoot ? [runtime.pythonRoot] : [])
+          : [...(opts.runtimeReadRoots ?? []), ...(runtime?.readOnly ?? [])];
+        const protectedPaths = home ? persistenceDenyPaths(home).filter(path => {
+          if (!scope || existsSync(path)) return true;
+          const child = relative(workspace, path);
+          return !isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep);
+        }) : [];
+        const argv = confineDesktop(desktopShell(command), {
+          windowsStandaloneShell: standalone,
+          readOnly: [...dependencies, ...(run.config.skillsDir ? [run.config.skillsDir] : []), ...(opts.bundledSkillsRoot ? [opts.bundledSkillsRoot] : [])], readWrite: roots,
           brokerPort: opts.brokerPort, network: full, localPreview: full, skillBrowser: runtime?.browser === true,
-          deny: [opts.privateRoot, ...(home ? persistenceDenyPaths(home) : [])],
+          deny: [opts.privateRoot, ...protectedPaths],
         });
         try {
           const base = { ...desktopEnvironment(workspace), ...(opts.moduleRoot ? { NODE_PATH: opts.moduleRoot } : {}) };
-          return await runOwnedCommand(argv, { cwd: workspace, env: runtime ? runtime.environment(base) : base, timeoutMs: Number(args['timeout_ms']), signal });
+          const env: NodeJS.ProcessEnv = standalone ? desktopEnvironment(workspace) : runtime ? runtime.environment(base) : base;
+          if (scope === 'python' && runtime?.pythonRoot) {
+            env.PATH = runtime.pythonRoot + delimiter + env.PATH;
+            env.PYTHONNOUSERSITE = '1';
+            env.PYTHONDONTWRITEBYTECODE = '1';
+          }
+          return await runOwnedCommand(argv, { cwd: workspace, env, timeoutMs, signal });
         } catch (err) {
           // Unreaped descendants are recorded on the run so settling can lock this workspace (Q5).
           if (err instanceof PartialStopError) run.stopResidual = (run.stopResidual ?? 0) + err.residual;

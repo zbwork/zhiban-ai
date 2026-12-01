@@ -123,7 +123,7 @@ export class CodexDesktopEngine {
     const instructions = `${turn.persona}
 当前请求以本轮用户消息为准。直接回应问候和问题；仅在用户要求续作或引用旧内容时使用会话上下文，必要时用 read_conversation_history 读取原会话。技能与文件交付规则只在本轮请求相关时适用。当前宿主选择的模型标识为 ${JSON.stringify(turn.task.model)}。
 ${deliveryReplyGuide}
-本机事实：${JSON.stringify(systemInfo())}。当前工作目录为 ${workspace}，原生命令、文件读取和补丁工具可直接在此执行，优先使用它们完成技能脚本、依赖检查、文件编辑和图片查看。工作目录外的访问仍受授权范围限制。
+本机事实：${JSON.stringify(systemInfo())}。当前工作目录为 ${workspace}，${process.platform === 'win32' ? '读取附件优先使用 office_read；精确统计 Excel 时通过 local_shell 运行随包 Python/openpyxl。在工作目录执行命令时传 workspace_runtime，按实际依赖选 system、python 或 bundled。' : '原生命令、文件读取和补丁工具可直接在此执行，优先使用它们完成技能脚本、依赖检查、文件编辑和图片查看。'}工作目录外的访问仍受授权范围限制。
 按所选技能的完整工作流程执行，包括必要的方案、确认和审阅；用户明确授权代选时按技能处理。需要等待用户时可以直接提问并结束本轮，也可用本地 request_user_input 登记多个独立问题。无需为了结束准备阶段而声明尚未生成的成品。
 依赖缺失时先检查现有环境；权限允许时可在工作目录创建虚拟环境、安装依赖或编写辅助脚本。所选技能位于本会话独立副本，可按技能脚本在副本中安装依赖，共享技能原件保持不变。预览和渲染失败时读取具体错误并修复，不能跳过验收声称成功。
 最终需要显示为附件的文件，检查后调用 publish_artifact（工作目录相对路径和 MIME）即可，无需先 declare_deliverables。资料、分析、脚本等内部文件不作为成品附件；用户或技能明确要求交付的源文件除外。只报告实际完成的结果。${turn.presentationSkill ? '\n' + presentationGuide : ''}`;
