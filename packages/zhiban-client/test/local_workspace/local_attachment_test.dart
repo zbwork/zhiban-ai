@@ -96,6 +96,24 @@ void main() {
     expect(extractDocumentText({'bytes': excel, 'extension': 'xlsx'}),
         contains('A1: 收入\tB1: 500\tC1: 元'));
   });
+  test(
+      'PPTX reads visible text in presentation order; image-only slides need tools',
+      () {
+    final parts = {
+      'ppt/presentation.xml':
+          '<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="42" r:id="b"/><p:sldId id="43" r:id="a"/></p:sldIdLst></p:presentation>',
+      'ppt/_rels/presentation.xml.rels':
+          '<Relationships><Relationship Id="a" Type="rel/slide" Target="slides/slide1.xml"/><Relationship Id="b" Type="rel/slide" Target="/ppt/slides/slide9.xml"/></Relationships>',
+      'ppt/slides/slide1.xml': '<slide><p><t>结论</t></p></slide>',
+      'ppt/slides/slide9.xml': '<slide><p><t>收入</t><t>439</t></p></slide>',
+    };
+    String extract() =>
+        extractDocumentText({'extension': 'pptx', 'bytes': document(parts)});
+    expect(extract(), '[第 1 页]\n收入439\n[第 2 页]\n结论');
+    parts['ppt/slides/slide1.xml'] =
+        parts['ppt/slides/slide9.xml'] = '<slide><pic/></slide>';
+    expect(extract, throwsStateError);
+  });
   test('rejects empty, binary, oversized text and XML entities', () {
     for (final text in ['', '\u0000binary', 'a' * 60001]) {
       expect(

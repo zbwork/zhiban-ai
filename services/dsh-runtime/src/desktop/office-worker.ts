@@ -8,6 +8,14 @@ import type PptxModule from 'pptxgenjs';
 import { officeCreate, officeRead } from './office-schema.js';
 import { authorizedPath, readRegularFile, validateRelativePath } from './artifacts.js';
 
+import type { OfficeContentNode } from 'officeparser';
+import { fileURLToPath } from 'node:url';
+
+function hasPageText(node: OfficeContentNode): boolean {
+  if (node.type === 'image' || node.type === 'note') return false;
+  return !!node.text?.trim() || (node.children ?? []).some(hasPageText);
+}
+
 async function run(): Promise<void> {
   const chunks: Buffer[] = []; let size = 0;
   for await (const chunk of process.stdin) {
@@ -21,7 +29,7 @@ async function run(): Promise<void> {
     const args = officeRead.parse(command.args);
     validateRelativePath(args.path);
     const ext = extname(args.path).toLowerCase();
-    if (!['.doc', '.xls', '.ppt', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf', '.md', '.txt'].includes(ext)) throw Error('unsupported_format');
+    if (!['.doc', '.xls', '.ppt', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf', '.md', '.markdown', '.txt'].includes(ext)) throw Error('unsupported_format');
     const fd = await open(args.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = await fd.stat();
@@ -51,7 +59,8 @@ async function run(): Promise<void> {
         } finally { await converter.dispose(); }
       }
       let text: string;
-      if (ext === '.md' || ext === '.txt') {
+      let pagesWithoutText: number[] = [];
+      if (['.md', '.markdown', '.txt'].includes(ext)) {
         const bom = bytes.length >= 2 ? bytes.readUInt16BE() : 0;
         const encoding = bom === 0xfeff ? 'utf-16be' : bom === 0xfffe ? 'utf-16le' : 'utf-8';
         try {
@@ -61,12 +70,34 @@ async function run(): Promise<void> {
           // Chinese Windows editors can save unmarked TXT files in the local code page.
           text = new TextDecoder('gb18030', { fatal: true }).decode(bytes);
         }
+      } else if (ext === '.pdf') {
+        const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        // PDF.js's Node reader expects a filesystem directory for predefined CJK character maps.
+        const cMapUrl = fileURLToPath(new URL('./cmaps/', import.meta.resolve('pdfjs-dist/package.json')));
+        const task = getDocument({ data: new Uint8Array(bytes), cMapUrl, cMapPacked: true, useWorkerFetch: false, verbosity: 0 });
+        try {
+          const pdf = await task.promise;
+          const pages: string[] = [];
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            const pageText = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('');
+            if (!pageText.trim()) pagesWithoutText.push(i);
+            pages.push(pageText);
+            page.cleanup();
+          }
+          text = pages.join('\n');
+        } finally { await task.destroy(); }
       } else {
         const { OfficeParser } = await import('officeparser');
         const ast = await OfficeParser.parseOffice(bytes, { ocr: false, extractAttachments: false });
         text = String((await ast.to('text')).value);
+        if (ast.type === 'pptx') {
+          const pages = ast.content.filter(node => node.type === 'slide');
+          pagesWithoutText = pages.flatMap((page, i) => hasPageText(page) ? [] : [i + 1]);
+        }
       }
-      process.stdout.write(JSON.stringify({ format: ext.slice(1), requires_ocr: ext === '.pdf' && text.trim() === '', text: text.slice(args.offset, args.offset + args.max_chars), total_chars: text.length, truncated: args.offset + args.max_chars < text.length }));
+      process.stdout.write(JSON.stringify({ format: ext.slice(1), requires_ocr: pagesWithoutText.length > 0, ...(pagesWithoutText.length ? { pages_without_text: pagesWithoutText } : {}), text: text.slice(args.offset, args.offset + args.max_chars), total_chars: text.length, truncated: args.offset + args.max_chars < text.length }));
     } finally { await fd.close(); }
     return;
   }

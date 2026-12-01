@@ -28,6 +28,7 @@
   "local.deliverable_declaration_conflict": "交付清单存在冲突，同名文件不能声明不同类型，请检查并修正。",
   "local.approval_denied": "本次操作未获得批准（拒绝、超时或任务已取消），未执行该操作。请说明当前未完成的具体步骤；其他已经完成的步骤不受此错误影响。",
   "local.approval_stale": "审批已过期或权限发生变化，请重新发起操作以请求批准。",
+  "local.office_renderer_unavailable": "本机未检测到 LibreOffice。旧版 DOC、XLS、PPT 可另存为 DOCX、XLSX、PPTX 后读取。",
   "local.office_operation_failed": "Office 文件创建或读取失败。请检查相对路径、文件是否已存在及输入格式；不能把此错误解释为用户拒绝批准。",
   "local.office_file_exists": "目标文件已存在，本次未覆盖。若先前已成功生成，无需重复创建；如需修改请读取现有文件并另存新文件名，不要以原参数反复创建。",
   "local.office_file_missing": "未找到要读取的 Office 文件，请核对工作目录内的相对路径。",

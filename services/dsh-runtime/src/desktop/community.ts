@@ -44,7 +44,7 @@ export interface CommunityModelDiagnostic {
 
 /** Backup of the authoritative registry; never guess aliases by ordinal. */
 export function communityToolGuide(tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>): string {
-  return '本轮可用工具以以下宿主实际注册目录为准。DSH 使用 mcp__local__ 前缀，例如 mcp__local__list_files；Codex 使用 local MCP 对应工具。参数遵守以下 schema。不使用 tool、tool_2 等占位名，不猜编号与工具对应关系。接口只显示占位定义时以此目录真实名称与参数为准，仍不能调用时说明接口异常，停止试探未知工具。只使用此目录与引擎实际提供的工具，不宣称具有未注册的搜索、浏览器或桌面控制能力。DSH 列目录只调用 mcp__local__list_files，path 为空；文本用 mcp__local__read_file，Office 文档和 PDF 用 mcp__local__office_read。type=file 的路径不能传给目录工具。目录中每项 name 已是完整可调用名称，DSH 禁止去掉前缀。已获得未截断列表就回答，不为只问列表的任务继续读内容或枚举工具。工具错误按具体反馈修正，不重复试探。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限，需批准时等待用户决定。本轮实际工具目录：' + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name: 'mcp__local__' + name, description, parameters: inputSchema })));
+  return '本轮可用工具以以下宿主实际注册目录为准。DSH 使用 mcp__local__ 前缀，例如 mcp__local__list_files；Codex 使用 local MCP 对应工具。参数遵守以下 schema。不使用 tool、tool_2 等占位名，不猜编号与工具对应关系。接口只显示占位定义时以此目录真实名称与参数为准，仍不能调用时说明接口异常，停止试探未知工具。只使用此目录与引擎实际提供的工具，不宣称具有未注册的搜索、浏览器或桌面控制能力。DSH 列目录只调用 mcp__local__list_files，path 为空；短文本可用 mcp__local__read_file；Word、Excel、PPT、PDF 和需要分页的 TXT、Markdown 用 mcp__local__office_read。type=file 的路径不能传给目录工具。目录中每项 name 已是完整可调用名称，DSH 禁止去掉前缀。已获得未截断列表就回答，不为只问列表的任务继续读内容或枚举工具。工具错误按具体反馈修正，不重复试探。生成文件仍须交付声明与发布，写入和命令遵守当前访问权限，需批准时等待用户决定。本轮实际工具目录：' + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name: 'mcp__local__' + name, description, parameters: inputSchema })));
 }
 
 /** Codex receives real MCP schemas natively; keep only names and the first sentence as a discovery index. */
@@ -53,7 +53,7 @@ export function codexToolGuide(tools: Array<{ name: string; description: string 
 }
 
 /** Shared by both community engines so the selected engine does not change the slide format. */
-export const communityImageGuide = '新建 PPT 默认交付图片版 PPTX。所选技能用于提炼内容、确定视觉风格和逐页提示词。用户最新要求“每页一张图片”时覆盖旧稿的可编辑要求。直接按下列流程做完，无须准备 HTML、安装技能导出器或生成多个候选模板。每页调用 image_generate，使用 ChatGPT Image（gpt-image-2）、size=1536x864、slide_asset=true 和不同的相对 PNG 路径。把该页的准确标题、正文、数字和构图写进提示词，整页含字一次成图。核对实际页图，复用已完成的正确页图。全部齐备后用 office_create(kind="pptx", path, title, slides=[{image_path:"pages/01.png"}, ...]) 按序组装，每页只有一张图片；最终只交付 PPTX。用户在当前请求明确指定可编辑文字、模板或其他格式且未改为图片版时，执行相应流程：需要可编辑文字的生图页使用无字底图叠加原生文本框。';
+export const communityImageGuide = '仅在用户要求制作或重新生成演示时执行以下流程。用户要求阅读、总结或分析已有 PPT 时，读取原文件并回答所问。新建 PPT 默认交付图片版 PPTX。所选技能用于提炼内容、确定视觉风格和逐页提示词。用户最新要求“每页一张图片”时覆盖旧稿的可编辑要求。直接按下列流程做完，无须准备 HTML、安装技能导出器或生成多个候选模板。每页调用 image_generate，使用 ChatGPT Image（gpt-image-2）、size=1536x864、slide_asset=true 和不同的相对 PNG 路径。把该页的准确标题、正文、数字和构图写进提示词，整页含字一次成图。核对实际页图，复用已完成的正确页图。全部齐备后用 office_create(kind="pptx", path, title, slides=[{image_path:"pages/01.png"}, ...]) 按序组装，每页只有一张图片；最终只交付 PPTX。用户在当前请求明确指定可编辑文字、模板或其他格式且未改为图片版时，执行相应流程：需要可编辑文字的生图页使用无字底图叠加原生文本框。';
 
 /** The parent chooses the destination; workers cannot redirect credentials. */
 export async function communityModel(route: ModelRoute, task: LocalTask, protocol: 'chat/completions' | 'messages' | 'responses', body: Record<string, unknown>, signal: AbortSignal, diagnose?: (event: CommunityModelDiagnostic) => Promise<void>): Promise<Response> {
@@ -178,7 +178,7 @@ export async function runCommunity(): Promise<void> {
           tools.push(officeRenderTool({ privateRoot: stateRoot, brokerPort: port }));
           const runtimeGuide = skillRuntime(packageRoot).description;
           toolGuide = communityToolGuide(tools) + '\n' + runtimeGuide;
-          codexGuide = '补充能力：本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。'
+          codexGuide = '补充能力：本地 MCP 读取 Office、PDF 或需要分页的文本用 office_read。扫描 PDF 或图片式演示需提取页图并实际查看，再回答可见内容。本地 MCP 提供平台生图、Office 渲染、附件发布和确认问题；文件、命令及图片查看优先使用 Codex 原生工具。'
             + '\n' + codexToolGuide(tools)
             + '\n' + runtimeGuide.replace('不需要 npm install 或 pip install。', '已包含常用依赖，其他依赖按需安装到工作目录。').replace('不要下载浏览器或借用系统 Chrome。', '若技能需要其他浏览器版本，可将 PLAYWRIGHT_BROWSERS_PATH 指向工作目录缓存并安装所需版本。').replace('技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。', '技能脚本通过原生命令按原命令运行。');
           const dsh = new DesktopEngine({ packageRoot, cacheRoot: join(stateRoot, 'engine'), brokerURL });

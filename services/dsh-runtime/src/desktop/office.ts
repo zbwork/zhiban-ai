@@ -15,6 +15,10 @@ import type { ArtifactMeta, ArtifactOwner } from './artifacts.js';
 import { runOwnedCommand } from './process.js';
 import { localTools, type LocalToolOptions } from './tools.js';
 
+import { withOfficeConversion } from './office-render.js';
+import { officeRenderer } from './office-renderer.js';
+
+const legacyFormats = new Map<string, 'docx' | 'pptx' | 'xlsx'>([['.doc', 'docx'], ['.ppt', 'pptx'], ['.xls', 'xlsx']]);
 const mime = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 
 // Granting AppContainer access to the entire bundled npm tree rewrites ACLs
@@ -46,8 +50,8 @@ function windowsReadDependencies(root: string, packages: string[]): string[] {
 
 export function officeTools(opts: LocalToolOptions & { packageRoot: string }): DesktopTool[] {
   const creations = new WeakMap<ActiveLocalRun, Map<string, Promise<Record<string, unknown>>>>();
-  const invoke = async (run: ActiveLocalRun, operation: 'read' | 'create', args: Record<string, unknown>, signal: AbortSignal) => {
-    const workspace = await realpath(run.config.workspace);
+  const invoke = async (run: ActiveLocalRun, operation: 'read' | 'create', args: Record<string, unknown>, signal: AbortSignal, directory = run.config.workspace) => {
+    const workspace = await realpath(directory);
     const ext = extname(String(args['path'])).toLowerCase();
     const legacy = operation === 'read' && ['.doc', '.xls', '.ppt'].includes(ext);
     const scratch = legacy ? await mkdtemp(join(await realpath(tmpdir()), 'zhiban-office-')) : undefined;
@@ -55,7 +59,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
       const input = JSON.stringify({ operation, args, scratch });
       if (input.length > 4 * 1024 * 1024) throw new LocalError('local.office_input_limit');
       const dependencies = operation === 'read' && process.platform === 'win32'
-        ? windowsReadDependencies(opts.packageRoot, ['zod', ...(['.txt', '.md'].includes(ext) ? [] : ['officeparser']), ...(legacy ? ['@deepseek-ai/libreoffice-kit'] : [])])
+        ? windowsReadDependencies(opts.packageRoot, ['zod', ...(['.txt', '.md', '.markdown'].includes(ext) ? [] : ext === '.pdf' ? ['pdfjs-dist'] : ['officeparser']), ...(legacy ? ['@deepseek-ai/libreoffice-kit'] : [])])
         : [join(opts.packageRoot, 'node_modules')];
       const argv = confineDesktop([process.execPath, '--max-old-space-size=256', join(opts.packageRoot, 'dist/desktop/office-worker.js')], {
         // The bundled LibreOffice WASM instance exceeds the standard 1 GiB
@@ -95,7 +99,17 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
       : '文件已创建、基本结构检查通过并已发布。无需重复创建或读取相同内容；若已满足用户要求，请直接给出简短交付回复。结构检查不等同于视觉排版验收。' };
   };
   return [
-    { name: 'office_read', description: '读取工作目录内 Word（doc/docx）、Excel（xls/xlsx）、PPT（ppt/pptx）、PDF、RTF/ODF、Markdown 和 TXT 的正文及表格。支持 offset 分页；不执行宏，不包含扫描件 OCR。', operation: 'read', schema: officeRead, inputSchema: z.toJSONSchema(officeRead) as Record<string, unknown>, call: (run, args, signal) => invoke(run, 'read', args, signal) },
+    { name: 'office_read', description: '读取工作目录内 Word（doc/docx）、Excel（xls/xlsx）、PPT（ppt/pptx）、PDF、RTF/ODF、Markdown 和 TXT 的正文及表格。支持 offset 分页；不执行宏，不包含扫描件 OCR。', operation: 'read', schema: officeRead, inputSchema: z.toJSONSchema(officeRead) as Record<string, unknown>, call: async (run, args, signal) => {
+        const path = String(args['path']);
+        const ext = extname(path).toLowerCase();
+        const modern = legacyFormats.get(ext);
+        if (modern && process.platform === 'darwin' && officeRenderer()) {
+          return withOfficeConversion(run.config.workspace, path, modern, opts, signal, async (dir, name) => ({
+            ...await invoke(run, 'read', { ...args, path: name }, signal, dir), format: ext.slice(1),
+          }));
+        }
+        return invoke(run, 'read', args, signal);
+      } },
     { name: 'office_create', description: '生成并交付可编辑 Word/Excel/PPT 文件，不能传空参数。Word 必传 kind="docx", path="报告.docx", title="报告", paragraphs=["正文段落"]；Excel 传 kind="xlsx", path, sheets；PPT 传 kind="pptx", path, title, slides。图片版 slides 按页序传 [{image_path:"pages/01.png"}, ...]，每页只放这一张完整图片，直接组装并发布。请求批准模式由宿主等待用户批准后写入。拒绝覆盖已有文件；表格不声称执行了公式。', operation: 'write', schema: officeCreate, inputSchema: z.toJSONSchema(officeCreateInput) as Record<string, unknown>,
       call: async (run, args, signal) => {
         signal.throwIfAborted();

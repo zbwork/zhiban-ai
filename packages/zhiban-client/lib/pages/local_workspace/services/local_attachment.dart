@@ -50,6 +50,7 @@ class LocalAttachmentService {
   static const extensions = [
     'txt',
     'md',
+    'markdown',
     'csv',
     'json',
     'log',
@@ -64,6 +65,7 @@ class LocalAttachmentService {
     'css',
     'sql',
     'docx',
+    'pptx',
     'xlsx',
     'pdf'
   ];
@@ -156,7 +158,7 @@ class LocalAttachmentService {
         final digest = sha256.convert(bytes).toString();
         final text = await _tryExtract(bytes, ext);
         if ((item.digest != null && digest != item.digest) ||
-            text != item.text ||
+            (item.digest == null && text != item.text) ||
             bytes.length != item.size) {
           throw StateError('文件已变化，请重新添加附件');
         }
@@ -195,7 +197,7 @@ class LocalAttachmentService {
 String extractDocumentText(Map<String, Object> input) {
   final bytes = input['bytes'] as Uint8List;
   final ext = input['extension'] as String;
-  if (ext != 'docx' && ext != 'xlsx') {
+  if (!const {'docx', 'pptx', 'xlsx'}.contains(ext)) {
     final text = utf8.decode(bytes);
     if (text.contains('\u0000')) throw StateError('文件不是 UTF-8 文本');
     LocalAttachmentService.validateText(text);
@@ -245,6 +247,36 @@ String extractDocumentText(Map<String, Object> input) {
     result = elements(xml('word/document.xml'), 'p')
         .map((p) => elements(p, 't').map((t) => t.innerText).join())
         .join('\n');
+  } else if (ext == 'pptx') {
+    // Presentation order is defined by relationships, including reordered slides.
+    final targets = {
+      for (final rel
+          in elements(xml('ppt/_rels/presentation.xml.rels'), 'Relationship'))
+        if (rel.getAttribute('Type')?.endsWith('/slide') == true &&
+            rel.getAttribute('TargetMode') != 'External')
+          rel.getAttribute('Id'): rel.getAttribute('Target'),
+    };
+    final output = StringBuffer();
+    var page = 0;
+    for (final slide in elements(xml('ppt/presentation.xml'), 'sldId')) {
+      page++;
+      final id = slide.attributes
+          .where((a) => a.name.local == 'id' && a.name.prefix != null)
+          .firstOrNull
+          ?.value;
+      final target = targets[id];
+      if (target == null) throw StateError('缺少幻灯片内容');
+      final part = Uri.parse('/ppt/presentation.xml').resolve(target).path;
+      final paragraphs = elements(xml(part.substring(1)), 'p')
+          .map((p) => elements(p, 't').map((t) => t.innerText).join())
+          .where((line) => line.trim().isNotEmpty)
+          .join('\n');
+      if (paragraphs.isNotEmpty) output.writeln('[第 $page 页]\n$paragraphs');
+      if (output.length > LocalAttachmentService.maxText) {
+        throw StateError('演示文字过长，请使用本地工具分段读取');
+      }
+    }
+    result = output.toString().trimRight();
   } else {
     final strings = !archive.any((f) => f.filename == 'xl/sharedStrings.xml')
         ? <String>[]

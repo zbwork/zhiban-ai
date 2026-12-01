@@ -5,7 +5,7 @@ description: 在当前电脑读取、生成和修改 Word、Excel、PowerPoint�
 
 # 本机 Office 文件
 
-先用 `office_read` 查看用户提供的文件；用 offset 分页，不从文件名猜内容。扫描 PDF 无文字且 requires_ocr=true 时说明需要 OCR，当前工具不会偷偷下载 OCR 模型。
+先用 `office_read` 查看用户提供的文件；用 offset 分页，不从文件名猜内容。遇到 requires_ocr=true 时，pages_without_text 标出没有文字层的页码。用随包 PyMuPDF 将相应 PDF 页面渲染成图片；图片式 PPTX 可用 python-pptx 提取整页图片，复杂版式先用 office_render_pdf 转成 PDF。通过 view_local_image 实际查看后再分析，无法看清时说明页码。旧版 DOC、XLS、PPT 由 office_read 转换临时副本；Windows 使用随包转换引擎，macOS 优先使用已安装的 LibreOffice。
 
 简单的新文档用 `office_create`，它会直接创建、基本结构检查、发布并登记本机文件卡片，返回标题与段落/幻灯片/工作表数量。核对返回摘要与请求一致后即可简短回复交付结果，无需再读取同样内容或再次发布；只有发现缺项、需要修改或用户明确要求进一步校对时才继续工具调用。传工作目录内的相对路径；已有路径拒绝覆盖，另存新版本。XLSX 输入为真实单元格值，不能把 `=SUM(...)` 字符串当成已执行公式。PPT 页数等于 slides 数组长度；Word 正文可用 `\f` 原生分页，但不保证复杂内容的渲染页数。
 

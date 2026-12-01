@@ -76,3 +76,70 @@ test('Office worker returns document contents, empty PDF status and paginated te
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+const require = createRequire(join(root, 'package.json'));
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'office-read-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function read(dir, path, options = {}) {
+  const proc = spawnSync(process.execPath, [join(root, 'dist/desktop/office-worker.js')], {
+    cwd: dir, encoding: 'utf8', input: JSON.stringify({ operation: 'read', args: { path, ...options } }),
+  });
+  assert.equal(proc.status, 0, proc.stderr);
+  return JSON.parse(proc.stdout);
+}
+
+test('TXT and both Markdown extensions support exact paged text', async t => {
+  const dir = await fixture(t);
+  const text = '# 数据\n' + '中文'.repeat(100) + '\n结论';
+  for (const ext of ['txt', 'md', 'markdown']) {
+    const path = '材料.' + ext;
+    await writeFile(join(dir, path), text);
+    const first = read(dir, path, { max_chars: 100 });
+    const rest = read(dir, path, { offset: 100 });
+    assert.equal(first.text + rest.text, text);
+    assert.equal(first.total_chars, text.length);
+    assert.ok(first.truncated);
+    assert.equal(rest.truncated, false);
+  }
+});
+
+test('an image placeholder in a mixed PPTX does not count as slide text', async t => {
+  const dir = await fixture(t);
+  const ppt = new (require('pptxgenjs'))();
+  const { createCanvas } = require('@napi-rs/canvas');
+  ppt.addSlide().addText('北区 180 件');
+  ppt.addSlide().addImage({ data: createCanvas(32, 20).toDataURL('image/png'), x: 0, y: 0, w: 4, h: 3 });
+  await ppt.writeFile({ fileName: join(dir, '报告.pptx') });
+  const result = read(dir, '报告.pptx');
+  assert.match(result.text, /北区 180 件/);
+  assert.equal(result.requires_ocr, true);
+  assert.deepEqual(result.pages_without_text, [2]);
+});
+
+test('PDF uses the bundled CJK character map and identifies pages without text', async t => {
+  const dir = await fixture(t);
+  const { PDFDocument, PDFString, PDFName } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  const ctx = doc.context;
+  const descendant = ctx.register(ctx.obj({
+    Type: 'Font', Subtype: 'CIDFontType0', BaseFont: 'Heiti',
+    CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('GB1'), Supplement: 5 },
+  }));
+  const font = ctx.register(ctx.obj({
+    Type: 'Font', Subtype: 'Type0', BaseFont: 'Heiti', Encoding: 'UniGB-UTF16-H', DescendantFonts: [descendant],
+  }));
+  const page = doc.addPage();
+  page.node.setFontDictionary(PDFName.of('F1'), font);
+  // UTF-16BE character codes for 北区收入439元, with no embedded ToUnicode table.
+  page.node.addContentStream(ctx.register(ctx.stream('BT /F1 12 Tf 60 700 Td <5317533a653651650034003300395143> Tj ET')));
+  doc.addPage();
+  await writeFile(join(dir, '中文.pdf'), await doc.save());
+  const result = read(dir, '中文.pdf');
+  assert.match(result.text, /北区收入439元/);
+  assert.deepEqual(result.pages_without_text, [2]);
+});
