@@ -115,7 +115,7 @@ class DesktopEnterpriseLogin {
           ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
           ..headers.set('Referrer-Policy', 'no-referrer')
           ..headers.contentType = ContentType.text
-          ..write(valid ? '已返回知办AI，请切回桌面应用查看登录结果。' : '无效的登录回调。');
+          ..write(valid ? '已返回 ReadyAgent，请切回桌面应用查看登录结果。' : '无效的登录回调。');
         unawaited(request.response.close());
         if (valid && !_callback.isCompleted) _callback.complete(request.uri);
       });

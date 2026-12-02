@@ -540,7 +540,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                       _progressRing(progress.completed),
                       const SizedBox(width: 14),
                       const Expanded(
-                          child: Text('完成 4 步操作，开始使用知办',
+                          child: Text('完成 4 步操作，开始使用 ReadyAgent',
                               style: TextStyle(fontSize: 13, color: _muted))),
                     ]),
                     const SizedBox(height: 18),

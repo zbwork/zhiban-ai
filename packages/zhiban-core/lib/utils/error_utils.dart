@@ -147,7 +147,7 @@ String formatBackendErrorMessage(
   }
   if (lower.contains('chat.local_offline') ||
       lower.contains('chat.local_unavailable')) {
-    return '电脑未在线或授权已失效，请打开电脑端知办AI。';
+    return '电脑未在线或授权已失效，请打开电脑端 ReadyAgent。';
   }
   if (lower.contains('chat.agent_unavailable') ||
       lower.contains('messages.agent_unavailable')) {

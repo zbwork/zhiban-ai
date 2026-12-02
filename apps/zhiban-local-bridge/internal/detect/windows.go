@@ -88,6 +88,9 @@ var executableExtensions = map[string]struct{}{
 }
 
 func (d *WindowsDiscoverer) Discover(ctx context.Context, targetID string) ([]Candidate, error) {
+	if targetID == TargetWorkBuddyDesktop {
+		return d.discoverWorkBuddy()
+	}
 	if IsDesktopTarget(targetID) {
 		// Desktop targets are registered app packages (desktop_windows.go).
 		return d.discoverPackages(targetID)
@@ -237,6 +240,9 @@ func NewWindowsDetector(homeDir string) (*Detector, error) {
 	prober := WindowsVersionProber{Timeout: windowsProbeTimeout, HomeDir: discoverer.HomeDir}
 	packageProber := WindowsPackageProber{}
 	probe := func(ctx context.Context, targetID string, candidate Candidate) (string, error) {
+		if targetID == TargetWorkBuddyDesktop {
+			return probeWorkBuddy(ctx, candidate.RealPath)
+		}
 		if IsDesktopTarget(targetID) {
 			return packageProber.Probe(ctx, targetID, candidate)
 		}

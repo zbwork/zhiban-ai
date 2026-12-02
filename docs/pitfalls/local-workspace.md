@@ -64,4 +64,4 @@ README 图片资源写入或替换后，文件存在及系统解码成功仍不�
 
 ### 提交前运行时检查的环境边界（2026-11-13）
 
-社区运行时打包目录只有生产依赖时，不能直接把 npm build 缺少 @types/node 归因于源码错误。使用已有隔离开发依赖编译，并核对候选源文件与工作区一致。macOS 隔离检查须使用正式随包 Node；Homebrew Node 的外部动态库依赖可能导致隔离探测失败，不能通过关闭隔离让测试通过。生成的 .dart_tool 与 services/dsh-runtime/dist 不应进入源码提交。
+社区运行时打包目录只有生产依赖时，不能直接把 npm build 缺少 @types/node 归因于源码错误。使用已有隔离开发依赖编译，并核对候选源文件与工作区一致。macOS 隔离检查须使用正式随包 Node；Homebrew Node 的外部动态库依赖可能导致隔离探测失败，不能通过关闭隔离让测试通过。生成的 .dart_tool 与 services/community-runtime/dist 不应进入源码提交。

@@ -73,7 +73,7 @@ void main() {
         final emptyCaretCenter = caretCenterY();
         expect(emptyCaretCenter, closeTo(fieldRect.center.dy, 1));
 
-        await tester.enterText(find.byType(TextField), '知办AI');
+        await tester.enterText(find.byType(TextField), 'ReadyAgent');
         await tester.pump();
         expect(tester.getRect(inputShell()), fieldRect);
         expect(caretCenterY(), closeTo(emptyCaretCenter, 1));

@@ -11,6 +11,7 @@ import 'package:zhiban_client/pages/local_coding_tools/models/local_coding_model
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_bridge_client.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_catalog_api.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_project_access.dart';
+import 'workbuddy_service.dart';
 import 'package:zhiban_client/services/device_info_service.dart';
 import 'package:zhiban_client/services/session_service.dart';
 
@@ -60,7 +61,7 @@ class LocalCodingDeviceRegistration {
     if (credentialId is! String || deviceCredential is! String) {
       throw const LocalCodingToolsException(
         'invalid_registration_response',
-        '设备授权响应无效，请重试或更新知办',
+        '设备授权响应无效，请重试或更新 ReadyAgent',
         requiresReregistration: true,
       );
     }
@@ -71,7 +72,7 @@ class LocalCodingDeviceRegistration {
     if (!result.isValid) {
       throw const LocalCodingToolsException(
         'invalid_registration_response',
-        '设备授权响应无效，请重试或更新知办',
+        '设备授权响应无效，请重试或更新 ReadyAgent',
         requiresReregistration: true,
       );
     }
@@ -121,7 +122,7 @@ class DioLocalCodingToolsApi implements LocalCodingToolsApi {
     if (data is! Map) {
       throw const LocalCodingToolsException(
         'invalid_registration_response',
-        '设备授权响应无效，请重试或更新知办',
+        '设备授权响应无效，请重试或更新 ReadyAgent',
         requiresReregistration: true,
       );
     }
@@ -516,6 +517,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
         onProgress,
         LocalCodingInspectStep.plan(
           network: session.supportedMethods.contains('network.proxy_status'),
+          workBuddy: session.supportedMethods.contains('workbuddy.models'),
         ),
       )..emit();
       await _applyCatalog(session);
@@ -627,7 +629,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
           return false;
         }
         var pointsToZhiban = false;
-        for (final target in LocalCodingTarget.values) {
+        for (final target in LocalCodingTarget.profileTargets) {
           final status = await probe.configurationStatus(target);
           if (status.switchedToZhiban) {
             pointsToZhiban = true;
@@ -723,7 +725,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       if (current.state == LocalCodingConfigurationState.conflict) {
         throw const LocalCodingToolsException(
           'configuration_conflict',
-          '检测到已有配置。为避免覆盖你的设置，知办已停止操作。',
+          '检测到已有配置。为避免覆盖你的设置，ReadyAgent 已停止操作。',
         );
       }
       final expectedProfile = await _expectedProfile(session, target);
@@ -744,7 +746,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
             effectiveInstallationId.isEmpty) {
           throw const LocalCodingToolsException(
             'tool_unsupported',
-            '当前安装来源或版本暂不支持知办接入',
+            '当前安装来源或版本暂不支持 ReadyAgent 接入',
           );
         }
       }
@@ -759,7 +761,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
         if (plan.action == LocalCodingConfigurationAction.conflict) {
           throw const LocalCodingToolsException(
             'configuration_conflict',
-            '检测到已有配置。为避免覆盖你的设置，知办已停止操作。',
+            '检测到已有配置。为避免覆盖你的设置，ReadyAgent 已停止操作。',
           );
         }
         if (plan.planId.isEmpty) {
@@ -772,7 +774,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
         if (!configured.configured) {
           throw const LocalCodingToolsException(
             'configuration_validation_failed',
-            '知办线路配置未通过本地验证；知办没有覆盖检测到的已有设置',
+            'ReadyAgent 线路配置未通过本地验证；ReadyAgent 没有覆盖检测到的已有设置',
           );
         }
       }
@@ -831,7 +833,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
             !_authorizationConnected(credential, deviceId)) {
           throw const LocalCodingToolsException(
             'authorization_not_current',
-            '知办设备授权已变化，请先重新启用知办线路',
+            'ReadyAgent 设备授权已变化，请先重新启用 ReadyAgent 线路',
           );
         }
 
@@ -841,14 +843,14 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
           if (configuration.state == LocalCodingConfigurationState.conflict) {
             throw const LocalCodingToolsException(
               'configuration_conflict',
-              '检测到已有配置。为避免覆盖你的设置，知办已停止操作。',
+              '检测到已有配置。为避免覆盖你的设置，ReadyAgent 已停止操作。',
             );
           }
           if (!configuration.configured ||
               configuration.profileVersion != expectedProfile) {
             throw const LocalCodingToolsException(
               'configuration_not_current',
-              '知办线路配置已变化，请先重新启用',
+              'ReadyAgent 线路配置已变化，请先重新启用',
             );
           }
         }
@@ -973,7 +975,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
     final revocationPending = !_communityConfiguration &&
         await _hasMatchingPendingRevocation(deviceId);
     final expectedProfiles = <LocalCodingTarget, String>{};
-    for (final vendor in LocalCodingVendor.values) {
+    for (final vendor in LocalCodingVendor.profileVendors) {
       final version = await _expectedProfile(session, vendor.cliTarget);
       for (final target in vendor.targets) {
         expectedProfiles[target] = version;
@@ -985,6 +987,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
     final configurations =
         <LocalCodingTarget, LocalCodingConfigurationStatus>{};
     LocalCodingProxyStatus? proxyStatus;
+    WorkBuddyStatus? workBuddy;
     LocalCodingToolsSnapshot snapshot() => LocalCodingToolsSnapshot(
           deviceId: deviceId,
           environment: _environmentLoader(),
@@ -995,16 +998,17 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
               LocalCodingConfigurationStatus>.unmodifiable(configurations),
           // 桌面端沿用同厂商 CLI 的 Profile 版本(Bridge ScopeTarget)。
           expectedProfileVersions: Map<LocalCodingTarget, String>.unmodifiable({
-            for (final target in LocalCodingTarget.values)
+            for (final target in LocalCodingTarget.profileTargets)
               target: expectedProfiles[target] ?? '',
           }),
           registrationAvailable: _profilesReady,
           remoteRevocationPending: revocationPending,
           supportedMethods: Set<String>.unmodifiable(session.supportedMethods),
           proxyStatus: proxyStatus,
+          workBuddy: workBuddy,
         );
     // 2026-09-15 · 按厂商检测:一张卡的安装与配置读完再读下一张,页面逐行填充。
-    for (final vendor in LocalCodingVendor.values) {
+    for (final vendor in LocalCodingVendor.profileVendors) {
       for (final target in vendor.targets) {
         try {
           tools[target] = await session.detect(target);
@@ -1028,6 +1032,18 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       }
       tracker?.advance(snapshot());
     }
+    // A proxy timeout can close the main session. Use a fresh session for
+    // WorkBuddy, and probe only for a full inspection, not a write follow-up.
+    if (tracker != null && session.supportedMethods.contains('workbuddy.models')) {
+      try {
+        workBuddy = await WorkBuddyService(_bridgeFactory).inspect();
+      } on LocalCodingBridgeException catch (error) {
+        workBuddy = WorkBuddyStatus.failed(error.userMessage);
+      } catch (_) {
+        workBuddy = const WorkBuddyStatus.failed('WorkBuddy 检测失败，请重新检测');
+      }
+      tracker.advance(snapshot());
+    }
     return snapshot();
   }
 
@@ -1039,7 +1055,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       if (!session.supportedMethods.contains('network.proxy_apply')) {
         throw const LocalCodingToolsException(
           'proxy_fix_unsupported',
-          '当前版本不支持设置代理例外，请更新知办',
+          '当前版本不支持设置代理例外，请更新 ReadyAgent',
         );
       }
       try {
@@ -1099,7 +1115,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       if (prepared.deviceId != deviceId) {
         throw const LocalCodingToolsException(
           'device_mismatch',
-          '本地设备身份不一致，请更新知办后重试',
+          '本地设备身份不一致，请更新 ReadyAgent 后重试',
         );
       }
       final registration = await _api.registerDevice(
@@ -1113,7 +1129,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       if (!registration.isValid) {
         throw const LocalCodingToolsException(
           'invalid_registration_response',
-          '设备授权响应无效，请重试或更新知办',
+          '设备授权响应无效，请重试或更新 ReadyAgent',
           requiresReregistration: true,
         );
       }
@@ -1256,7 +1272,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
     if (deviceId.isEmpty) {
       throw const LocalCodingToolsException(
         'device_id_unavailable',
-        '无法读取本机设备身份，请重新打开知办',
+        '无法读取本机设备身份，请重新打开 ReadyAgent',
       );
     }
     return deviceId;
@@ -1548,7 +1564,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
       if (!result.configured) {
         throw const LocalCodingToolsException(
           'configuration_validation_failed',
-          '知办线路配置未通过本地验证',
+          'ReadyAgent 线路配置未通过本地验证',
         );
       }
       return await _readSnapshot(session, deviceId);
@@ -1700,7 +1716,7 @@ class LocalCodingToolsService implements LocalCodingToolsOperations {
           if (snapshot.configurationFor(target).switchedToZhiban) {
             throw const LocalCodingToolsException(
               'restore_not_switched',
-              '本机配置缺少知办的切换记录，无法自动恢复官方配置',
+              '本机配置缺少 ReadyAgent 的切换记录，无法自动恢复官方配置',
             );
           }
           return snapshot;

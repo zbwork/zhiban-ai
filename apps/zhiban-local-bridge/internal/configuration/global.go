@@ -1440,7 +1440,7 @@ func (m *Manager) renderRestore(targetID string, item globalManifest, current fi
 func (m *Manager) renderCodexBlock(gatewayBaseURL string) (string, error) {
 	return codexBlockBegin + "\n" +
 		"[model_providers." + CodexGlobalProviderID + "]\n" +
-		"name = \"Zhiban AI\"\n" +
+		"name = \"ReadyAgent\"\n" +
 		"base_url = " + strconv.Quote(gatewayBaseURL) + "\n" +
 		"wire_api = \"responses\"\n" +
 		"requires_openai_auth = false\n" +

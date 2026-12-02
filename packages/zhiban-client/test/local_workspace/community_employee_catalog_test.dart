@@ -181,7 +181,7 @@ void main() {
     final row = (await store.employees()).single;
     expect(row['id'], id);
     expect(jsonDecode(row['metadata'] as String)['execution_locus'], 'local');
-    expect(jsonDecode(row['metadata'] as String)['local_engine'], 'dsh');
+    expect(jsonDecode(row['metadata'] as String)['local_engine'], 'codex');
   });
   test(
       'legacy official IDs retain storage identity and get stable execution UUIDs',

@@ -360,6 +360,7 @@ func main() {
 	os.Exit(app.Run(context.Background(), arguments, os.Stdin, os.Stdout, os.Stderr, app.Config{
 		BridgeVersion:  bridgeVersion,
 		Community:      community,
+		WorkBuddy:      app.WorkBuddyHandler(detector, configurations),
 		Platform:       platform,
 		Arch:           arch,
 		Detector:       detector,

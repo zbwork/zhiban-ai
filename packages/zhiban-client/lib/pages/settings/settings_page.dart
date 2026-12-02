@@ -392,7 +392,7 @@ class _SettingsProfilePanelState extends ConsumerState<SettingsProfilePanel> {
       context.go(RoutePaths.chat);
     } catch (error) {
       BotToast.showText(
-        text: error is StateError ? error.message.toString() : '打开知办客服失败',
+        text: error is StateError ? error.message.toString() : '打开 ReadyAgent 客服失败',
       );
     } finally {
       closeLoading();
@@ -649,7 +649,7 @@ class _ProfileBody extends ConsumerWidget {
           iconColor: const Color(0xFF25D366),
           iconBackground: const Color(0xFFE8FAEF),
           title: '分享给朋友',
-          subtitle: '邀请好友使用 知办AI',
+          subtitle: '邀请好友使用 ReadyAgent',
           // F29: 桌面弹框（专属邀请码/链接/二维码/海报）；移动端入口在「我的」抽屉，见 mine_drawer.dart。
           onTap: localWorkspace
               ? needsLogin
@@ -679,7 +679,7 @@ class _ProfileBody extends ConsumerWidget {
         iconColor: const Color(0xFFFF8A3D),
         iconBackground: const Color(0xFFFFF1E8),
         title: '关于我们',
-        subtitle: '了解 知办AI 与相关信息',
+        subtitle: '了解 ReadyAgent 与相关信息',
         onTap: () => _showAboutSheet(context),
       ),
     ];
@@ -3651,7 +3651,7 @@ class _AboutPanelState extends State<_AboutPanel> {
       return _AboutHeroSnapshot.fromDeviceInfo(deviceInfo);
     } catch (_) {
       return const _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary: '当前设备信息暂不可用',
         platform: '未知平台',
         deviceName: null,
@@ -3669,7 +3669,7 @@ class _AboutPanelState extends State<_AboutPanel> {
       );
     } catch (error) {
       return _AboutSnapshot(
-        appName: '知办AI',
+        appName: 'ReadyAgent',
         appVersion: '未知版本',
         buildNumber: '--',
       );
@@ -3778,7 +3778,7 @@ class _AboutPanelState extends State<_AboutPanel> {
                           const SizedBox(height: 16),
                           _AboutLinkTile(
                             title: '用户协议',
-                            description: '查看知办AI服务的使用条款。',
+                            description: '查看 ReadyAgent 服务的使用条款。',
                             icon: CupertinoIcons.doc_text,
                             tint: const Color(0xFF2457F5),
                             onTap: () => _openLegalDoc(
@@ -3836,7 +3836,7 @@ class _AboutHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    final displayName = snapshot?.displayName ?? '知办AI';
+    final displayName = snapshot?.displayName ?? 'ReadyAgent';
     final summary = snapshot?.summary ?? '正在读取设备信息';
 
     return Container(
@@ -4019,7 +4019,7 @@ class _AboutHeroSnapshot {
   factory _AboutHeroSnapshot.fromDeviceInfo(BaseDeviceInfo deviceInfo) {
     if (deviceInfo is MacOsDeviceInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary:
             '${deviceInfo.modelName} · ${deviceInfo.computerName} · ${deviceInfo.osRelease}',
         platform: 'macOS',
@@ -4028,7 +4028,7 @@ class _AboutHeroSnapshot {
     }
     if (deviceInfo is WindowsDeviceInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary:
             '${deviceInfo.productName} · ${deviceInfo.computerName} · ${deviceInfo.displayVersion}',
         platform: 'Windows',
@@ -4037,7 +4037,7 @@ class _AboutHeroSnapshot {
     }
     if (deviceInfo is LinuxDeviceInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary: deviceInfo.prettyName,
         platform: 'Linux',
         deviceName: deviceInfo.machineId,
@@ -4045,7 +4045,7 @@ class _AboutHeroSnapshot {
     }
     if (deviceInfo is AndroidDeviceInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary:
             '${deviceInfo.brand} ${deviceInfo.model} · Android ${deviceInfo.version.release}',
         platform: 'Android',
@@ -4054,7 +4054,7 @@ class _AboutHeroSnapshot {
     }
     if (deviceInfo is IosDeviceInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary:
             '${deviceInfo.modelName} · ${deviceInfo.name} · ${deviceInfo.systemVersion}',
         platform: 'iOS',
@@ -4063,7 +4063,7 @@ class _AboutHeroSnapshot {
     }
     if (deviceInfo is WebBrowserInfo) {
       return _AboutHeroSnapshot(
-        displayName: '知办AI',
+        displayName: 'ReadyAgent',
         summary:
             '${deviceInfo.browserName.name} · ${deviceInfo.appVersion ?? '--'}',
         platform: 'Web',
@@ -4071,7 +4071,7 @@ class _AboutHeroSnapshot {
       );
     }
     return const _AboutHeroSnapshot(
-      displayName: '知办AI',
+      displayName: 'ReadyAgent',
       summary: '当前设备信息暂不可用',
       platform: '未知平台',
       deviceName: null,

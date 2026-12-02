@@ -80,7 +80,7 @@ class _ShareInvitePageState extends ConsumerState<ShareInvitePage> {
           ),
           const SizedBox(height: 8),
           const Text(
-            '复制邀请码或链接，分享给好友快速体验知办AI',
+            '复制邀请码或链接，分享给好友快速体验 ReadyAgent',
             style: TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF697386)),
           ),
           const SizedBox(height: 18),
@@ -244,7 +244,7 @@ class _PosterPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       const Text(
-                        '知办AI',
+                        'ReadyAgent',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -264,7 +264,7 @@ class _PosterPreviewCard extends StatelessWidget {
                     ),
                   ),
                   const Text(
-                    '知办AI',
+                    'ReadyAgent',
                     style: TextStyle(
                       fontSize: 34,
                       fontWeight: FontWeight.w800,

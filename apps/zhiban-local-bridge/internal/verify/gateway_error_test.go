@@ -45,8 +45,8 @@ func TestClassifyProbeKeepsTheRelayAnswer(t *testing.T) {
 		},
 		{
 			name: "codex no channel for model", target: TargetCodexCLI,
-			output: "ERROR: unexpected status 503 Service Unavailable: 当前分组 知办AI 下对于模型 gpt-5.6-luna 无可用渠道, url: https://api.airick.cn/v1/responses\n",
-			code:   "LCT-CODEX_CLI-GATEWAY-MODEL_DENIED", detail: "HTTP 503 · 当前分组 知办AI 下对于模型 gpt-5.6-luna 无可用渠道",
+			output: "ERROR: unexpected status 503 Service Unavailable: 当前分组 ReadyAgent 下对于模型 gpt-5.6-luna 无可用渠道, url: https://api.airick.cn/v1/responses\n",
+			code:   "LCT-CODEX_CLI-GATEWAY-MODEL_DENIED", detail: "HTTP 503 · 当前分组 ReadyAgent 下对于模型 gpt-5.6-luna 无可用渠道",
 		},
 		{
 			name: "claude 503", target: TargetClaudeCLI, output: claudeRelayOverloaded,

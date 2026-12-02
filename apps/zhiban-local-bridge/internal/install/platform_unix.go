@@ -62,3 +62,7 @@ func canElevate() bool { return false }
 func pathHeldByAnotherProcess(error) bool { return false }
 
 func waitForPathRelease(string, string) bool { return false }
+
+func (m *Manager) installWorkBuddyUser(context.Context, Asset, string) error {
+	return ErrInvalidManifest
+}

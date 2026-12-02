@@ -25,7 +25,7 @@ class LocalDesktopStatus {
             ? '电脑在线，任务将在电脑上执行'
             : data['reason'] == 'upgrade_required'
                 ? '电脑已在线，请更新电脑端后再派活'
-                : '电脑未在线，请打开电脑端知办AI');
+                : '电脑未在线，请打开电脑端 ReadyAgent');
   }
 }
 

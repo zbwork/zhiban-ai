@@ -30,39 +30,39 @@ class CommunityRuntime {
     throw const LocalModelException('数字员工标识无效，请重新创建该员工');
   }
 
-  Future<Map<String, dynamic>> run({
-    required AiProviderConfig provider,
-    required AiEndpointType protocol,
-    required String apiKey,
-    required String model,
-    required String employee,
-    required String name,
-    required String messageId,
-    required String engine,
-    String? workspace,
-    String permissionMode = 'full',
-    String? skillsDir,
-    List<LocalAttachment> attachments = const [],
-    required String message,
-    required String persona,
-    required String history,
-    required CancelToken cancelToken,
-    required CommunityApproval approve,
-    required void Function(Map<String, dynamic>) onEvent,
-  }) async {
-    final executionEmployee = employeeIdentity(employee);
-    final paths = LocalAgentService.instance.componentPaths;
+  static Future<({Map<String, String> models, String? defaultModel})> officialModels(String engine) async {
+    final process = await _startComponent(['--employee-models', engine]);
+    await process.stdin.close();
+    try {
+      final results = await Future.wait<Object>([
+        process.stdout.transform(utf8.decoder).join(),
+        process.stderr.drain<void>().then((_) => ''),
+        process.exitCode,
+      ]).timeout(const Duration(seconds: 22));
+      if (results[2] == 0) {
+        final data = jsonDecode(results.first as String) as Map;
+        return (models: Map<String, String>.from(data['models'] as Map), defaultModel: data['defaultModel'] as String?);
+      }
+      throw const LocalModelException('无法读取引擎的模型列表，请检查本机引擎版本和登录状态');
+    } finally {
+      process.kill();
+    }
+  }
+
+  static Future<Process> _startComponent(List<String> arguments) async {
+    final paths = LocalAgentService.instance.communityComponentPaths;
     final entry = '${paths['package']}/dist/desktop/community.js';
     if (!File(entry).existsSync() || !File(paths['node']!).existsSync()) {
       throw const LocalModelException('本地运行组件缺失，请重新构建或更新客户端');
     }
-    final support = await getApplicationSupportDirectory();
-    final documents = await getApplicationDocumentsDirectory();
-    final process = await Process.start(paths['node']!, [entry],
+    return Process.start(paths['node']!, [entry, ...arguments],
         includeParentEnvironment: false,
         environment: {
           for (final key in [
-            'HOME',
+            'HOME', 'PATH', 'APPDATA', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR',
+            'OPENAI_API_KEY', 'OPENAI_BASE_URL','ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL',
+            'ANTHROPIC_AUTH_TOKEN','CLAUDE_CODE_OAUTH_TOKEN','HTTP_PROXY','HTTPS_PROXY','NO_PROXY',
+
             'USERPROFILE',
             'SystemRoot',
             'WINDIR',
@@ -79,6 +79,33 @@ class CommunityRuntime {
               key: Platform.environment[key]!,
           'LANG': 'en_US.UTF-8',
         });
+  }
+
+  Future<Map<String, dynamic>> run({
+    required AiProviderConfig? provider,
+    required AiEndpointType protocol,
+    required String apiKey,
+    required String employee,
+    required String name,
+    required String messageId,
+    required String engine,
+    String? cliModel,
+    ({String baseUrl, String apiKey})? claudeRoute,
+    String? workspace,
+    String permissionMode = 'full',
+    String? skillsDir,
+    List<LocalAttachment> attachments = const [],
+    required String message,
+    required String persona,
+    required String history,
+    required CancelToken cancelToken,
+    required CommunityApproval approve,
+    required void Function(Map<String, dynamic>) onEvent,
+  }) async {
+    final executionEmployee = employeeIdentity(employee);
+    final support = await getApplicationSupportDirectory();
+    final documents = await getApplicationDocumentsDirectory();
+    final process = await _startComponent(const []);
     final ready = Completer<void>();
     final result = Completer<Map<String, dynamic>>();
     unawaited(result.future
@@ -142,7 +169,7 @@ class CommunityRuntime {
             if (!ready.isCompleted) ready.complete();
           case 'error':
             final code = input['code'];
-            fail(code == 'local.isolation_unavailable'
+            fail(code == 'local.employee_busy' ? '该员工正在另一个窗口执行，请等待本轮结束' : code == 'local.isolation_unavailable'
                 ? '本地执行隔离组件不可用，请检查运行组件'
                 : code == 'local.model_protocol_mismatch'
                     ? '当前模型协议不支持所选引擎，Codex 需要支持 Responses 的服务商'
@@ -221,11 +248,13 @@ class CommunityRuntime {
                   .toString(),
             }
         ],
-        'model': model,
+        'model': cliModel ?? engine,
+        if (cliModel != null) 'cliModel': cliModel,
+        if (claudeRoute != null) 'claudeRoute': {'baseURL': claudeRoute.baseUrl, 'apiKey': claudeRoute.apiKey},
         'message': message,
         'persona': persona,
         'history': history,
-        'route': {
+        if (provider != null && apiKey.isNotEmpty && protocol == AiEndpointType.openaiCompatible) 'route': {
           'baseURL': provider.baseUrl,
           'apiKey': apiKey,
           'headers': provider.customHeaders,

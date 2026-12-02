@@ -31,14 +31,17 @@ func TestGlobalProbeRunsAnNpmLauncherWithTheNodeOfItsPrefix(t *testing.T) {
 	withNode := filepath.Join(f.home, ".nvm", "versions", "node", "v24.0.0")
 	write(filepath.Join(withNode, "bin", "node"), "#!/bin/sh\nexit 0\n")
 	launcher := filepath.Join(withNode, "lib", "node_modules", "@openai", "codex", "bin", "codex.js")
-	write(launcher, "#!/usr/bin/env node\n")
+	// Only the fixture prefix Node succeeds. A real system Node should
+	// reject the fixture even when installed on the machine running this test.
+	const script = "#!/usr/bin/env node\nprocess.exit(1);\n"
+	write(launcher, script)
 	if err := f.manager.probeGlobal(context.Background(), Installation{TargetID: TargetCodexCLI, Executable: launcher}); err != nil {
 		t.Fatalf("probeGlobal(npm launcher with prefix node) error = %v", err)
 	}
 
-	// No node anywhere the Bridge can find: the probe still fails closed.
+	// Without the fixture prefix, both a missing Node and a system Node fail.
 	orphan := filepath.Join(f.home, ".npm-global", "lib", "node_modules", "@openai", "codex", "bin", "codex.js")
-	write(orphan, "#!/usr/bin/env node\n")
+	write(orphan, script)
 	if err := f.manager.probeGlobal(context.Background(), Installation{TargetID: TargetCodexCLI, Executable: orphan}); !errors.Is(err, ErrValidationFailed) {
 		t.Fatalf("probeGlobal(npm launcher without node) error = %v", err)
 	}

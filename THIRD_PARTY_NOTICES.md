@@ -17,7 +17,7 @@
 
 ## 本地运行时技能渲染组件（2026-11-29 新增，macOS arm64 已验证）
 
-本地 Agent 运行时为 HTML 幻灯片导出、截图和 PDF 合并新增以下组件，随 `local-agent/<arch>/dsh-runtime` 分发。版本由 `services/dsh-runtime/package-lock.json`、`scripts/skill-python-requirements.txt` 与 `scripts/prepare-skill-browser.py`（固定 SHA-256）确定。
+本地 Agent 运行时为 HTML 幻灯片导出、截图和 PDF 合并新增以下组件，随 `local-agent/<arch>/community-runtime` 分发。版本由 `services/community-runtime/package-lock.json`、`scripts/skill-python-requirements.txt` 与 `scripts/prepare-skill-browser.py`（固定 SHA-256）确定。
 
 | 组件及版本 | 公开来源 | 许可证 | 分发位置 | 须保留的声明 |
 |---|---|---|---|---|
@@ -48787,6 +48787,6 @@ SOFTWARE.
 
 ## 本地技能 Python 运行时（2026-11-29）
 
-构建脚本 `services/dsh-runtime/scripts/prepare-skill-python.py` 使用 uv 安装 CPython 3.12.12 standalone 发行版，并按 `skill-python-requirements.txt` 锁定 Python 依赖。解释器自带许可证和各包的 `.dist-info/licenses` 随完整目录保留，禁止在打包时丢弃。PyMuPDF / MuPDF 使用其上游 AGPL / 商业双许可条款；其他依赖以各包自带许可证为准。该目录不提交源码仓库。
+构建脚本 `services/community-runtime/scripts/prepare-skill-python.py` 使用 uv 安装 CPython 3.12.12 standalone 发行版，并按 `skill-python-requirements.txt` 锁定 Python 依赖。解释器自带许可证和各包的 `.dist-info/licenses` 随完整目录保留，禁止在打包时丢弃。PyMuPDF / MuPDF 使用其上游 AGPL / 商业双许可条款；其他依赖以各包自带许可证为准。该目录不提交源码仓库。
 
 本机 Microsoft Office 字体与 LibreOffice 仅在已安装时被调用，不随技能运行时复制或分发。当前实际验证平台是 macOS arm64；其他平台须单独构建并验证其依赖制品。

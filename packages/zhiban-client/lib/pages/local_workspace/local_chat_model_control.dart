@@ -1,28 +1,18 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:zhiban_ui/zhiban_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import '../../routes/route_paths.dart';
-import '../../services/conversation_models.dart';
 import '../chat/widgets/local_agent_controls.dart'
     show
         AgentControlButton,
-        conversationModelIcon,
-        conversationModelPlatform,
         permissionLabels,
         localWarningColor,
         localPermissionMenuItems,
         FullLocalAccessDialog;
-import '../chat/widgets/model_picker_content.dart';
-import '../model_service/providers/model_service_providers.dart';
-import 'local_chat_models.dart';
 import 'services/local_workspace_store.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:bot_toast/bot_toast.dart';
 
-class LocalChatModelControl extends ConsumerWidget {
+class LocalChatModelControl extends StatelessWidget {
   const LocalChatModelControl({
     super.key,
     required this.employee,
@@ -30,11 +20,12 @@ class LocalChatModelControl extends ConsumerWidget {
     this.onWorkspace,
     this.onUpload,
     this.onSkills,
+    this.modelPicker,
     this.skillsOpen = false,
     required this.permissionMode,
     required this.onPermission,
-    required this.onSelect,
   });
+  final Widget? modelPicker;
   final VoidCallback? onUpload;
   final VoidCallback? onSkills;
   final bool skillsOpen;
@@ -43,24 +34,9 @@ class LocalChatModelControl extends ConsumerWidget {
   final String permissionMode;
   final Future<void> Function(String mode) onPermission;
   final Future<void> Function(String path)? onWorkspace;
-  final Future<void> Function(String provider, String model) onSelect;
-
-  Future<ConversationModelState> _models(WidgetRef ref) async {
-    return ConversationModelState(
-      selected: jsonEncode([employee['provider_id'], employee['model_id']]),
-      models: await ref.read(localChatModelsProvider.future),
-    );
-  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final providers = ref.watch(modelProvidersProvider).value ?? [];
-    final provider = providers
-        .where((p) => p.id == employee['provider_id'] && p.enabled)
-        .firstOrNull;
-    final model = provider?.models
-        .where((m) => m.modelId == employee['model_id'] && m.enabled)
-        .firstOrNull;
+  Widget build(BuildContext context) {
     final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
     final workspace = meta['workspace'] as String?;
     final controls = <Widget>[
@@ -191,118 +167,21 @@ class LocalChatModelControl extends ConsumerWidget {
           icon: CupertinoIcons.square_stack_3d_up,
           onPressed: onSkills,
         ),
-      AgentControlButton(
-        flat: true,
-        trailingIcon: CupertinoIcons.chevron_right,
-        key: const ValueKey('local-chat-model-button'),
-        label: model?.displayName ?? '选择模型',
-        icon: CupertinoIcons.sparkles,
-        leading: model == null
-            ? null
-            : conversationModelIcon(context, model.modelId, size: 22),
-        onPressed: busy
-            ? null
-            : () async {
-                final overlay =
-                    Overlay.of(context).context.findRenderObject() as RenderBox;
-                final button = context.findRenderObject() as RenderBox;
-                final position = button.localToGlobal(
-                  Offset.zero,
-                  ancestor: overlay,
-                );
-                final maxHeight = (overlay.size.height - 40).clamp(
-                  0.0,
-                  616.0,
-                );
-                final height = (overlay.size.height - 44).clamp(
-                  0.0,
-                  maxHeight,
-                );
-                final y = (position.dy - height - 8).clamp(
-                  8.0,
-                  overlay.size.height - 80,
-                );
-                final width = 440.0.clamp(0.0, overlay.size.width - 32);
-                final state = await _models(ref);
-                if (!context.mounted) return;
-                final picked = await showMenu<String>(
-                  context: context,
-                  constraints: BoxConstraints(
-                    minWidth: width,
-                    maxWidth: width,
-                    maxHeight: maxHeight,
-                  ),
-                  position: RelativeRect.fromLTRB(
-                    position.dx,
-                    y,
-                    overlay.size.width - position.dx - button.size.width,
-                    overlay.size.height - y,
-                  ),
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(
-                      color: UiFieldStyle.enabledBorderColor(
-                        Theme.of(context).colorScheme,
-                      ),
-                    ),
-                  ),
-                  color: Theme.of(context).colorScheme.surface,
-                  items: [
-                    ModelPickerEntry(
-                      height: (overlay.size.height - 56).clamp(
-                        0.0,
-                        600.0,
-                      ),
-                      models: state.models,
-                      selected: state.selected,
-                      error: '',
-                      modelIcon: (id) {
-                        final option =
-                            state.models.where((m) => m.id == id).firstOrNull;
-                        return conversationModelIcon(
-                          context,
-                          option?.modelId ?? id,
-                        );
-                      },
-                      platform: (m) => conversationModelPlatform(context, m),
-                      onRefresh: () => _models(ref),
-                    ),
-                  ],
-                );
-                if (picked == null || !context.mounted) return;
-                if (picked == '@settings') {
-                  context.go(RoutePaths.modelService);
-                  return;
-                }
-                final selected =
-                    state.models.where((m) => m.id == picked).firstOrNull;
-                if (selected != null) {
-                  await onSelect(selected.providerId, selected.modelId);
-                }
-              },
-      ),
     ];
+    final tools = Wrap(
+      spacing: 2,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: controls,
+    );
+    if (modelPicker == null) return tools;
     return LayoutBuilder(builder: (context, constraints) {
-      if (constraints.maxWidth < 520) {
-        return Wrap(
-            spacing: 2,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: controls);
-      }
-      return Row(children: [
-        Expanded(
-            child: Wrap(
-                spacing: 2,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: controls.sublist(0, controls.length - 1))),
-        const SizedBox(width: 8),
-        ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: controls.last),
-      ]);
+      final picker = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: constraints.maxWidth.clamp(0, 175).toDouble()),
+        child: modelPicker!,
+      );
+      if (constraints.maxWidth < 480) return Wrap(children: [...controls, picker]);
+      return Row(children: [Expanded(child: tools), picker]);
     });
   }
 }

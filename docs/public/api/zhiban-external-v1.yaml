@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: 知办AI External API
+  title: ReadyAgent External API
   version: v1
   description: |
-    外部系统通过 API Key (`ek_`)、接入方 Agent 服务通过 Session Token (`st_`)，或 H5 应用后端通过应用 OAuth JWT (`eyJ...`) 调用知办AI 的对外接口。
+    外部系统通过 API Key (`ek_`)、接入方 Agent 服务通过 Session Token (`st_`)，或 H5 应用后端通过应用 OAuth JWT (`eyJ...`) 调用 ReadyAgent 的对外接口。
 
     - 鉴权: `Authorization: Bearer <token>`
     - 路径前缀: `/api/external/v1/*`
@@ -32,7 +32,7 @@ tags:
   - name: org
     description: 组织架构同步（成员 / 部门 / 职位 CRUD + 增量查询 + webhook 通知）
   - name: notification
-    description: 系统通知（触发目标知办用户与指定知办数字员工的对话通知）
+    description: 系统通知（触发目标 ReadyAgent 用户与指定 ReadyAgent 数字员工的对话通知）
   - name: chat
     description: 主动发送聊天消息（按 EMP 标准向目标数字员工直聊写入结构化消息）
   - name: audit
@@ -127,9 +127,9 @@ paths:
 
   /api/external/v1/auth/introspect:
     post:
-      summary: 解码并校验知办用户登录 token
+      summary: 解码并校验 ReadyAgent 用户登录 token
       description: |
-        业务方系统间调用时，被调用方系统后端用自己的租户 API Key 调本接口，校验调用方透传的知办用户登录 token。
+        业务方系统间调用时，被调用方系统后端用自己的租户 API Key 调本接口，校验调用方透传的 ReadyAgent 用户登录 token。
 
         - 需要 `tenant.auth.introspect` scope
         - 只接受 `ek_` API Key，不接受 `st_`
@@ -955,16 +955,16 @@ paths:
   # ============================================================================
   /api/external/v1/notifications/agent-conversation:
     post:
-      summary: 发送知办数字员工对话通知
+      summary: 发送 ReadyAgent 数字员工对话通知
       description: |
-        外部系统向当前租户内的目标知办用户发送一条即时通知。通知不会写入聊天记录；桌面端弹出 `title` / `description`，点击进入对应会话。
+        外部系统向当前租户内的目标 ReadyAgent 用户发送一条即时通知。通知不会写入聊天记录；桌面端弹出 `title` / `description`，点击进入对应会话。
 
         - 使用 API Key (`ek_`) 调用；不接受管理员 JWT。
         - 需要 `tenant.notification.write` scope。
-        - `user_id` 是目标知办用户账号 ID，值为知办平台稳定 UUID，必须是当前租户有效成员；已删除的 `account_uuid` / `user_uuid` 会返回 HTTP `400` 。
-        - `agent_id` 是知办数字员工 ID，值为知办平台稳定 UUID，必须对目标知办用户可见；已删除的 `agent_uuid` 会返回 HTTP `400` 。
-        - `user_id + agent_id` 对应目标知办用户与知办数字员工的一条直聊会话；服务端会准备或复用该 conversation，并在响应里返回 `conversation_id`。
-        - 不支持外部 URL 跳转；点击通知固定进入知办AI内的知办数字员工对话。
+        - `user_id` 是目标 ReadyAgent 用户账号 ID，值为 ReadyAgent 平台稳定 UUID，必须是当前租户有效成员；已删除的 `account_uuid` / `user_uuid` 会返回 HTTP `400` 。
+        - `agent_id` 是 ReadyAgent 数字员工 ID，值为 ReadyAgent 平台稳定 UUID，必须对目标 ReadyAgent 用户可见；已删除的 `agent_uuid` 会返回 HTTP `400` 。
+        - `user_id + agent_id` 对应目标 ReadyAgent 用户与 ReadyAgent 数字员工的一条直聊会话；服务端会准备或复用该 conversation，并在响应里返回 `conversation_id`。
+        - 不支持外部 URL 跳转；点击通知固定进入 ReadyAgent 内的 ReadyAgent 数字员工对话。
       tags: [notification]
       security:
         - apiKey: [tenant.notification.write]
@@ -997,7 +997,7 @@ paths:
     post:
       summary: 主动发送数字员工聊天消息
       description: |
-        外部系统或外部 Agent 服务按 EMP 标准向目标知办用户与指定数字员工的直聊会话写入一条结构化 Agent 消息。
+        外部系统或外部 Agent 服务按 EMP 标准向目标 ReadyAgent 用户与指定数字员工的直聊会话写入一条结构化 Agent 消息。
 
         - 使用 API Key (`ek_`) 调用；不接受管理员 JWT。
         - 需要 `tenant.chat.message.write` scope。
@@ -1298,7 +1298,7 @@ components:
           description: ID Token 的预期签发方，必须与 iss 完全一致。
         authorization_endpoint:
           type: string
-          description: 知办AI 客户端内部使用的应用启动 URI 模板；对方应用后端不要直接调用。
+          description: ReadyAgent 客户端内部使用的应用启动 URI 模板；对方应用后端不要直接调用。
         token_endpoint:
           type: string
           format: uri
@@ -1358,7 +1358,7 @@ components:
       properties:
         token:
           type: string
-          description: 知办用户登录 access token。
+          description: ReadyAgent 用户登录 access token。
 
     TokenIntrospectionResult:
       type: object
@@ -1839,11 +1839,11 @@ components:
         user_id:
           type: string
           format: uuid
-          description: 目标知办用户账号 ID；来自 ZAP instances/sessions 用户上下文或组织与人员 API account_id，必须是当前租户有效成员。
+          description: 目标 ReadyAgent 用户账号 ID；来自 ZAP instances/sessions 用户上下文或组织与人员 API account_id，必须是当前租户有效成员。
         agent_id:
           type: string
           format: uuid
-          description: 知办数字员工 ID，值为知办平台稳定 UUID；来自 ZAP agents 同步配置或 instances 的 digital_employee_uuid，必须对目标知办用户可见。
+          description: ReadyAgent 数字员工 ID，值为 ReadyAgent 平台稳定 UUID；来自 ZAP agents 同步配置或 instances 的 digital_employee_uuid，必须对目标 ReadyAgent 用户可见。
         title:
           type: string
           minLength: 1
@@ -1900,11 +1900,11 @@ components:
         user_id:
           type: string
           format: uuid
-          description: 目标知办用户账号 ID，必须是当前租户 active 成员。
+          description: 目标 ReadyAgent 用户账号 ID，必须是当前租户 active 成员。
         agent_id:
           type: string
           format: uuid
-          description: 知办数字员工 ID，必须属于当前租户并对目标用户可见。
+          description: ReadyAgent 数字员工 ID，必须属于当前租户并对目标用户可见。
     AgentChatMessageBody:
       type: object
       additionalProperties: false

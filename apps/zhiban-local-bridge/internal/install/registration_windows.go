@@ -39,7 +39,7 @@ type windowsPackageRegistration struct {
 }
 
 func preparePackageRegistration(ctx context.Context, report *operation.Reporter, asset Asset, path, mode string) (packageRegistration, error) {
-	if asset.PlatformName() != PlatformWindows || !asset.IsBundle() {
+	if asset.PlatformName() != PlatformWindows || asset.Primary().Layout != LayoutMSIX {
 		return nil, nil
 	}
 	if !canElevate() {

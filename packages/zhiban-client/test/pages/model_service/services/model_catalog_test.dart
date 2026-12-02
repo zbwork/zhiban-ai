@@ -14,7 +14,7 @@ void main() {
 
       final provider = catalog.providers.first;
       expect(provider.id, 'beebridge');
-      expect(provider.name, 'BeeBridge');
+      expect(provider.name, '蜂桥 BeeBridge');
       expect(provider.endpointType, AiEndpointType.openaiCompatible);
       expect(provider.baseUrl, 'https://api.airick.cn/v1');
       expect(provider.defaultFirst, isTrue);

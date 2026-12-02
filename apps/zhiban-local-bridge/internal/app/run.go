@@ -63,6 +63,7 @@ type VerifyManager interface {
 }
 
 type Config struct {
+	WorkBuddy      rpc.WorkBuddyFunc
 	Community      *credential.CommunityManager
 	BridgeVersion  string
 	Platform       string
@@ -143,6 +144,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		},
 	}
 	if config.Community != nil {
+		rpcConfig.WorkBuddy = config.WorkBuddy
 		rpcConfig.BYOKSettings = func(ctx context.Context, params credential.BYOKSettings) (any, error) {
 			return config.Community.Settings(ctx, params)
 		}

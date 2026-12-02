@@ -953,7 +953,7 @@ func (m *Manager) render(targetID string, profile GatewayProfile) ([]byte, error
 		content := "# Managed by Zhiban AI. Changes are detected and never overwritten silently.\n" +
 			"model_provider = \"zhiban_ai_managed\"\n" + modelLine + "\n" +
 			"[model_providers.zhiban_ai_managed]\n" +
-			"name = \"Zhiban AI\"\n" +
+			"name = \"ReadyAgent\"\n" +
 			"base_url = " + strconv.Quote(gatewayBaseURL) + "\n" +
 			"wire_api = \"responses\"\n\n" +
 			"[model_providers.zhiban_ai_managed.auth]\n" +

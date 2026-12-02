@@ -277,7 +277,7 @@ func Suggestions(errorCode string) []string {
 		return []string{"重新检测", "上传详细诊断并联系支持"}
 	case "INSTALL-RUNNING_CHECK_FAILED":
 		// 不是"正在运行"：是知办没能确认它有没有在运行（枚举进程超时或被安全软件拦）。
-		return []string{"知办没能确认这个应用是否正在运行，不是发现了占用", "稍后重试；反复出现请上传详细诊断并联系支持"}
+		return []string{"ReadyAgent 没能确认这个应用是否正在运行，不是发现了占用", "稍后重试；反复出现请上传详细诊断并联系支持"}
 	case "INSTALL-ALREADY_INSTALLED", "INSTALL-NOT_REPAIRABLE":
 		return []string{"重新检测"}
 	case "INSTALL-REQUIREMENTS_UNMET", "INSTALL-UNSUPPORTED_ARCH":
@@ -289,26 +289,26 @@ func Suggestions(errorCode string) []string {
 		return []string{"点「一键修复」重新接入设备授权"}
 	case "AUTH-INSUFFICIENT_CREDIT":
 		// 设备授权是好的，重新接入没用（2026-09-20 生产：欠费用户被提示"一键修复"，越点越糊涂）。
-		return []string{"积分已用完，知办暂停了本地开发工具的模型服务", "在知办「设置 → 套餐与积分」充值（成员请联系企业管理员），到账后点「重新检测」即可恢复，不需要重新接入"}
+		return []string{"积分已用完，ReadyAgent 暂停了本地开发工具的模型服务", "在 ReadyAgent「设置 → 套餐与积分」充值（成员请联系企业管理员），到账后点「重新检测」即可恢复，不需要重新接入"}
 	case "AUTH-MEMBER_KEY_DISABLED":
 		return []string{"你的模型服务已被停用，设备授权本身没有问题，重新接入没用", "请联系企业管理员确认成员状态，恢复后点「重新检测」"}
 	case "AUTH-TOKEN_EXPIRED":
-		return []string{"重新启动并完成验证", "必要时重新登录知办"}
+		return []string{"重新启动并完成验证", "必要时重新登录 ReadyAgent"}
 	case "AUTH-SCOPE_DENIED":
 		return []string{"联系管理员开通对应权益"}
 	case "GATEWAY-PROXY_INTERFERENCE":
-		return []string{"点「一键修复」为知办中转站设置代理例外", "重开 Codex 桌面端，终端请新开窗口"}
+		return []string{"点「一键修复」为 ReadyAgent 中转站设置代理例外", "重开 Codex 桌面端，终端请新开窗口"}
 	case "GATEWAY-PROXY_DIVERTED":
 		// 知办不替用户关代理、不改代理软件的配置：TUN 下只有代理软件自己的规则管用。
 		return []string{
-			"工具请求知办中转站失败，可能受代理软件分流影响（知办自己的直连探测成功，但不证明工具的代理线路一定失败）",
+			"工具请求 ReadyAgent 中转站失败，可能受代理软件分流影响（ReadyAgent 自己的直连探测成功，但不证明工具的代理线路一定失败）",
 			"在代理软件里把 airick.cn 设为直连，规则行：DOMAIN-SUFFIX,airick.cn,DIRECT（要排在按进程名分流的规则之前）",
 			"或暂时关闭代理软件的 TUN / 增强模式（全局模式请切回规则模式），再点「重新检测」",
 		}
 	case "GATEWAY-UNREACHABLE":
 		return []string{"检查网络后重试"}
 	case "GATEWAY-UPSTREAM_UNAVAILABLE":
-		return []string{"知办中转站暂时不可用，不是本机问题，稍后点「重新检测」", "持续出现请把「中转站返回」内容发给支持"}
+		return []string{"ReadyAgent 中转站暂时不可用，不是本机问题，稍后点「重新检测」", "持续出现请把「中转站返回」内容发给支持"}
 	case "GATEWAY-MODEL_DENIED":
 		// 多半是用户在工具里选了自己分组没开放的模型（2026-09-17 真机）。
 		return []string{"在工具里换一个模型再试", "仍不行请把「中转站返回」内容发给支持"}
@@ -321,9 +321,9 @@ func Suggestions(errorCode string) []string {
 	case "LAUNCH-PROJECT_PERMISSION_DENIED":
 		return []string{"重新选择项目目录"}
 	case "CONFIG-CONFLICT":
-		return []string{"确认是否手动改过知办隔离配置", "移除知办接入后重新接入"}
+		return []string{"确认是否手动改过 ReadyAgent 隔离配置", "移除 ReadyAgent 接入后重新接入"}
 	case "VERIFY-NOT_CONFIGURED":
-		return []string{"先执行一键接入知办"}
+		return []string{"先执行一键接入 ReadyAgent"}
 	case "VERIFY-INSTALLATION_CHANGED":
 		return []string{"重新检测后再验证"}
 	case "DETECT-MULTIPLE_INSTALLS":

@@ -18,7 +18,9 @@ void main() {
   });
 
   test('M3 · 四个 target 按厂商 / 形态分组,桌面端映射到同厂商 CLI 的授权', () {
-    expect(LocalCodingTarget.values.length, 4);
+    expect(LocalCodingTarget.profileTargets.length, 4);
+    expect(LocalCodingVendor.workBuddy.targets, [LocalCodingTarget.workBuddyDesktop]);
+    expect(LocalCodingTarget.parse('workbuddy_desktop'), LocalCodingTarget.workBuddyDesktop);
     expect(LocalCodingVendor.codex.targets,
         [LocalCodingTarget.codexCli, LocalCodingTarget.codexDesktop]);
     expect(LocalCodingVendor.claude.targets,

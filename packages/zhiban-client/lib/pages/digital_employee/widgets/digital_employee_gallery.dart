@@ -38,6 +38,7 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
     this.filterTrailing,
     this.localCatalog,
     this.localPlatformCard,
+    this.builtinEngineControl,
     this.onLocalCreate,
     this.onLocalEdit,
     this.onLocalDelete,
@@ -71,6 +72,7 @@ class OpenClawDigitalEmployeeGallery extends ConsumerStatefulWidget {
   final Widget? filterTrailing;
   final DigitalEmployeeCatalog? localCatalog;
   final Widget? localPlatformCard;
+  final Widget? builtinEngineControl;
   final Future<void> Function()? onLocalCreate;
   final Future<void> Function(AgentItem)? onLocalEdit;
   final Future<void> Function(AgentItem)? onLocalDelete;
@@ -614,6 +616,7 @@ class OpenClawDigitalEmployeeGalleryState
               AgentDetailContent(
                 agent: agent,
                 sourceLabel: sourceLabel,
+                localEngineControl: agent.isDefault ? widget.builtinEngineControl : null,
                 chatLabel:
                     publicTemplate ? '添加到当前服务器' : widget.detailActionLabel,
                 onChat: () {

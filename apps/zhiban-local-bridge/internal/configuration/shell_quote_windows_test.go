@@ -11,7 +11,7 @@ import (
 // must be double-quoted; POSIX single quotes are taken literally there.
 func TestShellQuoteWindowsUsesCmdDoubleQuotes(t *testing.T) {
 	t.Parallel()
-	helper := `C:\Program Files\知办AI\zhiban-local-bridge.exe`
+	helper := `C:\Program Files\ReadyAgent\zhiban-local-bridge.exe`
 	got, err := shellQuote(helper)
 	if err != nil || got != `"`+helper+`"` {
 		t.Fatalf("shellQuote(%q) = %q, %v", helper, got, err)

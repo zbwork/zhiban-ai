@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+from community_agent_bundle import check_community_bundle, compile_community, copy_community_assets
+
 SELF_CHECK_TIMEOUT_SECONDS = int(os.environ.get("LOCAL_AGENT_SELF_CHECK_TIMEOUT_SECONDS", "120"))
 
 NODE_VERSION = "24.19.0"
@@ -19,7 +21,7 @@ NODE_HASHES = {
     "x64": "d1b5e999db158c62fe8f7267a4476b035d8bd93b1a605bac24a3f0dd166e3316",
 }
 APP = Path(__file__).resolve().parents[1]
-PACKAGE = APP.parents[1] / "services/dsh-runtime"
+PACKAGE = APP.parents[1] / "services/community-runtime"
 
 
 def run(argv, **kwargs):
@@ -47,22 +49,6 @@ def target_architectures(environment, machine):
     return sorted({mapping[value] for value in requested})
 
 
-def prune_pty_prebuilds(helper, arch):
-    if arch not in NODE_HASHES:
-        raise RuntimeError("unsupported node-pty architecture")
-    prebuilds = helper / "node_modules/node-pty/prebuilds"
-    target = prebuilds / f"darwin-{arch}"
-    for name in ["pty.node", "spawn-helper"]:
-        if not (target / name).is_file():
-            raise RuntimeError(f"Missing target node-pty prebuild: {target / name}")
-    for candidate in prebuilds.iterdir():
-        if candidate.name != target.name:
-            if candidate.is_symlink() or candidate.is_file():
-                candidate.unlink()
-            else:
-                shutil.rmtree(candidate)
-
-
 def bundle_arch(arch, destination, package=PACKAGE):
     cache = APP / "build/local-agent-bundle" / arch
     cache.mkdir(parents=True, exist_ok=True)
@@ -85,7 +71,7 @@ def bundle_arch(arch, destination, package=PACKAGE):
     env = {**os.environ, "PATH": str(node.parent) + ":/usr/bin:/bin:/usr/sbin:/sbin"}
     lock = digest(package / "package-lock.json")
     dependencies = cache / ("dependencies-" + lock[:20])
-    if not (dependencies / ".complete").exists() or not (dependencies / "node_modules/typescript/bin/tsc").is_file():
+    if not (dependencies / ".complete").exists() or not (dependencies / "node_modules" / "esbuild/package.json").is_file():
         dependencies.mkdir(exist_ok=True)
         for name in ["package.json", "package-lock.json"]:
             shutil.copy2(package / name, dependencies / name)
@@ -94,11 +80,7 @@ def bundle_arch(arch, destination, package=PACKAGE):
     # Compile in an isolated directory: incremental Xcode builds do not mutate a developer's node_modules/dist.
     with tempfile.TemporaryDirectory(prefix="assembly-", dir=cache) as work:
         work = Path(work)
-        for name in ["package.json", "tsconfig.json", "tsconfig.build.json"]:
-            shutil.copy2(package / name, work / name)
-        shutil.copytree(package / "src", work / "src")
-        (work / "node_modules").symlink_to(dependencies / "node_modules", target_is_directory=True)
-        run([node, dependencies / "node_modules/typescript/bin/tsc", "-p", work / "tsconfig.build.json"], cwd=work, env=env)
+        compile_community(node, dependencies, package, work / "dist", env)
         production = cache / ("production-" + lock[:20])
         if not (production / ".complete").exists():
             production.mkdir(exist_ok=True)
@@ -116,24 +98,22 @@ def bundle_arch(arch, destination, package=PACKAGE):
             for name in ["npm", "npx"]:
                 (stage / "node/bin" / name).symlink_to(f"../lib/node_modules/npm/bin/{name}-cli.js")
             shutil.copy2(node_root / "LICENSE", stage / "node/LICENSE")
-            helper = stage / "dsh-runtime"
+            helper = stage / "community-runtime"
             helper.mkdir()
             shutil.copy2(package / "package.json", helper / "package.json")
             shutil.copy2(package / "package-lock.json", helper / "package-lock.json")
             shutil.copytree(work / "dist", helper / "dist")
-            shutil.copytree(package / "assets", helper / "assets")
+            copy_community_assets(package / "assets", helper / "assets")
             skill_python = PACKAGE / "native" / f"python-darwin-{arch}"
             if not skill_python.is_dir():
-                raise RuntimeError(f"Missing {arch} skill Python. Run services/dsh-runtime/scripts/prepare-skill-python.py on that architecture first.")
+                raise RuntimeError(f"Missing {arch} skill Python. Run services/community-runtime/scripts/prepare-skill-python.py on that architecture first.")
             shutil.copytree(skill_python, helper / "native" / skill_python.name, symlinks=True)
             # Skill rendering (HTML decks, screenshots, PDF) uses Playwright's pinned headless shell.
             skill_browser = PACKAGE / "native" / f"ms-playwright-darwin-{arch}"
             if not (skill_browser / "chromium_headless_shell-1243" / "INSTALLATION_COMPLETE").is_file():
-                raise RuntimeError(f"Missing {arch} skill browser. Run services/dsh-runtime/scripts/prepare-skill-browser.py --platform darwin --arch {arch} first.")
+                raise RuntimeError(f"Missing {arch} skill browser. Run services/community-runtime/scripts/prepare-skill-browser.py --platform darwin --arch {arch} first.")
             shutil.copytree(skill_browser, helper / "native" / skill_browser.name, symlinks=True)
             shutil.copytree(production / "node_modules", helper / "node_modules", symlinks=True)
-            prune_pty_prebuilds(helper, arch)
-            run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-O", "-target", f"{'arm64' if arch == 'arm64' else 'x86_64'}-apple-macosx13.0", helper / "assets/bridge/local-media.swift", "-o", helper / "assets/bridge/local-media"])
             # Source maps are development diagnostics, not runtime dependencies. Preserve all package licenses.
             for source_map in helper.rglob("*.map"):
                 source_map.unlink()
@@ -147,30 +127,9 @@ def bundle_arch(arch, destination, package=PACKAGE):
                             native.append(candidate)
             for binary in sorted(native, key=lambda path: len(path.parts), reverse=True):
                 run(["/usr/bin/codesign", "--force", "--sign", identity, "--options", "0" if identity == "-" else "runtime", "--entitlements", APP / "macos/Runner/LocalAgent.entitlements", binary])
-            # Rosetta must translate this exact signed executable before a confined child
-            # can start it. This build-only --version check uses no account or user config.
-            # Runtime execution still has to pass the unchanged OS-confined probe below.
-            if arch == "x64" and platform.machine() in ["arm64", "aarch64"]:
-                binary = helper / "node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex"
-                with tempfile.TemporaryDirectory(prefix="codex-rosetta-version-") as probe_home:
-                    version = subprocess.check_output([binary, "--version"], cwd=probe_home,
-                        env={"PATH": env["PATH"], "HOME": probe_home, "TMPDIR": probe_home},
-                        stdin=subprocess.DEVNULL, timeout=90, text=True).strip()
-                    if version != "codex-cli 0.172.0":
-                        raise RuntimeError("Pinned Intel Codex version mismatch")
             # The worker must resolve its imports with only bundled production dependencies.
-            report = json.loads(subprocess.check_output([stage / "node/bin/node", helper / "dist/desktop/main.js", "--self-check"], cwd=helper, env=env, stdin=subprocess.DEVNULL, timeout=SELF_CHECK_TIMEOUT_SECONDS))
-            if not all(report["checks"].get(key) for key in ["node", "engine", "office", "isolation", "codex"]):
-                raise RuntimeError(f"Packaged {arch} runtime failed component/isolation probes: {report['checks']}")
-            # Load and exercise the retained native addon, not just its JS entrypoint.
-            run([stage / "node/bin/node", "-e", """
-const p = require('node-pty').spawn('/bin/sh', ['-c', 'printf pty-architecture-ok'], {env: {PATH:'/usr/bin:/bin'}});
-let output = '';
-p.onData(data => output += data);
-const timer = setTimeout(() => process.exit(2), 10000);
-p.onExit(({exitCode}) => { clearTimeout(timer); process.exit(exitCode === 0 && output.includes('pty-architecture-ok') ? 0 : 1); });
-"""], cwd=helper, env=env, stdin=subprocess.DEVNULL, timeout=20)
-            manifest = {"version": 1, "node": NODE_VERSION, "platform": "darwin", "arch": arch, "lock_sha256": lock, "dsh": "0.2.2-rc.5", "codex_app_server": "0.172.0" if report["checks"].get("codex") else None}
+            checks = check_community_bundle(stage / "node/bin/node", helper, env, SELF_CHECK_TIMEOUT_SECONDS)
+            manifest = {"version": 1, "platform": "darwin", "arch": arch, "node": NODE_VERSION, "lock_sha256": lock, "checks": checks}
             (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
             # Only this script's dedicated generated subtree is replaced.
             if destination.exists():
@@ -215,7 +174,7 @@ def main():
         # Freeze source once so concurrent edits cannot produce different code per ABI.
         with tempfile.TemporaryDirectory(prefix="local-agent-source-") as snapshot:
             snapshot = Path(snapshot)
-            for name in ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json"]:
+            for name in ["package.json", "package-lock.json"]:
                 shutil.copy2(PACKAGE / name, snapshot / name)
             for name in ["src", "assets"]:
                 shutil.copytree(PACKAGE / name, snapshot / name)

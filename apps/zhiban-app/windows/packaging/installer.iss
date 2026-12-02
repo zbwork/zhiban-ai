@@ -1,14 +1,14 @@
-; F18 桌面更新 · 知办AI Windows 安装器（Inno Setup）。
+; F18 桌面更新 · ReadyAgent Windows 安装器（Inno Setup）。
 ;
 ; 用法（在 Windows 上，已装 Inno Setup 6）：
 ;   iscc /DMyAppVersion=1.0.0 installer.iss
-;   产出：Output\ZhiBanAI_Community_1.0.0_windows_x64.exe
+;   产出：Output\ReadyAgent_Community_1.0.0_windows_x64.exe
 ;
 ; 该安装器由 WinSparkle 在检测到更新后下载并运行，完成自动更新。
 ; 默认从 ..\..\build\windows\x64\runner\Release 取 flutter build windows --release 的产物。
 ; 可用 /DMySourceDir=<目录> 覆盖产物路径。
 ;
-; 版本号默认自动从已构建的 ZhiBanAI.exe 读取（含构建号，如 1.0.0.10008），GUI 点 Compile
+; 版本号默认自动从已构建的 ReadyAgent.exe 读取（含构建号，如 1.0.0.10008），GUI 点 Compile
 ; 也能拿到真实版本；如需自定义版本字符串：iscc /DMyAppVersion=1.0.1 installer.iss
 
 #ifndef MySourceDir
@@ -27,7 +27,11 @@
   #error 缺少 Release VC++ 运行库，请重新运行 flutter build windows --release；运行库必须随应用分发
 #endif
 
-#if !FileExists(MySourceDir + "\local-agent\manifest.json") || !FileExists(MySourceDir + "\local-agent\node\node.exe") || !FileExists(MySourceDir + "\local-agent\dsh-runtime\native\zhiban-local-sandbox.exe") || !FileExists(MySourceDir + "\local-agent\dsh-runtime\native\zhiban-windows-path.node")
+#define HelperDir "community-runtime"
+#if !FileExists(MySourceDir + "\local-agent\community-runtime\dist\desktop\community.js")
+  #error 缺少社区运行组件，请重新构建桌面端
+#endif
+#if !FileExists(MySourceDir + "\local-agent\manifest.json") || !FileExists(MySourceDir + "\local-agent\node\node.exe") || !FileExists(MySourceDir + "\local-agent\" + HelperDir + "\native\zhiban-local-sandbox.exe") || !FileExists(MySourceDir + "\local-agent\" + HelperDir + "\native\zhiban-windows-path.node")
   #error 缺少 Local Agent 运行组件，请重新运行 flutter build windows --release
 #endif
 #if !FileExists(MySourceDir + "\data\flutter_assets\packages\zhiban_client\assets\file_preview\viewer.html") || !FileExists(MySourceDir + "\WebView2Loader.dll")
@@ -42,16 +46,16 @@
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppExeFull MySourceDir + "\ZhiBanAI.exe"
+  #define MyAppExeFull MySourceDir + "\ReadyAgent.exe"
   #if !FileExists(MyAppExeFull)
-    #error 找不到 ZhiBanAI.exe，请先运行 flutter build windows --release（或用 /DMyAppVersion=x.y.z 指定版本）
+    #error 找不到 ReadyAgent.exe，请先运行 flutter build windows --release（或用 /DMyAppVersion=x.y.z 指定版本）
   #endif
   #define MyAppVersion GetFileVersion(MyAppExeFull)
 #endif
 
-#define MyAppName "知办AI社区版"
+#define MyAppName "ReadyAgent"
 #define MyAppPublisher "cn.qkfintech.zhiban.community"
-#define MyAppExeName "ZhiBanAI.exe"
+#define MyAppExeName "ReadyAgent.exe"
 
 [Setup]
 ; 社区版专用稳定 AppId；社区升级保持此值，不与商业版共用。
@@ -64,7 +68,7 @@ PrivilegesRequired=admin
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=Output
-OutputBaseFilename=ZhiBanAI_Community_{#MyAppVersion}_windows_x64
+OutputBaseFilename=ReadyAgent_Community_{#MyAppVersion}_windows_x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -91,8 +95,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\ZhiBanAI.exe"
+Type: files; Name: "{autodesktop}\知办AI社区版.lnk"
+Type: files; Name: "{group}\知办AI社区版.lnk"
+; Remove only the retired helper in the program installation on upgrade.
+Type: filesandordirs; Name: "{app}\local-agent\dsh-runtime"
+
 [Files]
-Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "\.local-agent-*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "\local-agent\dsh-runtime\*,\.local-agent-*,\ZhiBanAI.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyWebView2Installer}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy
 
 [Icons]

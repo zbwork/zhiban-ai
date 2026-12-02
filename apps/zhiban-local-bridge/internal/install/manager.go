@@ -390,7 +390,7 @@ func (m *Manager) requirementsFor(asset Asset, mode string) Requirements {
 	if !writable {
 		result.Issues = append(result.Issues, IssueTargetDirNotWritable)
 	}
-	if (asset.RequiresElevation || (asset.PlatformName() == PlatformWindows && asset.IsBundle())) && !canElevate() {
+	if (asset.RequiresElevation || asset.Primary().Layout == LayoutMSIX) && !canElevate() {
 		result.Issues = append(result.Issues, IssueAdminRequired)
 	}
 	if m.hasConflict(asset, paths, mode) {
@@ -408,7 +408,7 @@ func (m *Manager) Plan(ctx context.Context, targetID, mode string) (Plan, error)
 	if mode == "" {
 		mode = ModeInstall
 	}
-	if !validMode(mode) {
+	if !validMode(mode) || (targetID == TargetWorkBuddyDesktop && mode != ModeInstall) {
 		return Plan{}, ErrInvalidInput
 	}
 	if m.operations.Running(targetID) {
@@ -694,6 +694,15 @@ func (m *Manager) run(ctx context.Context, report *operation.Reporter, plan pend
 	}
 
 	report.Stage(StageInstalling, false)
+	if source.Layout == LayoutUserInstaller {
+		if err := temporary.Close(); err != nil {
+			return nil, err
+		}
+		if err := m.installWorkBuddyUser(ctx, asset, temporary.Name()); err != nil {
+			return nil, err
+		}
+		return m.detectInstalled(ctx, report, targetID, asset)
+	}
 	if asset.IsBundle() && source.Layout == LayoutMSIX {
 		// Windows app package: verified and registered by the OS, never
 		// unpacked into a directory the Bridge owns. The signature interface
@@ -1084,7 +1093,7 @@ func (m *Manager) layoutFor(asset Asset) layout {
 			unitDir: []string{".codex", "packages", "standalone"}, unitName: asset.Version, unitExecutable: "bin/" + executableFileName("codex"),
 			linkDir: []string{".local", "bin"}, linkName: launcherFileName("codex"), locationKind: installLocationKindUserHom,
 		}
-	case TargetCodexDesktop, TargetClaudeDesktop:
+	case TargetCodexDesktop, TargetClaudeDesktop, TargetWorkBuddyDesktop:
 		return m.bundleLayout(asset)
 	default:
 		return layout{
@@ -1192,7 +1201,7 @@ func (m *Manager) newPlanIDLocked() (string, error) {
 }
 
 func validTarget(targetID string) bool {
-	return targetID == TargetCodexCLI || targetID == TargetClaudeCLI || targetID == TargetCodexDesktop || targetID == TargetClaudeDesktop
+	return targetID == TargetCodexCLI || targetID == TargetClaudeCLI || targetID == TargetCodexDesktop || targetID == TargetClaudeDesktop || targetID == TargetWorkBuddyDesktop
 }
 
 func installCode(targetID, reason string) string {

@@ -241,7 +241,7 @@ func TestClaudeDesktopEntryPinnedToOneModelIsUpgraded(t *testing.T) {
 	}
 	// Written 2026-09-14 – 09-15: discovery on, but inferenceModels pinned the
 	// picker to the profile's model, so discovery never reached the menu.
-	entry["inferenceModels"] = []any{map[string]any{"name": testDesktopModel, "labelOverride": "知办 AI · " + testDesktopModel}}
+	entry["inferenceModels"] = []any{map[string]any{"name": testDesktopModel, "labelOverride": "ReadyAgent · " + testDesktopModel}}
 	pinned := []byte(mustJSON(t, entry))
 	mustWriteFile(t, entryPath, pinned, 0o600)
 	fingerprint, err := claudeDesktopFingerprint(pinned)

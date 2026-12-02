@@ -32,7 +32,7 @@ class AppNotificationService {
     if (!PlatformUtils.isDesktop) {
       return;
     }
-    await localNotifier.setup(appName: '知办AI');
+    await localNotifier.setup(appName: 'ReadyAgent');
     _inited = true;
   }
 

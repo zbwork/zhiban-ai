@@ -60,12 +60,14 @@ func (m *CommunityManager) load(ctx context.Context, target string) (BYOKSetting
 	}
 	defer zeroBytes(raw)
 	var value BYOKSettings
-	if len(raw) > maxKeychainItemBytes || json.Unmarshal(raw, &value) != nil || !validBYOK(value) {
+	if len(raw) > maxKeychainItemBytes || json.Unmarshal(raw, &value) != nil || !ValidBYOK(value) {
 		return BYOKSettings{}, ErrInvalidData
 	}
 	return value, nil
 }
-func validBYOK(v BYOKSettings) bool {
+
+// ValidBYOK checks a local model endpoint, model ID and credential before applying them.
+func ValidBYOK(v BYOKSettings) bool {
 	u, e := url.Parse(v.BaseURL)
 	if e != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || len(v.BaseURL) > 2048 {
 		return false
@@ -115,7 +117,7 @@ func (m *CommunityManager) Settings(ctx context.Context, v BYOKSettings) (BYOKIn
 				return BYOKInfo{}, ErrKeychainUnavailable
 			}
 		}
-		if !validBYOK(v) {
+		if !ValidBYOK(v) {
 			return BYOKInfo{}, ErrInvalidData
 		}
 		revision := make([]byte, 16)

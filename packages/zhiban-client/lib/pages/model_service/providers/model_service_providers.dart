@@ -272,7 +272,8 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
       id: _uuid.v4(), name: entry.name, catalogId: entry.id);
     final seen = <String>{};
     final connected = provider.copyWith(
-      baseUrl: entry.baseUrl,
+      baseUrl: result.apiBase,
+      authorizedKeyId: result.keyId,
       customHeaders: const {},
       imageGenerationBaseUrl: '',
       imageEditBaseUrl: '',
@@ -287,28 +288,12 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
             displayName: model.displayName, groupName: model.groupName,
             capabilities: model.capabilities)],
     );
-    final store = _store;
-    final previousKey = await store.getApiKey(provider.id);
-    if (!ref.mounted) throw StateError('Configuration scope changed');
-    await store.setApiKey(provider.id, result.apiKey);
-    try {
-      if (!ref.mounted) throw StateError('Configuration scope changed');
-      final next = [
-        for (final p in (state.value ?? current))
-          p.id == provider.id ? connected : p,
-        if (existing == null) connected,
-      ];
-      // Local-only commit: no session-token await or optimistic success state.
-      await store.saveProviders(next);
-      if (ref.mounted) state = AsyncData(next);
-    } catch (_) {
-      if (previousKey == null) {
-        await store.deleteApiKey(provider.id);
-      } else {
-        await store.setApiKey(provider.id, previousKey);
-      }
-      rethrow;
-    }
+    final next = [
+      for (final p in current) p.id == provider.id ? connected : p,
+      if (existing == null) connected,
+    ];
+    await _store.saveBeeBridgeConfiguration(next, connected, result.apiKey);
+    if (ref.mounted) state = AsyncData(next);
     return provider.id;
   }
 

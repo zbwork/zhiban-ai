@@ -21,7 +21,7 @@ class WindowsCMake(unittest.TestCase):
             windows = root / 'apps/zhiban-app/windows'
             runner = windows / 'runner'
             flutter = windows / 'flutter'
-            native = root / 'services/dsh-runtime/native/windows'
+            native = root / 'services/community-runtime/native/windows'
             for directory in (runner, flutter, native):
                 directory.mkdir(parents=True)
 

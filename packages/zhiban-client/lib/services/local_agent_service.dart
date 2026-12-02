@@ -4,7 +4,6 @@ import 'local_runtime_api.dart';
 import 'local_workspace_error.dart';
 import 'dart:async';
 import 'package:zhiban_client/services/conversation_models.dart';
-import 'package:zhiban_client/services/local_installation_store.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ffi' show Abi;
@@ -14,8 +13,6 @@ import 'package:zhiban_client/pages/chat/widgets/file_preview/local_artifact_sou
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -29,16 +26,8 @@ class LocalAgentService extends ChangeNotifier {
   static final instance = LocalAgentService._();
   final _resultsSaved = StreamController<String>.broadcast();
   Stream<String> get resultsSaved => _resultsSaved.stream;
-  static const _power = MethodChannel('nexwork/local_agent_lifecycle');
-  static const _computer = MethodChannel('nexwork/local_agent_computer');
   static const _nodeOverride = String.fromEnvironment('LOCAL_AGENT_NODE');
   static const _packageOverride = String.fromEnvironment('LOCAL_AGENT_PACKAGE');
-
-  Process? _process;
-  Future<void>? _starting;
-  Timer? _supervisor;
-  int _retryAttempt = 0;
-  DateTime? _nextRetryAt;
 
   /// Auto-recovery gave up; only an explicit user action retries from here.
   bool needsManualReconnect = false;
@@ -64,7 +53,7 @@ class LocalAgentService extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> approvals = {};
   final Map<String, String> activeRuns = {};
   bool get online => status == 'online' && _ipc != null;
-  bool get supported => !kIsWeb && (Platform.isMacOS || Platform.isWindows);
+  bool get supported => false;
 
   static Map<String, dynamic>? identity(String token) {
     try {
@@ -100,59 +89,13 @@ class LocalAgentService extends ChangeNotifier {
     final next = nextToken == null ? null : identity(nextToken);
     if (next == null || _scope != _identityKey(next)) {
       await stop();
-      // Logout / account switch is the one case where auto-recovery must not fire again.
-      _supervisor?.cancel();
-      _supervisor = null;
       _scope = null;
-      _retryAttempt = 0;
-      _nextRetryAt = null;
-      needsManualReconnect = false;
     }
   }
 
-  Future<void> ensureReady() {
-    // An explicit user action always retries now and re-arms auto-recovery.
-    _retryAttempt = 0;
-    _nextRetryAt = null;
-    needsManualReconnect = false;
-    if (online) return Future.value();
-    if (_starting == null && _process != null) {
-      return Future.error(StateError('本机运行组件正在重新连接，请稍候'));
-    }
-    return _starting ??= _start().whenComplete(() => _starting = null);
-  }
+  Future<void> ensureReady() => Future.error(StateError('团队任务执行已下线'));
 
-  /// Keeps the helper alive without the user having to touch anything (I-08 / decision Q4).
-  void _armSupervision() {
-    _supervisor ??=
-        Timer.periodic(const Duration(seconds: 10), (_) => _superviseTick());
-  }
-
-  void _superviseTick() {
-    if (_scope == null ||
-        _process != null ||
-        online ||
-        _starting != null ||
-        needsManualReconnect) {
-      return;
-    }
-    final now = DateTime.now();
-    final due = _nextRetryAt;
-    if (due != null && now.isBefore(due)) return;
-    if (_retryAttempt >= supervisionAttemptLimit) {
-      needsManualReconnect = true;
-      errorMessage = '本机运行组件多次启动失败，请在设置中手动重连';
-      notifyListeners();
-      return;
-    }
-    _retryAttempt += 1;
-    _nextRetryAt = now.add(supervisionBackoff(_retryAttempt));
-    _starting ??= _start().whenComplete(() => _starting = null).catchError((_) {
-      // Failure already recorded on the service; the next tick applies the backoff.
-    });
-  }
-
-  Map<String, String> get componentPaths {
+  Map<String, String> get communityComponentPaths {
     final executableDir = File(Platform.resolvedExecutable).parent;
     final bundleRoot = Platform.isMacOS
         ? '${executableDir.parent.path}/Resources/local-agent'
@@ -167,254 +110,14 @@ class LocalAgentService extends ChangeNotifier {
     return {
       'package': !kReleaseMode && _packageOverride.isNotEmpty
           ? _packageOverride
-          : '$bundle/dsh-runtime',
+          : '$bundle/community-runtime',
       'node': !kReleaseMode && _nodeOverride.isNotEmpty
           ? _nodeOverride
           : '$bundle/node/${Platform.isWindows ? 'node.exe' : 'bin/node'}',
     };
   }
 
-  static Map<String, String> _hostEnvironment() => {
-        for (final name in [
-          'HOME',
-          'USERPROFILE',
-          'SystemRoot',
-          'WINDIR',
-          'TEMP',
-          'TMP',
-          'ProgramFiles',
-          'ProgramFiles(x86)',
-          'LOCALAPPDATA'
-        ])
-          if (Platform.environment[name] != null)
-            name: Platform.environment[name]!,
-        'LANG': 'en_US.UTF-8',
-      };
-
-  Future<Map<String, bool>> checkComponents() async {
-    final paths = componentPaths;
-    final missing = <String, bool>{
-      'node': false,
-      'engine': false,
-      'office': false,
-      'browser': false,
-      'isolation': false
-    };
-    if (!await File(paths['node']!).exists()) return missing;
-    try {
-      final result = await Process.run(paths['node']!,
-              ['${paths['package']}/dist/desktop/main.js', '--self-check'],
-              environment: _hostEnvironment(), includeParentEnvironment: false)
-          .timeout(const Duration(seconds: 15));
-      if (result.exitCode != 0) return missing;
-      final checks =
-          (jsonDecode(result.stdout as String) as Map)['checks'] as Map;
-      return {for (final key in missing.keys) key: checks[key] == true};
-    } catch (_) {
-      return missing;
-    }
-  }
-
-  Future<void> _start() async {
-    if (!supported) throw StateError('请在电脑端使用本机数字员工');
-    final generation = ++_generation;
-    final connectionEpoch = AppConfig.connectionEpoch;
-    final address = AppConfig.apiUrl();
-    final prefs = await SharedPreferences.getInstance();
-    if (_generation != generation ||
-        connectionEpoch != AppConfig.connectionEpoch ||
-        AppConfig.connectionChanging) {
-      throw StateError('本机运行登录已变化');
-    }
-    final token = prefs.getString(AppConfig.storageTokenKey) ?? '';
-    final who = identity(token);
-    if (who == null) {
-      errorMessage = '请登录企业后使用本机数字员工';
-      throw StateError(errorMessage);
-    }
-    _scope = _identityKey(who);
-    _storageScope = '${who['tenant']}:${who['account']}';
-    _armSupervision();
-    status = 'starting';
-    errorMessage = '';
-    notifyListeners();
-    void checkCurrent() {
-      if (_generation != generation ||
-          connectionEpoch != AppConfig.connectionEpoch ||
-          AppConfig.connectionChanging) {
-        throw StateError('本机运行登录已变化');
-      }
-    }
-
-    try {
-      if (Platform.isMacOS) {
-        final version =
-            await Process.run('/usr/bin/sw_vers', ['-productVersion']);
-        final parts =
-            '${version.stdout}'.trim().split('.').map(int.tryParse).toList();
-        if (version.exitCode != 0 ||
-            parts.length < 2 ||
-            parts[0] == null ||
-            parts[1] == null) {
-          throw StateError('无法确认系统版本，请检查本机运行组件');
-        }
-        if (parts[0]! < 13 || (parts[0] == 13 && parts[1]! < 5)) {
-          throw StateError('本机运行需要 macOS 13.5 或更新版本；当前系统可使用云端员工');
-        }
-        checkCurrent();
-      }
-      final paths = componentPaths;
-      final package = paths['package']!;
-      final node = paths['node']!;
-      final entry = '$package/dist/desktop/main.js';
-      if (!await File(node).exists() || !await File(entry).exists()) {
-        throw StateError('本机运行组件尚未安装，请安装包含本机运行组件的桌面版本');
-      }
-      final environment = _hostEnvironment();
-      final installationId = await LocalInstallationStore.loadOrCreate(address);
-      checkCurrent();
-      final support = await getApplicationSupportDirectory();
-      final documents = await getApplicationDocumentsDirectory();
-      checkCurrent();
-      final process = await Process.start(node, [entry],
-          environment: environment, includeParentEnvironment: false);
-      if (_generation != generation ||
-          connectionEpoch != AppConfig.connectionEpoch ||
-          AppConfig.connectionChanging) {
-        process.kill();
-        throw StateError('本机运行登录已变化');
-      }
-      _process = process;
-      final ready = Completer<void>();
-      process.stderr.drain<
-          void>(); // Helper/engine stderr is never copied into diagnostics with secrets or file paths.
-      process.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .listen((line) {
-        if (_process != process) return;
-        try {
-          final event = (jsonDecode(line) as Map).cast<String, dynamic>();
-          switch (event['type']) {
-            case 'computer_request':
-              unawaited(_handleComputer(process, event));
-            case 'computer_cancel':
-              if (Platform.isMacOS) {
-                unawaited(_computer.invokeMethod<void>('cancel', {
-                  'id': event['id'],
-                  'session': '${process.pid}',
-                }).catchError((_) {}));
-              }
-            case 'ready':
-              final uri = Uri.parse('${event['url']}');
-              if (uri.scheme != 'http' ||
-                  uri.host != '127.0.0.1' ||
-                  !uri.hasPort ||
-                  uri.userInfo.isNotEmpty) {
-                throw const FormatException();
-              }
-              _ipc = Dio(BaseOptions(
-                  baseUrl: uri.toString(),
-                  headers: {'Authorization': 'Bearer ${event['key']}'},
-                  connectTimeout: const Duration(seconds: 5),
-                  receiveTimeout: const Duration(seconds: 10),
-                  followRedirects: false));
-              deviceId = '${event['device']}';
-              availableEngines = event['engines'] is Map
-                  ? Map<String, String>.from(event['engines'] as Map)
-                  : const {'dsh': 'legacy'};
-              status = 'online';
-              errorMessage = '';
-              if (!ready.isCompleted) ready.complete();
-            case 'approval':
-              approvals['${event['id']}'] = event;
-            case 'results_saved':
-              final conversation = '${event['conversation'] ?? ''}';
-              if (RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(conversation)) {
-                _resultsSaved.add(conversation);
-              }
-            case 'run':
-              final run = '${event['run']}';
-              final kind = '${event['event']}';
-              if (['message.completed', 'message.failed', 'message.cancelled']
-                  .contains(kind)) {
-                activeRuns.remove(run);
-                approvals.removeWhere((_, value) => value['run'] == run);
-              } else {
-                activeRuns[run] = '${event['conversation']}';
-              }
-            case 'error':
-              final code = '${event['code']}';
-              if (kDebugMode &&
-                  RegExp(r'^local\.[a-z_]{1,80}$').hasMatch(code)) {
-                debugPrint('[LocalAgent] helper code=$code');
-              }
-              errorMessage = '本机运行组件未就绪，请检查版本、登录和系统授权后重试';
-              if (!ready.isCompleted) {
-                ready.completeError(StateError(errorMessage));
-              }
-            case 'status':
-              status = '${event['status']}';
-          }
-          notifyListeners();
-        } catch (_) {
-          if (!ready.isCompleted) {
-            ready.completeError(StateError('本机运行组件返回无效状态'));
-          }
-        }
-      }, onError: (_) {
-        if (!ready.isCompleted) ready.completeError(StateError('本机运行组件连接中断'));
-      });
-      unawaited(process.exitCode.then((_) {
-        _cancelComputer(process);
-        if (!ready.isCompleted) ready.completeError(StateError('本机运行组件已退出'));
-        if (_process == process) {
-          _process = null;
-          _ipc?.close(force: true);
-          _ipc = null;
-          status = 'offline';
-          deviceId = '';
-          availableEngines = const {};
-          approvals.clear();
-          activeRuns.clear();
-          notifyListeners();
-        }
-      }));
-      _power.setMethodCallHandler((call) async {
-        if (call.method == 'willSleep') await stop();
-      });
-      process.stdin.writeln(jsonEncode({
-        'type': 'initialize',
-        'baseURL': address.replaceFirst('://localhost:', '://127.0.0.1:'),
-        'accessToken': token,
-        'installationId': installationId,
-        ...who,
-        'privateRoot': '${support.path}/local-agent',
-        'documentsRoot': documents.path
-      }));
-      await process.stdin.flush();
-      await ready.future
-          .timeout(Duration(seconds: Platform.isWindows ? 90 : 30));
-      checkCurrent();
-      _retryAttempt = 0;
-      _nextRetryAt = null;
-      needsManualReconnect = false;
-      _armSupervision();
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint(
-            '[LocalAgent] startup failure type=${error.runtimeType}${error is PlatformException ? ' code=${error.code} status=${error.details is int ? error.details : 'unknown'}' : ''}');
-      }
-      if (_generation == generation) {
-        await stop();
-        errorMessage = error is StateError
-            ? error.message.toString()
-            : '本机运行组件启动失败，请检查系统授权和登录状态';
-        notifyListeners();
-      }
-      rethrow;
-    }
-  }
+  Future<Map<String, bool>> checkComponents() async => const {};
 
   Future<Map<String, dynamic>> control(
       String path, Map<String, dynamic> body) async {
@@ -596,41 +299,6 @@ class LocalAgentService extends ChangeNotifier {
     await setModel(next, await modelForConversation(previous));
   }
 
-  Future<void> _handleComputer(
-      Process process, Map<String, dynamic> event) async {
-    if (_process != process) return;
-    final id = event['id'];
-    if (id is! String || !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id)) return;
-    final response = <String, dynamic>{'type': 'computer_result', 'id': id};
-    try {
-      if (!Platform.isMacOS) {
-        throw PlatformException(code: 'local.computer_unsupported');
-      }
-      response['result'] = await _computer.invokeMethod<Object?>('execute', {
-        ...event,
-        'session': '${process.pid}',
-      });
-    } on PlatformException catch (error) {
-      response['error'] = RegExp(r'^local\.[a-z_]{1,80}$').hasMatch(error.code)
-          ? error.code
-          : 'local.computer_failed';
-    } catch (_) {
-      response['error'] = 'local.computer_unavailable';
-    }
-    if (_process == process) {
-      try {
-        process.stdin.writeln(jsonEncode(response));
-      } catch (_) {/* Parent is closing. */}
-    }
-  }
-
-  void _cancelComputer(Process? process) {
-    if (process != null && Platform.isMacOS) {
-      unawaited(_computer.invokeMethod<void>(
-          'cancelSession', {'session': '${process.pid}'}).catchError((_) {}));
-    }
-  }
-
   Future<void> answerApproval(Map<String, dynamic> approval, bool approved,
       {String scope = 'once'}) async {
     await control('/app/runs/${approval['run']}/approvals/${approval['id']}', {
@@ -647,9 +315,6 @@ class LocalAgentService extends ChangeNotifier {
     for (final upload in _uploads) {
       upload.cancel('本机运行已停止');
     }
-    final process = _process;
-    _cancelComputer(process);
-    _process = null;
     _ipc?.close(force: true);
     _ipc = null;
     status = 'offline';
@@ -657,20 +322,6 @@ class LocalAgentService extends ChangeNotifier {
     availableEngines = const {};
     approvals.clear();
     activeRuns.clear();
-    if (process != null) {
-      try {
-        process.stdin.writeln('{"type":"stop"}');
-        await process.stdin.flush();
-        await process.stdin.close();
-      } catch (_) {
-        process.kill();
-      }
-      try {
-        await process.exitCode.timeout(const Duration(seconds: 10));
-      } catch (_) {
-        process.kill(ProcessSignal.sigkill);
-      }
-    }
     notifyListeners();
   }
 }

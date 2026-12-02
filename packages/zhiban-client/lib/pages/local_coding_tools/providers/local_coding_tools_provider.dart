@@ -51,6 +51,7 @@ String localCodingTargetName(LocalCodingTarget target) => switch (target) {
       LocalCodingTarget.claudeCli => 'Claude Code',
       LocalCodingTarget.codexDesktop => 'Codex 桌面端',
       LocalCodingTarget.claudeDesktop => 'Claude 桌面端',
+      LocalCodingTarget.workBuddyDesktop => 'WorkBuddy 桌面端',
     };
 
 /// 卡级(厂商)名字。
@@ -561,7 +562,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
         lastDetectedAt: DateTime.now(),
         banner: const LocalCodingPageBanner(
           kind: LocalCodingPageBannerKind.repairComplete,
-          text: '修复完成，知办线路配置已就绪',
+          text: '修复完成，ReadyAgent 线路配置已就绪',
         ),
       ));
       return null;
@@ -1358,7 +1359,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   static List<String> _appFailureSuggestions(String code) {
     switch (code) {
       case 'configuration_plan_invalid':
-        return const ['点击「重新检测」刷新状态后再试;仍失败请更新知办'];
+        return const ['点击「重新检测」刷新状态后再试;仍失败请更新 ReadyAgent'];
       case 'switch_validation_failed':
         return const ['原有配置已恢复;确认本机未同时运行其它改写该配置的工具后再试'];
       case 'tool_unsupported':

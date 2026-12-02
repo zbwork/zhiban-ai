@@ -10,11 +10,9 @@ __pycache__/
 
 # Web dependencies and generated community bundles
 node_modules/
-/apps/agent-bus-admin/dist/
-/apps/agent-bus-admin/dist-community/
-/services/dsh-runtime/dist/
-/services/dsh-runtime/native/python-*/
-/services/dsh-runtime/native/ms-playwright-*/
+/services/community-runtime/dist/
+/services/community-runtime/native/python-*/
+/services/community-runtime/native/ms-playwright-*/
 
 # Local AI drafts, test outputs, browser captures and machine-specific files.
 /output/

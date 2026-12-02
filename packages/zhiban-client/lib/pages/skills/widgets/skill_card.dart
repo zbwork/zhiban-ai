@@ -94,6 +94,19 @@ class _SkillCardState extends State<SkillCard> {
     }
   }
 
+  // Each menu row reserves 22 logical pixels. Scale the visible artwork
+  // within that slot to account for transparent margins in the source PNG.
+  Widget _useMenuLogo(String asset,
+      {double artworkFraction = 1, Alignment alignment = Alignment.center}) {
+    return ClipRect(
+      child: Transform.scale(
+        scale: 1 / artworkFraction,
+        alignment: alignment,
+        child: Image.asset(ClientAssets.path(asset)),
+      ),
+    );
+  }
+
   Widget _useMenuItem(String value, String label, Widget icon) {
     final colors = Theme.of(context).colorScheme;
     return MenuItemButton(
@@ -351,21 +364,24 @@ class _SkillCardState extends State<SkillCard> {
                             Column(mainAxisSize: MainAxisSize.min, children: [
                           _useMenuItem(
                               'local',
-                              '在知办中使用',
-                              Image.asset(
-                                  ClientAssets.path('assets/app_logo.png'))),
+                              '在 ReadyAgent 中使用',
+                              _useMenuLogo('assets/app_logo.png')),
                           if (widget.onUseInCodex != null)
                             _useMenuItem(
                                 'codex',
                                 '在 Codex 中使用',
-                                Image.asset(ClientAssets.path(
-                                    'assets/icons/providers/codex-app-transparent.png'))),
+                                _useMenuLogo(
+                                    'assets/icons/providers/codex-app-transparent.png',
+                                    artworkFraction: 840 / 1254,
+                                    alignment: const FractionalOffset(.5, 194 / 414))),
                           if (widget.onUseInClaudeCode != null)
                             _useMenuItem(
                                 'claude',
                                 '在 Claude Code 中使用',
-                                Image.asset(ClientAssets.path(
-                                    'assets/icons/providers/claude-app.png'))),
+                                _useMenuLogo(
+                                    'assets/icons/providers/claude-app.png',
+                                    artworkFraction: 240 / 256,
+                                    alignment: const FractionalOffset(.5, 7 / 16))),
                           if (widget.onDownload != null) ...[
                             const Divider(height: 12),
                             _useMenuItem(

@@ -39,7 +39,7 @@ class LocalCodingBridgeDomainException extends LocalCodingBridgeException {
 class LocalCodingBridgeUnreadableResultException
     extends LocalCodingBridgeException {
   const LocalCodingBridgeUnreadableResultException()
-      : super('invalid_result', '本地连接组件返回了不兼容的数据，请更新知办');
+      : super('invalid_result', '本地连接组件返回了不兼容的数据，请更新 ReadyAgent');
 }
 
 abstract interface class LocalCodingBridgeExecutableLocator {
@@ -193,6 +193,10 @@ extension LocalCodingBYOKAccess on LocalCodingBridgeSession {
   }
 }
 
+abstract interface class WorkBuddyBridgeSession {
+  Future<Map<String, dynamic>> workBuddyModels(Map<String, dynamic> request);
+}
+
 abstract interface class LocalCodingBridgeSessionFactory {
   Future<LocalCodingBridgeSession> open();
 }
@@ -268,7 +272,7 @@ class BundledLocalCodingBridgeExecutableLocator
       if (resolved != expectedExecutable) {
         throw const LocalCodingBridgeException(
           'helper_path_mismatch',
-          '本地连接组件校验失败，请更新或重新安装知办',
+          '本地连接组件校验失败，请更新或重新安装 ReadyAgent',
         );
       }
       return resolved;
@@ -277,7 +281,7 @@ class BundledLocalCodingBridgeExecutableLocator
     } catch (_) {
       throw const LocalCodingBridgeException(
         'helper_missing',
-        '未找到本地连接组件，请更新或重新安装知办',
+        '未找到本地连接组件，请更新或重新安装 ReadyAgent',
       );
     }
   }
@@ -289,14 +293,14 @@ class BundledLocalCodingBridgeExecutableLocator
     if (stat.type != FileSystemEntityType.directory) {
       throw const LocalCodingBridgeException(
         'helper_missing',
-        '未找到本地连接组件，请更新或重新安装知办',
+        '未找到本地连接组件，请更新或重新安装 ReadyAgent',
       );
     }
     final resolved = await directory.resolveSymbolicLinks();
     if (resolved != expected) {
       throw const LocalCodingBridgeException(
         'helper_path_mismatch',
-        '本地连接组件校验失败，请更新或重新安装知办',
+        '本地连接组件校验失败，请更新或重新安装 ReadyAgent',
       );
     }
     return resolved;
@@ -321,7 +325,7 @@ class BundledLocalCodingBridgeExecutableLocator
     } catch (_) {
       throw const LocalCodingBridgeException(
         'helper_missing',
-        '未找到本地连接组件，请更新或重新安装知办',
+        '未找到本地连接组件，请更新或重新安装 ReadyAgent',
       );
     }
   }
@@ -347,7 +351,7 @@ class BundledLocalCodingBridgeExecutableLocator
       if (stat.type != FileSystemEntityType.file || notExecutable) {
         throw const LocalCodingBridgeException(
           'helper_not_executable',
-          '本地连接组件不可用，请更新或重新安装知办',
+          '本地连接组件不可用，请更新或重新安装 ReadyAgent',
         );
       }
       return file.resolveSymbolicLinks();
@@ -356,7 +360,7 @@ class BundledLocalCodingBridgeExecutableLocator
     } catch (_) {
       throw const LocalCodingBridgeException(
         'helper_missing',
-        '未找到本地连接组件，请更新或重新安装知办',
+        '未找到本地连接组件，请更新或重新安装 ReadyAgent',
       );
     }
   }
@@ -420,7 +424,7 @@ class MacOSLocalCodingBridgeSignatureVerifier
         _entityName(helperBundle) != 'ZhibanLocalBridge.app') {
       throw const LocalCodingBridgeException(
         'helper_path_mismatch',
-        '本地连接组件校验失败，请更新或重新安装知办',
+        '本地连接组件校验失败，请更新或重新安装 ReadyAgent',
       );
     }
     return helperBundle.path;
@@ -446,7 +450,7 @@ class MacOSLocalCodingBridgeSignatureVerifier
       if (exitCode != 0) {
         throw const LocalCodingBridgeException(
           'signature_mismatch',
-          '本地连接组件签名校验失败，请更新或重新安装知办',
+          '本地连接组件签名校验失败，请更新或重新安装 ReadyAgent',
         );
       }
     } on LocalCodingBridgeException {
@@ -460,7 +464,7 @@ class MacOSLocalCodingBridgeSignatureVerifier
     } catch (_) {
       throw const LocalCodingBridgeException(
         'signature_check_failed',
-        '无法校验本地连接组件，请更新或重新安装知办',
+        '无法校验本地连接组件，请更新或重新安装 ReadyAgent',
       );
     } finally {
       await stdoutSubscription?.cancel();
@@ -585,7 +589,7 @@ class ProcessLocalCodingBridgeSessionFactory
       process?.kill();
       throw const LocalCodingBridgeException(
         'bridge_start_failed',
-        '本地连接组件启动失败，请重试或更新知办',
+        '本地连接组件启动失败，请重试或更新 ReadyAgent',
       );
     }
   }
@@ -628,7 +632,7 @@ class ProcessLocalCodingBridgeSessionFactory
       if (userProfile.isEmpty) {
         throw const LocalCodingBridgeException(
           'home_unavailable',
-          '无法确定本机用户目录，请重新打开知办',
+          '无法确定本机用户目录，请重新打开 ReadyAgent',
         );
       }
       // Node-based CLIs (Claude Code / Codex) need a full Windows environment
@@ -656,11 +660,13 @@ class ProcessLocalCodingBridgeSessionFactory
     if (home.isEmpty) {
       throw const LocalCodingBridgeException(
         'home_unavailable',
-        '无法确定本机用户目录，请重新打开知办',
+        '无法确定本机用户目录，请重新打开 ReadyAgent',
       );
     }
     return {
       'HOME': home,
+      if (env['WORKBUDDY_CONFIG_DIR'] case final String directory)
+        'WORKBUDDY_CONFIG_DIR': directory,
       'PATH': _defaultSearchPath,
       'LANG': 'zh_CN.UTF-8',
       'LC_ALL': 'zh_CN.UTF-8',
@@ -668,7 +674,7 @@ class ProcessLocalCodingBridgeSessionFactory
   }
 }
 
-class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, LocalCodingBYOKSession {
+class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, LocalCodingBYOKSession, WorkBuddyBridgeSession {
   _ProcessLocalCodingBridgeSession(
     this._process, {
     required this.requestTimeout,
@@ -738,7 +744,7 @@ class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, Loca
       await _abort();
       throw const LocalCodingBridgeException(
         'protocol_mismatch',
-        '本地连接组件版本不兼容，请更新知办',
+        '本地连接组件版本不兼容，请更新 ReadyAgent',
       );
     }
   }
@@ -1052,7 +1058,7 @@ class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, Loca
       await _abort();
       throw const LocalCodingBridgeException(
         'invalid_result',
-        '本地连接组件返回了不兼容的数据，请更新知办',
+        '本地连接组件返回了不兼容的数据，请更新 ReadyAgent',
       );
     }
   }
@@ -1075,6 +1081,12 @@ class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, Loca
       'save': save,
       'delete': delete,
     });
+  }
+
+  @override
+  Future<Map<String, dynamic>> workBuddyModels(Map<String, dynamic> request) {
+    _requireInitialized();
+    return _call('workbuddy.models', request, timeout: const Duration(seconds: 40));
   }
 
   Future<Map<String, dynamic>> _call(
@@ -1158,7 +1170,7 @@ class _ProcessLocalCodingBridgeSession implements LocalCodingBridgeSession, Loca
       await _abort();
       throw const LocalCodingBridgeException(
         'protocol_error',
-        '本地连接组件通信异常，请重试或更新知办',
+        '本地连接组件通信异常，请重试或更新 ReadyAgent',
       );
     }
   }
@@ -1225,6 +1237,14 @@ String _friendlyDomainMessage(String code) {
     };
   }
   switch (tail) {
+    case 'MODEL_CONFLICT':
+      return 'WorkBuddy 已有同名模型，请在模型服务中取消勾选重名项，或在 WorkBuddy 中处理后重试';
+    case 'CONFIG_UNAVAILABLE':
+      return '无法读取或保存 WorkBuddy 的 models.json，请检查文件格式和权限';
+    case 'INVALID_MODELS':
+      return '请检查模型服务的地址、API Key 和模型 ID';
+    case 'CONFIG_CHANGED':
+      return 'WorkBuddy 配置已被其他应用修改，请重新检测后再试';
     case 'OPERATION-BUSY':
     case 'BUSY':
       return '当前工具正在处理其它操作，请稍后再试';
@@ -1232,7 +1252,7 @@ String _friendlyDomainMessage(String code) {
       return '已检测到该工具，无需重复安装';
     case 'RUNNING_CHECK_FAILED':
       // Bridge 没能判断应用是否在运行(枚举进程超时、被安全软件拦),不是发现了占用。
-      return '知办没能确认该应用是否正在运行（不是发现了占用），请稍后再试；反复出现请上传诊断';
+      return 'ReadyAgent 没能确认该应用是否正在运行（不是发现了占用），请稍后再试；反复出现请上传诊断';
     case 'NOT_INSTALLED':
       return '未检测到该工具，请重新检测';
     case 'UNSUPPORTED_ARCH':
@@ -1246,7 +1266,7 @@ String _friendlyDomainMessage(String code) {
     case 'REQUIREMENTS_UNMET':
       return '本机不满足安装要求，请查看系统要求';
     case 'NOT_CONFIGURED':
-      return '尚未接入知办，先完成一键接入再验证';
+      return '尚未接入 ReadyAgent，先完成一键接入再验证';
     case 'PRECONDITION_CHANGED':
       return '配置文件刚被其他程序改动，请重新检测后重试';
     case 'PLAN_EXPIRED':
@@ -1284,18 +1304,18 @@ String _friendlyDomainMessage(String code) {
     case 'COMPONENT_IN_USE':
       return '运行组件文件仍被其他进程占用，请稍后重试；持续失败时请发送诊断给支持';
     case 'CONFLICT':
-      return '检测到冲突，为避免覆盖你的设置，知办已停止操作';
+      return '检测到冲突，为避免覆盖你的设置，ReadyAgent 已停止操作';
     case 'UNSAFE_PATH':
-      return '配置目录的权限或链接不满足安全要求，知办暂时无法访问配置，请检查后重新检测';
+      return '配置目录的权限或链接不满足安全要求，ReadyAgent 暂时无法访问配置，请检查后重新检测';
     case 'DETECT_MISMATCH':
       return '安装完成但未通过检测，请查看诊断详情';
     case 'DEVICE_MISSING':
     case 'DEVICE_REVOKED':
     case 'SCOPE_DENIED':
     case 'TOKEN_EXPIRED':
-      return '设备授权不可用，请重新接入知办';
+      return '设备授权不可用，请重新接入 ReadyAgent';
     case 'UNREACHABLE':
-      return '无法连接知办网关，请检查网络后重试';
+      return '无法连接 ReadyAgent 网关，请检查网络后重试';
     case 'PROTOCOL_MISMATCH':
       return '网关或工具响应不一致，请重试或联系客服';
     case 'MODEL_DENIED':

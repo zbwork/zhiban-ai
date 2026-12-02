@@ -41,7 +41,7 @@
 
 ## Codex 桌面技能环境对齐（2026-11-29）
 
-- 保留 Codex App Server。社区版补齐 `view_local_image` 和完整技能脚本路径，Python 3.12 及 PPTX/SVG/PDF 依赖随运行时打包；`python3` 不再落到依赖开发工具的系统占位程序。macOS 构建前执行 `python3 services/dsh-runtime/scripts/prepare-skill-python.py`。
+- 保留 Codex App Server。社区版补齐 `view_local_image` 和完整技能脚本路径，Python 3.12 及 PPTX/SVG/PDF 依赖随运行时打包；`python3` 不再落到依赖开发工具的系统占位程序。macOS 构建前执行 `python3 services/community-runtime/scripts/prepare-skill-python.py`。
 - 经客户端校验的技能快照按内容哈希物化到不含凭据的目录，允许受限脚本读取完整相对依赖，不开放 ledger、凭据或运行配置目录。
 - 对话历史兼容社区版 JSON 数组与原有 JSONL。隔离 Codex 状态按账号、设备、会话、工作目录、模型、提示词和技能版本保留；helper 凭据轮换不新建对话，后续 turn 经 `thread/resume` 继续并覆盖当前 broker 地址。
 - 消息选用的技能走 Codex 原生技能通道：桥接以本轮技能快照目录调用 `skills/extraRoots/set`，经 `skills/list` 发现快照内技能后，在 `turn/start` 以 `{type:"skill",name,path}` 选中，与桌面客户端点选技能一致；同一线程只注入一次，确认轮沿用线程历史。选用技能时，开发者指令声明技能工作流程（候选、确认、等待用户选择）优先于通用 Office 建议，平台工具只提供能力。会话键版本升到 3。

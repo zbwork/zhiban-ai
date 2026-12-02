@@ -22,7 +22,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zhiban_client/config/app_config.dart';
-import 'package:zhiban_client/pages/server_connection/workspace_connection_scope.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -135,36 +134,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       BotToast.showText(text: error);
     });
     final state = ref.watch(loginAccountProvider);
-    final login = _buildDesktopLoginPage(context, state);
-    final connection = WorkspaceConnectionScope.maybeOf(context);
-    if (connection == null) return login;
-    return Column(children: [
-      Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 28, 12, 4),
-            child: Row(children: [
-              Expanded(
-                  child: Tooltip(
-                message: AppConfig.apiUrl(),
-                child: Text('服务器 · ${Uri.parse(AppConfig.apiUrl()).authority}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              )),
-              TextButton(
-                  onPressed: connection.returnToLocal,
-                  child: const Text('返回本地')),
-            ]),
-          ),
-        ),
-      ),
-      Expanded(child: login),
-    ]);
+    return _buildDesktopLoginPage(context, state);
   }
 
   void _handleMobileChanged(String value) {
@@ -829,7 +799,7 @@ class _QrCard extends StatelessWidget {
         const SizedBox(height: 16),
         Center(
           child: Text(
-            s?.statusDesc ?? '请使用手机 知办AI 扫码登录',
+            s?.statusDesc ?? '请使用手机 ReadyAgent 扫码登录',
             style: TextStyle(
               color: s?.status == 'scanned'
                   ? const Color(0xFF1677FF)
@@ -909,7 +879,7 @@ class _LoginBrandHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '知办AI',
+          'ReadyAgent',
           style: const TextStyle(
             fontSize: 30,
             height: 1,
@@ -920,7 +890,7 @@ class _LoginBrandHeader extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          '数字员工协作平台',
+          '装好就能用',
           style: const TextStyle(
             fontSize: 14,
             color: Color(0xFF667085),

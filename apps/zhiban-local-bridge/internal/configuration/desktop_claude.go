@@ -24,14 +24,14 @@ import (
 const (
 	// ZhibanClaudeDesktopConfigID is the configLibrary entry Zhiban owns.
 	ZhibanClaudeDesktopConfigID   = "5a7d0b3c-2e41-4c8f-9b16-3f0e8d6a2c19"
-	zhibanClaudeDesktopConfigName = "知办 AI"
+	zhibanClaudeDesktopConfigName = "ReadyAgent"
 	// The account area at the bottom-left of Claude.app shows
 	// deploymentDisplayName / deploymentDisplaySubtitle in third-party mode
 	// (schema keys since 1.24012.0; older builds drop unknown keys with a
 	// notice). Without them the app falls back to the machine name (test Mac,
 	// 2026-09-17) while Codex shows "Zhiban AI" from its provider name.
-	zhibanClaudeDesktopDeploymentName     = "知办 AI"
-	zhibanClaudeDesktopDeploymentSubtitle = "知办模型 API"
+	zhibanClaudeDesktopDeploymentName     = "ReadyAgent"
+	zhibanClaudeDesktopDeploymentSubtitle = "ReadyAgent 模型 API"
 	claudeDesktopSupportDir               = "Claude-3p"
 	claudeDesktopLibraryDir               = "configLibrary"
 	claudeDesktopMetaFile                 = "_meta.json"

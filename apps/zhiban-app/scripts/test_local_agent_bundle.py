@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import json
+from community_agent_bundle import reject_bundled_engines
 import tempfile
 
 spec = importlib.util.spec_from_file_location('bundle', Path(__file__).with_name('bundle_local_agent_macos.py'))
@@ -28,29 +30,24 @@ class Architectures(unittest.TestCase):
                 bundle.target_architectures({'ARCHS': target}, 'arm64')
 
 
-class PtyPrebuilds(unittest.TestCase):
-    def test_keeps_only_target_without_mutating_other_runtime(self):
-        for target in ['arm64', 'x64']:
-            with tempfile.TemporaryDirectory() as tmp:
-                helper = Path(tmp)
-                prebuilds = helper / 'node_modules/node-pty/prebuilds'
-                for arch in ['darwin-arm64', 'darwin-x64', 'linux-x64']:
-                    folder = prebuilds / arch
-                    folder.mkdir(parents=True)
-                    for name in ['pty.node', 'spawn-helper']:
-                        (folder / name).write_bytes(b'fixture')
-                bundle.prune_pty_prebuilds(helper, target)
-                self.assertEqual([p.name for p in prebuilds.iterdir()], [f'darwin-{target}'])
-                self.assertEqual((prebuilds / f'darwin-{target}' / 'pty.node').read_bytes(), b'fixture')
+class CommunityPayload(unittest.TestCase):
+    def test_default_build_uses_engine_free_lock(self):
+        reject_bundled_engines(bundle.PACKAGE)
 
-    def test_missing_target_fails_without_removing_other_architecture(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            helper = Path(tmp)
-            foreign = helper / 'node_modules/node-pty/prebuilds/darwin-x64'
-            foreign.mkdir(parents=True)
-            with self.assertRaisesRegex(RuntimeError, 'Missing target'):
-                bundle.prune_pty_prebuilds(helper, 'arm64')
-            self.assertTrue(foreign.exists())
+    def test_rejects_stale_or_transitive_engine(self):
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory)
+            lock = helper / 'package-lock.json'
+            lock.write_text(json.dumps({'packages': {'node_modules/example/node_modules/@openai/codex': {}}}))
+            with self.assertRaisesRegex(RuntimeError, 'dependency'):
+                reject_bundled_engines(helper)
+            lock.write_text('{"packages": {}}')
+            for path in ('native/codex', 'node_modules/@deepseek-ai/dsh-app-boot'):
+                stale = helper / path
+                stale.mkdir(parents=True)
+                with self.assertRaisesRegex(RuntimeError, 'Unexpected bundled engine'):
+                    reject_bundled_engines(helper)
+                stale.rmdir()
 
 
 if __name__ == '__main__':

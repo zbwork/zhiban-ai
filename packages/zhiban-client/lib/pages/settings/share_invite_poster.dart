@@ -51,7 +51,7 @@ Future<Uint8List> renderShareInvitePoster(
     _paintBrandHeader(canvas, logo);
     _paintCenteredText(
       canvas,
-      '邀请好友使用知办AI',
+      '邀请好友使用 ReadyAgent',
       y: 196,
       maxWidth: 650,
       fontSize: 46,
@@ -70,7 +70,7 @@ Future<Uint8List> renderShareInvitePoster(
     _paintInviteCard(canvas, spec);
     _paintCenteredText(
       canvas,
-      '或在手机应用商店搜索“知办AI”下载',
+      '或在手机应用商店搜索“ReadyAgent”下载',
       y: 1226,
       maxWidth: 650,
       fontSize: 27,
@@ -118,7 +118,7 @@ void _paintContained(Canvas canvas, ui.Image image, Rect target) {
 }
 
 Future<String?> saveShareInvitePoster(Uint8List bytes) async {
-  const suggestedName = '知办AI-好友邀请海报.png';
+  const suggestedName = 'ReadyAgent-好友邀请海报.png';
   final override = debugSaveSharePosterOverride;
   if (override != null) return override(bytes, suggestedName);
 
@@ -156,7 +156,7 @@ Future<ui.Image> _loadAssetImage(AssetBundle bundle, String asset) async {
 void _paintBrandHeader(Canvas canvas, ui.Image logo) {
   const logoSize = 76.0;
   final title = _textPainter(
-    '知办AI',
+    'ReadyAgent',
     fontSize: 42,
     fontWeight: FontWeight.w700,
     color: const Color(0xFF111827),

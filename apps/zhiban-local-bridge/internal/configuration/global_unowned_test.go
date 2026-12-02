@@ -196,7 +196,7 @@ func TestGlobalUnownedClaudeDesktopEntry(t *testing.T) {
 	f.switchTo(t, TargetClaudeDesktop)
 	f.loseManifest(t, TargetClaudeDesktop)
 	mustWriteFile(t, metaPath, []byte(mustJSON(t, map[string]any{
-		"appliedId": userEntry, "entries": []any{map[string]any{"id": userEntry, "name": "Default"}, map[string]any{"id": ZhibanClaudeDesktopConfigID, "name": "知办 AI"}},
+		"appliedId": userEntry, "entries": []any{map[string]any{"id": userEntry, "name": "Default"}, map[string]any{"id": ZhibanClaudeDesktopConfigID, "name": "ReadyAgent"}},
 	})), 0o600)
 	status, _ = f.manager.Status(context.Background(), TargetClaudeDesktop)
 	if status.CurrentService != ServiceOfficial || status.GlobalDrifted {

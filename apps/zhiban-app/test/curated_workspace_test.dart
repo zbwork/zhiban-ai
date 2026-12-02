@@ -75,7 +75,7 @@ void main() {
     await store.ensureBuiltinEmployee();
     final row = (await store.employees()).single;
     expect(row['name'], '小知');
-    expect(jsonDecode(row['metadata'] as String)['local_engine'], 'codex_app_server');
+    expect(jsonDecode(row['metadata'] as String)['local_engine'], 'codex');
     expect(jsonDecode(row['metadata'] as String)['avatar_url'], BuiltinEmployee.avatarUrl);
     await store.saveEmployee({...row, 'provider_id': 'chosen'});
     // Simulate a legacy database, before the built-in profile became read-only.
@@ -203,12 +203,23 @@ void main() {
     expect(find.text('新建数字员工'), findsOneWidget);
     await tester.tap(find.text('联系商务'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('知办官方社群二维码'), findsOneWidget);
-    Navigator.of(tester.element(find.text('微信扫码加入知办官方社群，咨询数字员工定制。'))).pop();
+    expect(find.bySemanticsLabel('ReadyAgent 官方社群二维码'), findsOneWidget);
+    Navigator.of(tester.element(find.text('微信扫码加入 ReadyAgent 官方社群，咨询数字员工定制。'))).pop();
     await tester.pumpAndSettle();
     final cards = tester.widgetList<AgentCard>(find.byType(AgentCard));
     expect(cards.firstWhere((c) => c.agent.agentId == BuiltinEmployee.id).canEdit, isFalse);
     expect(cards.firstWhere((c) => c.agent.agentId == 'custom').canEdit, isTrue);
+    cards.firstWhere((c) => c.agent.agentId == BuiltinEmployee.id).onTap();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('builtin-engine-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Claude Code').last);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+    final builtin = c.employees.firstWhere((e) => e['id'] == BuiltinEmployee.id);
+    expect(jsonDecode(builtin['metadata'] as String)['local_engine'], 'claude');
+    Navigator.of(tester.element(find.text('数字员工详情'))).pop();
+    await tester.pumpAndSettle();
     expect(find.text('自建助手'), findsOneWidget);
     expect(find.text('旧目录员工'), findsNothing);
     expect(find.byType(AgentCard), findsNWidgets(2));

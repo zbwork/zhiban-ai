@@ -303,7 +303,7 @@ func (p *darwinPlatform) writeShellBlock(hosts []string) error {
 
 func posixBlock(hosts []string) string {
 	return blockBegin + `
-# 知办 AI：让 Codex 等工具直连知办中转站、不走系统代理（整段由知办写入，删掉即还原）
+# ReadyAgent：让 Codex 等工具直连 ReadyAgent 中转站、不走系统代理（整段由 ReadyAgent 写入，删掉即还原）
 for __zb_h in ` + strings.Join(hosts, " ") + `; do
   case ",${NO_PROXY}," in *",${__zb_h},"*) ;; *) NO_PROXY="${NO_PROXY:+${NO_PROXY},}${__zb_h}" ;; esac
   case ",${no_proxy}," in *",${__zb_h},"*) ;; *) no_proxy="${no_proxy:+${no_proxy},}${__zb_h}" ;; esac
@@ -315,7 +315,7 @@ export NO_PROXY no_proxy
 
 func fishBlock(hosts []string) string {
 	return blockBegin + `
-# 知办 AI：让 Codex 等工具直连知办中转站、不走系统代理（整段由知办写入，删掉即还原）
+# ReadyAgent：让 Codex 等工具直连 ReadyAgent 中转站、不走系统代理（整段由 ReadyAgent 写入，删掉即还原）
 for __zb_h in ` + strings.Join(hosts, " ") + `
     if not contains -- $__zb_h (string split -n , -- "$NO_PROXY")
         set -gx NO_PROXY (string join , -- (string split -n , -- "$NO_PROXY") $__zb_h)

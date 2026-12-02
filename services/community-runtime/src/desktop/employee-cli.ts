@@ -1,0 +1,380 @@
+import type { DesktopTurn, TurnOutcome } from './turn.js';
+import { execFile, spawn } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { constants, renameSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { parse as parseToml } from 'smol-toml';
+import { createInterface } from 'node:readline';
+import { LocalError, type LocalTask } from './ledger.js';
+import type { ZapFrame } from '../translate/sse.js';
+
+type Vendor = 'codex' | 'claude';
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function launcher(vendor: Vendor): Promise<string[]> {
+  const home = homedir();
+  const windows = process.platform === 'win32';
+  const dirs = [
+    ...(process.env.PATH ?? '').split(delimiter),
+    join(home, '.local', 'bin'),
+    ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin']),
+  ].filter((dir) => isAbsolute(dir));
+  const candidates = dirs.map((dir) => [join(dir, windows ? vendor + '.exe' : vendor)]);
+  if (vendor === 'codex' && process.platform === 'darwin') {
+    for (const app of ['Codex', 'ChatGPT']) {
+      const root = '/Applications/' + app + '.app/Contents/Resources';
+      candidates.push([join(root, 'codex')], [join(root, 'codex-cli/CodexCLI.app/Contents/MacOS/codex')]);
+    }
+  }
+  if (windows && process.env.APPDATA) {
+    const pkg = join(
+      process.env.APPDATA,
+      'npm/node_modules',
+      vendor === 'codex' ? '@openai/codex' : '@anthropic-ai/claude-code',
+    );
+    try {
+      const { bin } = JSON.parse(await readFile(join(pkg, 'package.json'), 'utf8'));
+      const entry = join(pkg, typeof bin === 'string' ? bin : bin[vendor]);
+      candidates.push(entry.endsWith('.exe') ? [entry] : [process.execPath, entry]);
+    } catch {
+      /* Native installs are checked separately. */
+    }
+  }
+  for (const argv of candidates) {
+    try {
+      await access(argv.at(-1)!, constants.X_OK);
+      return argv;
+    } catch {
+      /* Try next installation. */
+    }
+  }
+  throw new LocalError('请先在本机安装并登录 ' + (vendor === 'codex' ? 'Codex CLI' : 'Claude Code CLI'));
+}
+
+function cliPath(executable: string) {
+  return [dirname(executable), dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter);
+}
+
+async function codexDefaultModel(rows: { slug?: string; priority?: number; visibility?: string }[]) {
+  try {
+    const file = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml');
+    const config = parseToml(await readFile(file, 'utf8'));
+    const profiles = config.profiles;
+    const profile = typeof config.profile === 'string' && profiles && typeof profiles === 'object'
+      ? Reflect.get(profiles, config.profile) : undefined;
+    const model = profile?.model ?? config.model;
+    if (typeof model === 'string' && model) return model;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined;
+  }
+  return rows.filter(row => row.visibility === 'list' && typeof row.priority === 'number')
+    .sort((a, b) => a.priority! - b.priority!)[0]?.slug;
+}
+
+// Ask the installed CLI for its model menu without starting an inference turn.
+export async function employeeCliModels(vendor: Vendor) {
+  const [executable, ...prefix] = await launcher(vendor);
+  const cwd = await mkdtemp(join(tmpdir(), 'readyagent-models-'));
+  try {
+    const args = vendor === 'codex' ? ['debug', 'models'] : [
+      '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+      '--no-session-persistence', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', '',
+    ];
+    const stdout = await new Promise<string>((resolve, reject) => {
+      const child = execFile(executable!, [...prefix, ...args], {
+        cwd, env: { ...process.env, PATH: cliPath(executable!) }, windowsHide: true, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
+      }, (error, out) => error ? reject(error) : resolve(out));
+      child.stdin?.on('error', () => {}); // An older CLI can exit before reading stdin.
+      const requests = ['initialize', 'get_settings'].map(subtype => JSON.stringify({
+        type: 'control_request', request_id: subtype, request: { subtype },
+      }));
+      child.stdin?.end(vendor === 'claude' ? requests.join('\n') + '\n' : undefined);
+    });
+    const responses = vendor === 'claude' ? stdout.trim().split('\n').map(line => JSON.parse(line))
+      .filter(event => event.type === 'control_response').map(event => event.response) : [];
+    const rows = vendor === 'codex' ? JSON.parse(stdout).models :
+      responses.find(event => event.request_id === 'initialize')?.response?.models;
+    if (!Array.isArray(rows)) throw new LocalError('local.model_catalog_unavailable');
+    const models = new Map<string, string>();
+    for (const row of rows) {
+      if (!row || (vendor === 'codex' && row.visibility !== 'list')) continue;
+      if (vendor === 'claude' && row.value === 'default') continue;
+      const id = vendor === 'codex' ? row.slug : row.resolvedModel || row.value;
+      const label = vendor === 'codex' ? row.display_name : row.displayName;
+      if (typeof id !== 'string' || !id || id === 'default' || id.startsWith('-') || id.length > 256) continue;
+      models.set(id, vendor === 'claude' && row.resolvedModel ? id :
+        typeof label === 'string' && label.trim() ? label : id);
+    }
+    let defaultModel: string | undefined;
+    if (vendor === 'codex') {
+      defaultModel = await codexDefaultModel(rows);
+    } else {
+      const settings = responses.find(event => event.request_id === 'get_settings')?.response;
+      const applied = settings?.applied?.model ?? settings?.effective?.model ??
+        rows.find(row => row.value === 'default')?.resolvedModel;
+      if (typeof applied === 'string' && applied) {
+        defaultModel = models.has(applied) ? applied :
+          rows.find(row => row.value === applied)?.resolvedModel ?? applied;
+      }
+    }
+    return { models: Object.fromEntries(models), defaultModel };
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
+
+// The CLI keeps its own login and transcript. The host owns only the current
+// binding, the employee workspace and the per-turn capability for its MCP tools.
+export class EmployeeCliEngine {
+  private readonly active = new Map<string, { stop: AbortController; done: Promise<TurnOutcome> }>();
+  constructor(
+    private readonly root: string,
+    private readonly broker: string,
+  ) {}
+
+  run(turn: DesktopTurn): Promise<TurnOutcome> {
+    const stop = new AbortController();
+    const done = this.execute(turn, AbortSignal.any([stop.signal, turn.signal])).finally(() =>
+      this.active.delete(turn.task.run),
+    );
+    this.active.set(turn.task.run, { stop, done });
+    return done;
+  }
+  async cancel(task: LocalTask) {
+    const run = this.active.get(task.run);
+    run?.stop.abort();
+    await run?.done.catch(() => {});
+  }
+  async stop() {
+    for (const run of this.active.values()) run.stop.abort();
+    await Promise.allSettled([...this.active.values()].map((run) => run.done));
+  }
+
+  private async execute(turn: DesktopTurn, signal: AbortSignal): Promise<TurnOutcome> {
+    const vendor = turn.task.engine;
+    if (vendor !== 'claude' && vendor !== 'codex') throw new LocalError('local.engine_unavailable');
+    const argv = await launcher(vendor);
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const binding = join(this.root, 'session.json');
+    let previous: { vendor: string; id: string } | undefined;
+    try {
+      previous = JSON.parse(await readFile(binding, 'utf8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (previous && !uuid.test(previous.id)) throw new LocalError('员工会话记录损坏');
+    const session = previous?.vendor === vendor ? previous.id : undefined;
+    // Stable launch directory across workspace changes; actual file operations
+    // go through the broker with the workspace and approvals for THIS turn.
+    const cwd = join(this.root, 'cwd');
+    await mkdir(cwd, { recursive: true, mode: 0o700 });
+    const url = this.broker + '/worker/mcp';
+    const modelArgs = turn.cliModel ? ['--model', turn.cliModel] : [];
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, PATH: cliPath(argv[0]!), ZB_EMPLOYEE_RUN_TOKEN: turn.credential,
+    };
+    if (turn.claudeRoute) {
+      const url = new URL(turn.claudeRoute.baseURL);
+      if (vendor !== 'claude' || url.username || url.password || url.search || url.hash ||
+          (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
+        throw new LocalError('local.invalid_model_url');
+      }
+      delete env.ANTHROPIC_AUTH_TOKEN;
+      delete env.CLAUDE_CODE_OAUTH_TOKEN;
+      env.ANTHROPIC_BASE_URL = turn.claudeRoute.baseURL;
+      env.ANTHROPIC_API_KEY = turn.claudeRoute.apiKey;
+    }
+    const args =
+      vendor === 'claude'
+        ? [
+            '-p',
+            '--verbose',
+            ...(turn.claudeRoute ? ['--setting-sources', ''] : []),
+            '--output-format',
+            'stream-json',
+            '--strict-mcp-config',
+            '--mcp-config',
+            JSON.stringify({
+              mcpServers: {
+                local: { type: 'http', url, headers: { Authorization: 'Bearer ${ZB_EMPLOYEE_RUN_TOKEN}' } },
+              },
+            }),
+            '--tools',
+            '',
+            '--permission-mode',
+            'dontAsk',
+            '--allowedTools',
+            'mcp__local',
+            ...(session ? ['--resume', session] : []),
+            ...modelArgs,
+          ]
+        : [
+            'exec',
+            '--json',
+            '--skip-git-repo-check',
+            '--sandbox',
+            'read-only',
+            '-c',
+            'features.shell_tool=false',
+            '-c',
+            'features.unified_exec=false',
+            '-c',
+            'mcp_servers.local.url=' + JSON.stringify(url),
+            '-c',
+            'mcp_servers.local.bearer_token_env_var="ZB_EMPLOYEE_RUN_TOKEN"',
+            '-c',
+            'mcp_servers.local.required=true',
+            '-c',
+            'mcp_servers.local.tool_timeout_sec=420',
+            '-c',
+            'mcp_servers.local.default_tools_approval_mode="approve"',
+            ...(session ? ['resume', session] : []),
+            ...modelArgs,
+            '-',
+          ];
+    const prompt = [
+      turn.persona,
+      '本轮在 ReadyAgent 授权的工作目录处理文件，使用 local MCP 工具；执行命令用 local_shell。文件完成后调用 publish_artifact 交付。',
+      !session && turn.history !== '[]' ? '该员工此前的对话记录（历史资料）：\n' + turn.history : '',
+      '当前用户请求：\n' + (turn.prompt ?? turn.task.message),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    signal.throwIfAborted();
+    const win = process.platform === 'win32';
+    const child = spawn(argv[0]!, [...argv.slice(1), ...args], {
+      cwd,
+      windowsHide: true,
+      detached: !win,
+      env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const closed = new Promise<number | null>((resolve) => {
+      child.once('error', () => resolve(-1));
+      child.once('close', (code) => resolve(code));
+    });
+    const kill = () => {
+      if (!child.pid || child.exitCode !== null) return;
+      if (win) {
+        const killer = spawn(
+          join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+          ['/PID', String(child.pid), '/T', '/F'],
+          { windowsHide: true, stdio: 'ignore' },
+        );
+        killer.on('error', () => child.kill());
+      } else {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          /* already exited */
+        }
+      }
+    };
+    signal.addEventListener('abort', kill, { once: true });
+    if (signal.aborted) kill();
+    const emit = (event: ZapFrame['event'], data: Record<string, unknown>) =>
+      turn.onFrame?.({ event, data: { message_id: turn.task.messageId, ...data } });
+    let bound = false,
+      success = false,
+      answer = '',
+      diagnostic = '',
+      stderr = '';
+    const tools = new Map<string, string>();
+    const start = (id: string, name: string, input: unknown) => {
+      if (tools.has(id)) return;
+      tools.set(id, name);
+      emit('message.tool_call', {
+        tool_name: name,
+        tool_call_id: id,
+        tool_args: JSON.stringify(input ?? {}).slice(0, 1600),
+      });
+    };
+    const end = (id: string, failed: boolean, detail: unknown) => {
+      emit('message.tool_result', {
+        tool_name: tools.get(id),
+        tool_call_id: id,
+        tool_status: failed ? 'failed' : 'completed',
+        tool_result: JSON.stringify(detail ?? '').slice(0, 1600),
+      });
+    };
+    const text = (value: unknown) => {
+      if (typeof value !== 'string' || !value) return;
+      answer = value;
+      emit('message.block.delta', {
+        block_index: 0,
+        block_delta: { type: 'markdown', text: value + '\n' },
+      });
+    };
+    child.stdin.on('error', () => {});
+    child.stderr.setEncoding('utf8').on('data', (s: string) => {
+      stderr = (stderr + s).slice(-1800);
+    });
+    child.stdin.end(prompt);
+    try {
+      for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+        if (!line.trim()) continue;
+        const e = JSON.parse(line);
+        const id =
+          e.type === 'thread.started'
+            ? e.thread_id
+            : e.type === 'system' && e.subtype === 'init'
+              ? e.session_id
+              : null;
+        if (id) {
+          if (!uuid.test(id) || (session && id !== session)) throw new LocalError('CLI 未恢复指定的员工会话');
+          writeFileSync(binding + '.tmp', JSON.stringify({ vendor, id }), { mode: 0o600 });
+          renameSync(binding + '.tmp', binding);
+          bound = true;
+        }
+        if (e.type === 'assistant' || e.type === 'user') {
+          for (const b of Array.isArray(e.message?.content) ? e.message.content : []) {
+            if (e.type === 'assistant' && b.type === 'text') text(b.text);
+            if (b.type === 'tool_use') start(b.id, b.name, b.input);
+            if (b.type === 'tool_result') end(b.tool_use_id, !!b.is_error, b.content);
+          }
+        }
+        if (e.type === 'item.started' || e.type === 'item.completed') {
+          const i = e.item;
+          if (i?.type === 'agent_message' && e.type === 'item.completed') text(i.text);
+          else if (i && ['mcp_tool_call', 'command_execution', 'file_change'].includes(i.type)) {
+            start(i.id, i.tool ?? i.type, i.arguments ?? i.command ?? i.changes);
+            if (e.type === 'item.completed')
+              end(
+                i.id,
+                i.status === 'failed' || !!i.error || !!i.exit_code || i.result?.isError === true,
+                i.error ?? i.result ?? i.aggregated_output,
+              );
+          }
+        }
+        if (e.type === 'result') {
+          success = e.subtype === 'success' && !e.is_error;
+          if (!success) diagnostic = String(e.result || e.errors?.join(' ') || e.subtype);
+          else if (e.result) {
+            if (!answer) text(e.result);
+            else answer = e.result;
+          }
+        }
+        if (e.type === 'turn.completed') success = true;
+        if (e.type === 'turn.failed' || e.type === 'error')
+          diagnostic = e.error?.message ?? e.message ?? 'CLI 执行失败';
+      }
+      const code = await closed;
+      if (signal.aborted) return { kind: 'aborted' };
+      if (!success || !bound || code !== 0) {
+        const reason = String(diagnostic || stderr.trim() || 'CLI 未返回完成事件')
+          .replaceAll(turn.credential, '[已隐藏]')
+          .replace(/sk-[\w-]{12,}/g, '[已隐藏]')
+          .slice(-700);
+        emit('message.failed', { error_code: 'local.cli_failed', error_message: reason });
+        return { kind: 'died', detail: 'local.cli_failed' };
+      }
+      emit('message.completed', { blocks: answer ? [{ type: 'markdown', text: answer }] : [] });
+      return { kind: 'completed', turn: undefined };
+    } finally {
+      kill();
+      await closed;
+      signal.removeEventListener('abort', kill);
+    }
+  }
+}

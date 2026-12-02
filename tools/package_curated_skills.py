@@ -76,7 +76,7 @@ description: 使用用户提供的有权使用的 PPTX 模板制作新员工培�
 保留原模板与源文件，另存可编辑 PPTX；检查文本溢出、页数、数据一致性并交付真实文件。
 原始来源与授权说明见 LICENSE、NOTICE.md 和 UPSTREAM_SKILL.md。
 '''.encode()
-        files['ZHIBAN_INTEGRATION.md'] = f'''# 知办集成说明
+        files['ZHIBAN_INTEGRATION.md'] = f'''# ReadyAgent 集成说明
 来源：{upstream}
 快照版本：{VERSION}
 适用场景：{desc}

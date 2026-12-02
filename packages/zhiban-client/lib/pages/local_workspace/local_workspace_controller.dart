@@ -1,3 +1,4 @@
+import 'services/employee_model_catalog.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'services/local_task_service.dart';
@@ -10,7 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
 import 'package:zhiban_core/utils/error_utils.dart';
 import '../model_service/models/ai_endpoint_type.dart';
+import '../model_service/models/ai_provider_config.dart';
 import 'services/community_runtime.dart';
+import 'services/employee_cli.dart';
 
 import '../model_service/services/model_catalog_loader.dart';
 import '../model_service/services/model_service_store.dart';
@@ -218,7 +221,7 @@ class LocalWorkspaceController extends ChangeNotifier {
     }
     final id = prior?['id'] as String? ?? LocalWorkspaceStore.uuid.v4();
     final engine =
-        item['local_engine'] == 'codex_app_server' ? 'codex_app_server' : 'dsh';
+        EmployeeCli.from(priorMeta['local_engine'] ?? item['local_engine']);
     if (!_addingOfficialEmployees.add(source)) throw StateError('正在准备该员工，请稍候');
     try {
       final bound = <String>[];
@@ -434,6 +437,8 @@ class LocalWorkspaceController extends ChangeNotifier {
     CommunityApproval? approve,
     void Function()? onAccepted,
     CancelToken? executionToken,
+    EmployeeModelChoice? modelChoice,
+    bool useChatDefault = false,
   }) async {
     final id = employee['id'] as String;
     if (text.trim().isEmpty && attachments.isEmpty) return null;
@@ -445,8 +450,8 @@ class LocalWorkspaceController extends ChangeNotifier {
         attachments.fold<int>(0, (n, f) => n + f.text.length) > 120000) {
       throw StateError('每次最多 5 个附件，总文字不能超过 120,000 字符');
     }
-    if ((employee['provider_id'] as String).isEmpty ||
-        (employee['model_id'] as String).isEmpty) {
+    if (_runtime == null && ((employee['provider_id'] as String).isEmpty ||
+        (employee['model_id'] as String).isEmpty)) {
       throw const LocalModelException('请先在对话输入框选择聊天模型');
     }
     final cancel = executionToken ?? _execution.acquire(id);
@@ -456,34 +461,70 @@ class LocalWorkspaceController extends ChangeNotifier {
     String? skillsDir;
     try {
       if (cancel.isCancelled) throw cancel.cancelError!;
-      const configStore = ModelServiceStore();
-      final providers = await configStore.loadProviders();
-      final provider = providers
-          .where((p) => p.id == employee['provider_id'] && p.enabled)
-          .firstOrNull;
-      if (provider == null) {
-        throw const LocalModelException('请在模型服务中配置并启用该员工使用的服务商');
+      String? cliModel;
+      ({String baseUrl, String apiKey})? claudeRoute;
+      if (_runtime != null) {
+        final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
+        final engine = EmployeeCli.from(meta['local_engine']);
+        final catalog = await EmployeeModelCatalog.managedCatalog(engine);
+        if (catalog != null) {
+          if (modelChoice != null && !catalog.contains(modelChoice)) {
+            throw const LocalModelException('模型服务或可用模型已变更，请重新选择聊天模型');
+          }
+          cliModel = modelChoice?.id ?? catalog.defaultModel;
+          if (cliModel == null) {
+            throw const LocalModelException('当前模型服务没有适用于该引擎的已启用文本模型');
+          }
+          final service = catalog.claudeService;
+          if (service != null) {
+            final key = await const ModelServiceStore().getApiKey(service.providerId);
+            if (key == null || key.isEmpty) {
+              throw const LocalModelException('所选模型服务缺少 API Key，请检查模型服务配置');
+            }
+            claudeRoute = (baseUrl: service.baseUrl, apiKey: key);
+          }
+        } else if (modelChoice != null) {
+          final menu = await CommunityRuntime.officialModels(engine);
+          if (modelChoice.source != '$engine:cli' || !menu.models.containsKey(modelChoice.id)) {
+            throw const LocalModelException('模型服务或可用模型已变更，请重新选择聊天模型');
+          }
+          cliModel = modelChoice.id;
+        } else if (useChatDefault) {
+          try {
+            cliModel = (await CommunityRuntime.officialModels(engine)).defaultModel;
+          } on LocalModelException {
+            // Let the native CLI resolve its default when discovery is unavailable.
+          }
+        }
+        if (cancel.isCancelled) throw cancel.cancelError!;
       }
-      final model = provider.models
+      // An existing BYOK route is optional for the host image tool. CLI
+      // authentication and ordinary employee turns do not depend on it.
+      AiProviderConfig? provider;
+      var key = '';
+      var protocol = AiEndpointType.openaiCompatible;
+      final providerId = employee['provider_id'] as String?;
+      if (providerId != null && providerId.isNotEmpty) {
+        try {
+          const configStore = ModelServiceStore();
+          provider = (await configStore.loadProviders())
+              .where((p) => p.id == providerId && p.enabled)
+              .firstOrNull;
+          if (provider != null) {
+            key = await configStore.getApiKey(provider.id) ?? '';
+            protocol = (await const ModelCatalogLoader().load()).endpointTypeFor(provider);
+          }
+        } catch (_) {
+          if (_runtime == null) rethrow;
+          provider = null;
+          key = '';
+        }
+      }
+      final model = provider?.models
           .where((m) => m.modelId == employee['model_id'] && m.enabled)
           .firstOrNull;
-      if (model == null) {
-        throw const LocalModelException('该员工使用的模型已停用，请编辑员工重新选择');
-      }
-      final key = await configStore.getApiKey(provider.id) ?? '';
-      if (key.trim().isEmpty) {
-        throw const LocalModelException('请先在模型服务填写 API Key');
-      }
-      final catalog = await const ModelCatalogLoader().load();
-      final protocol = catalog.endpointTypeFor(provider);
-      final metadata = jsonDecode(employee['metadata'] as String? ?? '{}')
-          as Map<String, dynamic>;
-      if (_runtime != null &&
-          metadata['local_engine'] == 'codex_app_server' &&
-          protocol != AiEndpointType.openaiCompatible) {
-        throw const LocalModelException(
-          'Codex 引擎需要支持 Responses 的 OpenAI 兼容服务商，请在对话中切换模型',
-        );
+      if (_runtime == null && (provider == null || model == null || key.isEmpty)) {
+        throw const LocalModelException('模型服务或凭据不可用');
       }
       final bound = selectedSkillIds.toSet();
       for (final skillId in bound) {
@@ -493,12 +534,7 @@ class LocalWorkspaceController extends ChangeNotifier {
           throw StateError('所选技能尚未准备好，请重新选择');
         }
       }
-      final useTools = _runtime != null &&
-          approve != null &&
-          [
-            AiEndpointType.openaiCompatible,
-            AiEndpointType.anthropicMessages,
-          ].contains(protocol);
+      final useTools = _runtime != null;
       if (!useTools && attachments.any((file) => file.text.isEmpty)) {
         throw const LocalModelException('该附件需要本地工具处理，请切换到支持本地工具的模型服务');
       }
@@ -509,7 +545,7 @@ class LocalWorkspaceController extends ChangeNotifier {
         instructions.add(
           [
             if (installed != null)
-              '本次消息选用技能 code：${installed['code']}。先按需读取 SKILL.md；如包内存在 ZHIBAN_INTEGRATION.md，同时读取集成说明。Codex 引擎可用原生只读工具读取受管技能目录，其他引擎使用 read_skill_file(skill_code, path)。技能目录只读，需要安装依赖或输出时先复制完整技能到工作目录，执行仍遵守工具审批。',
+              '本次消息选用技能 code：${installed['code']}。用 read_skill_file(skill_code, path) 读取 SKILL.md 和包内的 ZHIBAN_INTEGRATION.md（如有）。技能目录只读，需要安装依赖或输出时先复制完整技能到工作目录，执行仍遵守工具审批。',
             if (installed == null)
               skill['prompt']
             else
@@ -563,8 +599,8 @@ class LocalWorkspaceController extends ChangeNotifier {
       }
       onAccepted?.call();
       replyId = await store.addMessage(id, 'assistant', '', status: 'pending');
-      if (bound.isEmpty && attachments.isEmpty) {
-        final answer = LocalTurnInput.clientFact(text, model.modelId, DateTime.now());
+      if (_runtime == null && bound.isEmpty && attachments.isEmpty) {
+        final answer = LocalTurnInput.clientFact(text, model!.modelId, DateTime.now());
         if (answer != null) {
           await store.finishMessage(replyId, answer, 'complete');
           return (await store.db.query('messages',
@@ -577,18 +613,19 @@ class LocalWorkspaceController extends ChangeNotifier {
         ...previous,
         {'role': 'user', 'content': current},
       ];
-      if (useTools) {
+      if (_runtime != null) {
         final meta = jsonDecode(employee['metadata'] as String? ?? '{}')
             as Map<String, dynamic>;
         final result = await _runtime.run(
           provider: provider,
           protocol: protocol,
           apiKey: key,
-          model: model.modelId,
           employee: id,
           name: employee['name'] as String,
           messageId: replyId,
-          engine: meta['local_engine'] as String? ?? 'dsh',
+          engine: EmployeeCli.from(meta['local_engine']),
+          cliModel: cliModel,
+          claudeRoute: claudeRoute,
           workspace: meta['workspace'] as String?,
           permissionMode: permissionMode(employee),
           skillsDir: skillsDir,
@@ -597,7 +634,7 @@ class LocalWorkspaceController extends ChangeNotifier {
           persona: system,
           history: jsonEncode(messages.take(messages.length - 1).toList()),
           cancelToken: cancel,
-          approve: approve,
+          approve: approve ?? (_) async => false,
           onEvent: (frame) {
             final data = Map<String, dynamic>.from(frame['data'] as Map);
             if (frame['event'] == 'message.block.delta') {
@@ -682,9 +719,9 @@ class LocalWorkspaceController extends ChangeNotifier {
             .single;
       }
       final reply = await _client.complete(
-        provider: provider,
+        provider: provider!,
         protocol: protocol,
-        model: model.modelId,
+        model: model!.modelId,
         apiKey: key,
         system: system,
         messages: messages,

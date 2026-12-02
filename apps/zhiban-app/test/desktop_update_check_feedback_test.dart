@@ -59,7 +59,7 @@ void main() {
   setUp(() {
     cache = _PendingCache();
     PackageInfo.setMockInitialValues(
-        appName: '知办AI',
+        appName: 'ReadyAgent',
         packageName: 'test',
         version: '1.4.0',
         buildNumber: '14001',

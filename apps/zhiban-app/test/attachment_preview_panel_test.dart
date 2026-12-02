@@ -148,7 +148,7 @@ void main() {
           }, _LoopbackHttpOverrides()));
   test('HTML subframes cannot navigate to remote or local resources', () {
     final viewer = Uri.file(
-            r'C:\Program Files\知办AI\data\flutter_assets\assets\file_preview\viewer.html',
+            r'C:\Program Files\ReadyAgent\data\flutter_assets\assets\file_preview\viewer.html',
             windows: true)
         .toString();
     expect(

@@ -237,10 +237,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final logo = tester.widget<Image>(find.byWidgetPredicate(
-      (widget) => widget is Image && widget.semanticLabel == '知办应用图标',
+      (widget) => widget is Image && widget.semanticLabel == 'ReadyAgent 应用图标',
     ));
     expect((logo.image as AssetImage).assetName, 'assets/sidebar_brand_mark.png');
-    expect(find.text('知办'), findsOneWidget);
+    expect(find.text('ReadyAgent'), findsOneWidget);
+    expect(find.text('装好就能用'), findsOneWidget);
     for (final removed in ['社区版', '设置', '本地用户', '连接服务器', '接入指南']) {
       expect(find.text(removed), findsNothing);
     }
@@ -318,14 +319,14 @@ void main() {
     );
     expect(dialog.size, UiDialogSize.compact);
     expect(dialog.maxHeight, 620);
-    expect(find.text('加入知办AI官方社群'), findsOneWidget);
+    expect(find.text('加入 ReadyAgent 官方社群'), findsOneWidget);
     expect(find.text('微信扫码，立即加入'), findsOneWidget);
     expect(find.text('和更多 AI 实践者一起交流'), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.gift_fill), findsNothing);
     expect(find.textContaining('二维码失效'), findsNothing);
 
     final qrFinder = find.byWidgetPredicate(
-      (widget) => widget is Image && widget.semanticLabel == '知办AI官方社群二维码',
+      (widget) => widget is Image && widget.semanticLabel == 'ReadyAgent 官方社群二维码',
     );
     final qr = tester.widget<Image>(qrFinder);
     expect(

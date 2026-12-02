@@ -139,13 +139,13 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(button.center);
     await tester.pumpAndSettle();
-    expect(find.text('在知办中使用'), findsOneWidget);
-    await mouse.moveTo(tester.getCenter(find.text('在知办中使用')));
+    expect(find.text('在 ReadyAgent 中使用'), findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.text('在 ReadyAgent 中使用')));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('下载技能'), findsOneWidget);
     await mouse.moveTo(Offset.zero);
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
-    expect(find.text('在知办中使用'), findsNothing);
+    expect(find.text('在 ReadyAgent 中使用'), findsNothing);
     await mouse.removePointer();
     await tester.tap(find.text('使用'));
     await tester.pumpAndSettle();
@@ -157,7 +157,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('使用'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('在知办中使用'));
+    await tester.tap(find.text('在 ReadyAgent 中使用'));
     await tester.pumpAndSettle();
     expect([source, download, example, use], [1, 1, 1, 1]);
     await tester.binding.setSurfaceSize(const Size(420, 700));
@@ -168,7 +168,7 @@ void main() {
     expect(tester.getRect(find.byType(MenuItemButton).first).right,
         lessThanOrEqualTo(420));
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('在知办中使用'));
+    await tester.tap(find.text('在 ReadyAgent 中使用'));
     await tester.pumpAndSettle();
   });
   testWidgets(

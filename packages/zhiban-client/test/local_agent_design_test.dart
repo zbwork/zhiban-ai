@@ -968,7 +968,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(host(
           const NewLocalDirectoryDialog(
-              parent: '/Users/example/Documents/知办AI/文档助手'),
+              parent: '/Users/example/Documents/ReadyAgent/文档助手'),
           dark: dark));
       await tester.pumpAndSettle();
       expect(find.text('创建并使用'), findsOneWidget);

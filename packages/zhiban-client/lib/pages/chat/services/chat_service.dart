@@ -164,7 +164,7 @@ class OpenClawChatService {
     String? status,
     String? runtimeEnvironmentUuid,
     String executionLocus = 'cloud',
-    String localEngine = 'dsh',
+    String localEngine = 'codex',
     String? agentKey,
     bool allowInternetAccess = true,
     bool contactEnabled = true,

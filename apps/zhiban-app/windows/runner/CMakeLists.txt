@@ -43,7 +43,7 @@ if(ZHIBAN_FLUTTER_HAS_IMPELLER_SWITCH)
 endif()
 
 # Force MSVC to read source files as UTF-8 so non-ASCII content (e.g. the window
-# title L"知办AI" in main.cpp) parses correctly and never trips C4819, which the
+# title L"ReadyAgent" in main.cpp) parses correctly and never trips C4819, which the
 # standard /WX setting would escalate to a build error on GBK (code page 936).
 if(MSVC)
   target_compile_options(${BINARY_NAME} PRIVATE "/utf-8")
@@ -79,7 +79,7 @@ add_custom_target(zhiban-local-bridge-bundle
     --go "${LOCAL_BRIDGE_GO_EXECUTABLE}" --version "${FLUTTER_VERSION}"
   COMMENT "Build and probe local coding Bridge (Windows x64)" VERBATIM)
 add_dependencies(${BINARY_NAME} zhiban-local-bridge-bundle)
-add_subdirectory("../../../../services/dsh-runtime/native/windows" "${CMAKE_BINARY_DIR}/local-agent-native")
+add_subdirectory("../../../../services/community-runtime/native/windows" "${CMAKE_BINARY_DIR}/local-agent-native")
 add_dependencies(${BINARY_NAME} zhiban-local-sandbox zhiban-windows-path)
 add_custom_target(zhiban-local-agent-bundle ALL
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/bundle_local_agent_windows.py"

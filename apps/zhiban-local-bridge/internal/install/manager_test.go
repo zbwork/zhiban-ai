@@ -794,7 +794,12 @@ func TestDefaultAssetsAreValid(t *testing.T) {
 		} else if asset.Primary().Kind != SourceKindOfficial {
 			t.Fatalf("%s/%s primary source is %s, want official", asset.TargetID, asset.Arch, asset.Primary().Kind)
 		}
-		if asset.IsBundle() && asset.PlatformName() == PlatformWindows {
+		if asset.TargetID == TargetWorkBuddyDesktop && asset.PlatformName() == PlatformWindows {
+			if asset.Primary().Layout != LayoutUserInstaller || asset.SignerName != "Tencent Technology (Shenzhen) Company Limited" ||
+				asset.RequiresElevation || asset.PackageFamilyName() != "" {
+				t.Fatalf("WorkBuddy user installer = %+v", asset)
+			}
+		} else if asset.IsBundle() && asset.PlatformName() == PlatformWindows {
 			// Windows desktop packages (M3-W): a signed MSIX identified by its
 			// package identity and Authenticode signer; every source is the
 			// same package (the community mirror re-hosts Anthropic's file).
@@ -842,8 +847,8 @@ func TestDefaultAssetsAreValid(t *testing.T) {
 		}
 		seen[key] = true
 	}
-	if len(seen) != 12 {
-		t.Fatalf("assets = %d, want 12 (macOS: two CLIs and two desktop apps, arm64 and x64; Windows x64: two CLIs and two desktop packages)", len(seen))
+	if len(seen) != 15 {
+		t.Fatalf("assets = %d, want 15 (two CLIs and three desktop apps for macOS arm64, macOS x64 and Windows x64)", len(seen))
 	}
 	// The macOS CLI assets keep their historical order; the Windows CLIs and
 	// then the desktop assets follow.

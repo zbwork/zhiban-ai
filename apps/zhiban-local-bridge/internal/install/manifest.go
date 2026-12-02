@@ -21,10 +21,12 @@ import (
 )
 
 const (
-	TargetCodexCLI      = "codex_cli"
-	TargetClaudeCLI     = "claude_cli"
-	TargetCodexDesktop  = "codex_desktop"
-	TargetClaudeDesktop = "claude_desktop"
+	TargetCodexCLI         = "codex_cli"
+	TargetClaudeCLI        = "claude_cli"
+	TargetCodexDesktop     = "codex_desktop"
+	TargetClaudeDesktop    = "claude_desktop"
+	TargetWorkBuddyDesktop = "workbuddy_desktop"
+	LockedWorkBuddyVersion = "5.11.3"
 
 	ArchARM64 = "arm64"
 	ArchX64   = "x64"
@@ -59,7 +61,8 @@ const (
 	// LayoutMSIX is a Windows app package (desktop targets on Windows, M3-W):
 	// its Authenticode signature and AppxManifest identity are checked, then
 	// the OS registers it (Add-AppxPackage) — the Bridge never unpacks it.
-	LayoutMSIX = "msix"
+	LayoutMSIX          = "msix"
+	LayoutUserInstaller = "windows_user_installer"
 	// LayoutHostBinaryZst is the zstd stream of the bare Claude Code host
 	// executable Claude Desktop downloads on Windows (claude.exe.zst); like
 	// the other host layouts it is never a build-time asset.
@@ -69,6 +72,7 @@ const (
 	// it is never a build-time asset (M3 Task 9).
 	LayoutHostBinaryNPMTgz = "host_binary_npm_tgz"
 
+	SourceOfficialTencent   = "official_tencent"
 	SourceOfficialOpenAI    = "official_openai"
 	SourceOfficialAnthropic = "official_anthropic"
 
@@ -173,7 +177,7 @@ func (s Source) Validate() error {
 		return ErrInvalidManifest
 	}
 	switch s.Layout {
-	case LayoutTarballSingle, LayoutBareBinary, LayoutAppBundleZip, LayoutAppBundleDMG, LayoutMSIX,
+	case LayoutTarballSingle, LayoutBareBinary, LayoutAppBundleZip, LayoutAppBundleDMG, LayoutMSIX, LayoutUserInstaller,
 		LayoutHostBundleTarZst, LayoutHostBinaryNPMTgz, LayoutHostBinaryZst:
 		if s.Member != "" {
 			return ErrInvalidManifest
@@ -256,7 +260,7 @@ func (a Asset) bundleNames() []string {
 
 // IsBundle reports whether the asset installs an application bundle.
 func (a Asset) IsBundle() bool {
-	return a.TargetID == TargetCodexDesktop || a.TargetID == TargetClaudeDesktop
+	return a.TargetID == TargetCodexDesktop || a.TargetID == TargetClaudeDesktop || a.TargetID == TargetWorkBuddyDesktop
 }
 
 // Primary returns the first (publisher direct) source.
@@ -289,7 +293,8 @@ func (a Asset) Validate() error {
 	if !validTarget(a.TargetID) || (a.Arch != ArchARM64 && a.Arch != ArchX64) ||
 		(a.Platform != "" && a.Platform != PlatformMacOS && a.Platform != PlatformWindows) ||
 		!versionPattern.MatchString(a.Version) || len(a.Sources) == 0 ||
-		(a.Source != SourceOfficialOpenAI && a.Source != SourceOfficialAnthropic) ||
+		(a.Source != SourceOfficialOpenAI && a.Source != SourceOfficialAnthropic && a.Source != SourceOfficialTencent) ||
+		(a.Source == SourceOfficialTencent) != (a.TargetID == TargetWorkBuddyDesktop) ||
 		(a.BinarySHA256 != "" && !sha256Pattern.MatchString(a.BinarySHA256)) {
 		return ErrInvalidManifest
 	}
@@ -298,7 +303,11 @@ func (a Asset) Validate() error {
 		if windows {
 			// A Windows desktop asset is identified by its package identity
 			// and signer; the macOS bundle facts must be absent.
-			if !bundleIDPattern.MatchString(a.PackageName) || !publisherIDPattern.MatchString(a.PackagePublisherID) ||
+			packageOK := bundleIDPattern.MatchString(a.PackageName) && publisherIDPattern.MatchString(a.PackagePublisherID)
+			if a.TargetID == TargetWorkBuddyDesktop {
+				packageOK = a.PackageName == "" && a.PackagePublisherID == "" && !a.RequiresElevation
+			}
+			if !packageOK ||
 				strings.TrimSpace(a.SignerName) == "" || strings.ContainsAny(a.SignerName, "\r\n\x00") ||
 				a.BinarySHA256 != "" || a.BundleName != "" || len(a.BundleAliases) != 0 || a.BundleIdentifier != "" || a.TeamIdentifier != "" {
 				return ErrInvalidManifest
@@ -323,7 +332,7 @@ func (a Asset) Validate() error {
 		if err := source.Validate(); err != nil {
 			return err
 		}
-		bundleLayout := source.Layout == LayoutAppBundleZip || source.Layout == LayoutAppBundleDMG || source.Layout == LayoutMSIX
+		bundleLayout := source.Layout == LayoutAppBundleZip || source.Layout == LayoutAppBundleDMG || source.Layout == LayoutMSIX || source.Layout == LayoutUserInstaller
 		if bundleLayout != a.IsBundle() || source.Layout == LayoutHostBundleTarZst || source.Layout == LayoutHostBinaryNPMTgz ||
 			source.Layout == LayoutHostBinaryZst {
 			return ErrInvalidManifest
@@ -334,11 +343,34 @@ func (a Asset) Validate() error {
 			return ErrInvalidManifest
 		}
 		// Packages are a Windows thing, bundles a macOS thing.
-		if a.IsBundle() && (source.Layout == LayoutMSIX) != windows {
+		if (source.Layout == LayoutUserInstaller) != (windows && a.TargetID == TargetWorkBuddyDesktop) {
+			return ErrInvalidManifest
+		}
+		if a.IsBundle() && (source.Layout == LayoutMSIX || source.Layout == LayoutUserInstaller) != windows {
 			return ErrInvalidManifest
 		}
 	}
 	return nil
+}
+
+// Tencent publishes the exact URL and SHA-256 for each installer via
+// https://www.workbuddy.cn/v2/update?platform=workbuddy-<platform>.
+func workBuddyAsset(platform, arch, releasePlatform, extension string, size int64, digest string) Asset {
+	const release = "5.11.3.43806934-ecace0f7"
+	asset := Asset{TargetID: TargetWorkBuddyDesktop, Platform: platform, Arch: arch,
+		Version: LockedWorkBuddyVersion, Source: SourceOfficialTencent}
+	layout := LayoutAppBundleZip
+	if platform == PlatformWindows {
+		layout = LayoutUserInstaller
+		asset.SignerName = "Tencent Technology (Shenzhen) Company Limited"
+	} else {
+		asset.BundleName = "WorkBuddy.app"
+		asset.BundleIdentifier = "com.tencent.workbuddy.mac"
+		asset.TeamIdentifier = "FN2V63AD2J"
+	}
+	asset.Sources = []Source{{Kind: SourceKindOfficial, Layout: layout, Size: size, SHA256: digest,
+		URL: "https://download.codebuddy.cn/workbuddy/saas/" + releasePlatform + "/WorkBuddy-" + releasePlatform + "-" + release + extension}}
+	return asset
 }
 
 // DefaultAssets returns the locked release assets for macOS.
@@ -549,6 +581,9 @@ func DefaultAssets() []Asset {
 			},
 		},
 		// Desktop applications are appended so the CLI asset order above stays stable.
+		workBuddyAsset(PlatformMacOS, ArchARM64, "darwin-arm64", ".zip", 449759259, "26a9e617c30bff038efb651ee5fc8eec7c188c37ec0f32231726793302a91156"),
+		workBuddyAsset(PlatformMacOS, ArchX64, "darwin-x64", ".zip", 477328376, "0e3764bb07c868a31ea367903bdbfc432a19578ab80b0e5563e01507d74355c7"),
+		workBuddyAsset(PlatformWindows, ArchX64, "win32-x64-user", ".exe", 459823168, "2fd40059eea2f9a2d641c675a66f2476d71b49d9eb32f19db8c318768133b56b"),
 		claudeDesktop(ArchARM64),
 		claudeDesktop(ArchX64),
 		codexDesktop(ArchARM64, codexDesktopARM, 534731967, "d948dc36b8358f5a2924b033fbf08398eea7860dc9e97cb5ab9b354490283a0a"),
@@ -642,6 +677,7 @@ func DefaultAllowedHosts() []string {
 		"ghfast.top",
 		"downloads.claude.ai",
 		"persistent.oaistatic.com",
+		"download.codebuddy.cn",
 		"registry.npmjs.org",
 		"registry.npmmirror.com",
 		"cdn.npmmirror.com",

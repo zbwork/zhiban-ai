@@ -12,7 +12,7 @@ void main() {
           'latest': {
             'version': '0.7.56',
             'build_number': '756',
-            'title': '知办AI 0.7.56',
+            'title': 'ReadyAgent 0.7.56',
             'release_notes': '修复若干问题',
             'download_url': 'https://example.com/zhiban.dmg',
             'appcast_url': 'https://example.com/appcast.xml',
@@ -26,7 +26,7 @@ void main() {
       expect(info.isUpdateAvailable, isTrue);
       expect(info.latestVersion, '0.7.56');
       expect(info.latestBuildNumber, '756');
-      expect(info.title, '知办AI 0.7.56');
+      expect(info.title, 'ReadyAgent 0.7.56');
       expect(info.appcastUrl, 'https://example.com/appcast.xml');
       expect(info.isForced, isTrue);
     });

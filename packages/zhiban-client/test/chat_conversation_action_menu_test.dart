@@ -644,7 +644,7 @@ void main() {
               contacts: AsyncValue.data([_person()]),
               digitalEmployees: [
                 _conv(id: 'a1', kind: 'agent_direct')
-                    .copyForTest(title: '知办客服', lastMessage: '您好'),
+                    .copyForTest(title: 'ReadyAgent 客服', lastMessage: '您好'),
               ],
               groups: [
                 _conv(id: 'g1', kind: 'group')
@@ -662,7 +662,7 @@ void main() {
       expect(find.text('王聪'), findsOneWidget);
       expect(find.text('产品部 / 主管'), findsOneWidget);
       expect(find.text('数字员工'), findsOneWidget);
-      expect(find.text('知办客服'), findsOneWidget);
+      expect(find.text('ReadyAgent 客服'), findsOneWidget);
       expect(find.text('群聊'), findsOneWidget);
       expect(find.text('王聪项目群'), findsOneWidget);
 
@@ -670,7 +670,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedContact?.id, 'u1');
 
-      await tester.tap(find.text('知办客服'));
+      await tester.tap(find.text('ReadyAgent 客服'));
       await tester.pumpAndSettle();
       expect(selectedConversation?.conversationId, 'a1');
 
@@ -681,26 +681,26 @@ void main() {
 
     test('数字员工搜索只匹配会话名称', () {
       final byName = _conv(id: 'a1', kind: 'agent_direct')
-          .copyForTest(title: '知办客服', lastMessage: '欢迎使用');
+          .copyForTest(title: 'ReadyAgent 客服', lastMessage: '欢迎使用');
       final byMessage = _conv(id: 'a2', kind: 'agent_direct')
-          .copyForTest(title: '行政助手', lastMessage: '知办客服');
-      final legacy = _conv(id: 'a3', kind: 'single').copyForTest(title: '知办客服');
-      final human = _conv(id: 'h1').copyForTest(title: '知办客服');
+          .copyForTest(title: '行政助手', lastMessage: 'ReadyAgent 客服');
+      final legacy = _conv(id: 'a3', kind: 'single').copyForTest(title: 'ReadyAgent 客服');
+      final human = _conv(id: 'h1').copyForTest(title: 'ReadyAgent 客服');
 
       expect(
-        digitalEmployeeConversationMatchesKeyword(byName, '知办客服'),
+        digitalEmployeeConversationMatchesKeyword(byName, 'ReadyAgent 客服'),
         isTrue
       );
       expect(
-        digitalEmployeeConversationMatchesKeyword(byMessage, '知办客服'),
+        digitalEmployeeConversationMatchesKeyword(byMessage, 'ReadyAgent 客服'),
         isFalse,
       );
       expect(
-        digitalEmployeeConversationMatchesKeyword(legacy, '知办客服'),
+        digitalEmployeeConversationMatchesKeyword(legacy, 'ReadyAgent 客服'),
         isTrue
       );
       expect(
-        digitalEmployeeConversationMatchesKeyword(human, '知办客服'),
+        digitalEmployeeConversationMatchesKeyword(human, 'ReadyAgent 客服'),
         isFalse
       );
     });

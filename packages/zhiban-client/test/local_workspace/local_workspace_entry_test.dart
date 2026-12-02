@@ -39,7 +39,6 @@ import 'package:zhiban_client/pages/digital_employee/widgets/agent_card.dart';
 import 'package:zhiban_client/pages/skills/widgets/skill_card.dart';
 import 'package:zhiban_client/pages/skills/widgets/skills_filters_bar.dart';
 import 'package:zhiban_client/pages/chat/widgets/create_agent_dialog.dart';
-import 'package:zhiban_client/pages/skills/widgets/skill_picker_dialog.dart';
 import 'package:zhiban_client/pages/model_service/services/model_service_store.dart';
 import 'package:zhiban_client/pages/model_service/models/ai_provider_config.dart';
 import 'package:zhiban_client/pages/model_service/models/ai_model_config.dart';
@@ -126,6 +125,8 @@ void main() {
     final controller = LocalWorkspaceController(store, modelClient: model);
     // The employee catalog transport is covered separately with deterministic fixtures.
     controller.employeeCatalogAttempted = true;
+    // Keep the preloaded skill fixture during employee and chat interactions.
+    controller.catalogAttempted = true;
     await tester.runAsync(() => controller.saveEmployee({
           'id': 'e',
           'name': '本地助手',
@@ -353,7 +354,7 @@ void main() {
               .messages
               .map((m) => m.content),
           contains('已保存的问题'));
-      await tester.tap(find.byTooltip('聊天历史'));
+      await tester.tap(find.byKey(const ValueKey('local-chat-history-button')));
       await tester.pumpAndSettle();
       expect(find.byType(ChatHistoryPanel), findsOneWidget);
       final router = GoRouter.of(tester.element(find.byType(ChatSessionView)));
@@ -374,17 +375,20 @@ void main() {
         await tester.binding.setSurfaceSize(Size(width, 820));
         await tester.pumpAndSettle();
         final card = tester.getRect(find.byType(AgentCard));
-        final columns = ((width - 24 + 12) / (292 + 12)).floor();
-        expect(card.left, closeTo(12, 0.1));
-        expect(card.width,
-            closeTo((width - 24 - 12 * (columns - 1)) / columns, 0.1));
+        final expected = debugResolveDesktopAgentCardWidth(width - 24);
+        final grid = tester.widget<Wrap>(find.ancestor(
+          of: find.byType(AgentCard),
+          matching: find.byType(Wrap),
+        ).first);
+        expect(card.left, closeTo(12 + expected + grid.spacing, 0.1));
+        expect(card.width, closeTo(expected, 0.1));
         expect(tester.takeException(), isNull);
       }
-      expect(find.text('添加更多'), findsOneWidget);
-      await tester.tap(find.text('官方'));
+      expect(find.text('定制数字员工'), findsOneWidget);
+      await tester.tap(find.text('平台'));
       await tester.pumpAndSettle();
       expect(find.byType(AgentCard), findsNothing);
-      expect(find.text('添加更多'), findsOneWidget);
+      expect(find.text('定制数字员工'), findsOneWidget);
       await tester.tap(find.text('我的'));
       await tester.pumpAndSettle();
       expect(find.byType(AgentCard), findsOneWidget);
@@ -400,16 +404,18 @@ void main() {
       for (final label in [
         '数字员工名称',
         '主要职责',
-        '人设（系统提示词）',
-        '核心技能',
-        '欢迎语',
-        '标签',
-        '运行位置',
         '本地引擎',
         '备注（可选）'
       ]) {
         expect(find.textContaining(label, findRichText: true), findsWidgets);
       }
+      expect(find.text('运行位置'), findsNothing);
+      expect(find.text('这台电脑'), findsNothing);
+      expect(find.text('人设（系统提示词）', findRichText: true), findsNothing);
+      final engineSelect = tester.widget<UiSelect<String>>(
+          find.byKey(const ValueKey('local-engine-select')));
+      expect(engineSelect.options.map((o) => o.label), ['Codex', 'Claude Code']);
+      expect(engineSelect.options.every((o) => o.leading != null), isTrue);
       for (final label in ['应用', '知识库', '选择应用', '选择知识库', '云端']) {
         expect(find.text(label), findsNothing);
       }
@@ -427,18 +433,14 @@ void main() {
 
       await fill('例如：招聘助手', '测试招聘员工');
       await fill('例如：帮助处理招聘流程与候选人答疑', '负责招聘答疑');
-      await tester.ensureVisible(find.text('选择技能'));
-      await tester.tap(find.text('选择技能'));
+      final selector = find.byKey(const ValueKey('local-engine-select'));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
       await tester.pumpAndSettle();
-      expect(find.byType(SkillPickerDialog), findsOneWidget);
-      expect(find.text('内容总结'), findsWidgets);
-      expect(find.text('浏览器工具'), findsNothing);
-      await tester.tap(find.text('内容总结').last);
+      await tester.tap(find.text('Claude Code').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确定'));
-      await tester.pumpAndSettle();
-      await fill('例如：你好，我是您的招聘助手，有任何问题都可以问我。', '欢迎咨询招聘');
-      await fill('输入标签，按回车添加', '招聘，答疑');
+      // Local skills are selected per message in the composer.
+      expect(find.text('选择技能'), findsNothing);
       await fill('补充给团队成员或维护者看的配置说明，可选', '本地备注');
       expect(
           find.byKey(const ValueKey('local-agent-model-select')), findsNothing);
@@ -450,10 +452,9 @@ void main() {
       final created =
           controller.employees.firstWhere((e) => e['name'] == '测试招聘员工');
       expect(created['metadata'], contains('负责招聘答疑'));
-      expect(created['metadata'], contains('欢迎咨询招聘'));
       expect(created['metadata'], contains('本地备注'));
       expect(created['prompt'], contains('负责招聘答疑'));
-      expect(created['skills'], '["s"]');
+      expect(created['skills'], '[]');
       expect(created['provider_id'], isEmpty);
       expect(created['model_id'], isEmpty);
       final cards = find.byType(AgentCard);
@@ -461,7 +462,11 @@ void main() {
       final secondCard = tester.getRect(cards.at(1));
       expect(firstCard.left, closeTo(12, 0.1));
       expect(secondCard.top, closeTo(firstCard.top, 0.1));
-      expect(secondCard.left - firstCard.right, closeTo(12, 0.1));
+      final grid = tester.widget<Wrap>(find.ancestor(
+        of: cards.first,
+        matching: find.byType(Wrap),
+      ).first);
+      expect(secondCard.left - firstCard.right, closeTo(grid.spacing, 0.1));
       final createdCard = tester
           .widgetList<AgentCard>(find.byType(AgentCard))
           .firstWhere((card) => card.agent.name == '测试招聘员工');
@@ -471,11 +476,9 @@ void main() {
       final editor =
           tester.widget<CreateAgentEditor>(find.byType(CreateAgentEditor));
       expect(editor.initialDraft!.description, '负责招聘答疑');
-      expect(editor.initialDraft!.welcomeMsg, '欢迎咨询招聘');
-      expect(editor.initialDraft!.tags, ['招聘', '答疑']);
       expect(editor.initialDraft!.internalDescription, '本地备注');
       expect(editor.initialDraft!.systemPrompt, isEmpty);
-      expect(editor.initialDraft!.localEngine, 'dsh');
+      expect(editor.initialDraft!.localEngine, 'claude');
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(createdCard.sourceLabel, '我创建的');
@@ -488,25 +491,14 @@ void main() {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('local-chat-model-button')));
-      await tester.pumpAndSettle();
-      expect(find.text('向量模型'), findsNothing);
-      await tester.tap(find.text('第二模型').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await tester.pumpAndSettle();
-      expect(
-          controller.employees
-              .firstWhere((e) => e['id'] == created['id'])['model_id'],
-          'other-chat');
-      expect(controller.employees.firstWhere((e) => e['id'] == 'e')['model_id'],
-          'chat');
-      expect(find.text('第二模型'), findsOneWidget);
+      expect(find.text('你好，今天有什么可以帮你？'), findsOneWidget);
+      expect(find.byKey(const ValueKey('local-chat-engine')), findsNothing);
+      expect(jsonDecode(created['metadata'] as String)['local_engine'], 'claude');
       await tester
           .runAsync(() => controller.deleteEmployee(created['id'] as String));
       await tester.pumpAndSettle();
       expect(network.requests, 0);
+      controller.catalogAttempted = false;
       router.go('/inspire');
       await tester.pumpAndSettle();
       await tester.runAsync(

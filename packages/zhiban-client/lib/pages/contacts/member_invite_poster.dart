@@ -56,7 +56,7 @@ Future<Uint8List> renderMemberInvitePoster(
     _paintInviteCard(canvas, spec);
     _paintCenteredText(
       canvas,
-      '请在手机应用商店中搜索“知办AI”并下载',
+      '请在手机应用商店中搜索“ReadyAgent”并下载',
       y: 1148,
       maxWidth: 650,
       fontSize: 27,
@@ -135,7 +135,7 @@ Future<ui.Image> _loadAssetImage(AssetBundle bundle, String asset) async {
 void _paintBrandHeader(Canvas canvas, ui.Image logo) {
   const logoSize = 76.0;
   final title = _textPainter(
-    '知办AI',
+    'ReadyAgent',
     fontSize: 42,
     fontWeight: FontWeight.w700,
     color: const Color(0xFF111827),
@@ -371,5 +371,5 @@ String _safeFileName(String value) {
       .trim()
       .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_')
       .replaceAll(RegExp(r'\s+'), ' ');
-  return sanitized.isEmpty ? '知办AI' : sanitized;
+  return sanitized.isEmpty ? 'ReadyAgent' : sanitized;
 }

@@ -110,9 +110,12 @@ class ModelServiceStore {
   }
 
   Future<void> saveProviders(List<AiProviderConfig> providers) async {
+    final scope = await _scope();
     final prefs = await SharedPreferences.getInstance();
     final raw = jsonEncode(providers.map((p) => p.toJson()).toList());
-    await prefs.setString(_prefsKeyPrefix + await _scope(), raw);
+    if (!await prefs.setString(_prefsKeyPrefix + scope, raw)) {
+      throw StateError('无法保存模型配置');
+    }
   }
 
   /// 左侧服务商列表的本地展示顺序——只存一份 row key 数组（本地记录用
@@ -129,14 +132,59 @@ class ModelServiceStore {
     await prefs.setStringList(_orderPrefsKeyPrefix + await _scope(), order);
   }
 
+  // The community macOS app uses the login keychain without a keychain group.
+  FlutterSecureStorage get _vault =>
+      _secureStorage ??
+      const FlutterSecureStorage(
+          mOptions: MacOsOptions(useDataProtectionKeyChain: false));
+
+  String _beeKey(AiProviderConfig provider) =>
+      'community-local.beebridge.model.${provider.id}.${provider.authorizedAccountId}.${provider.authorizedKeyId}';
+
+  // Provider metadata selects the credential. Committing the metadata switches
+  // both the API origin and the Key together, including after an app restart.
+  Future<void> saveBeeBridgeConfiguration(List<AiProviderConfig> next,
+      AiProviderConfig provider, String modelKey) async {
+    final key = _beeKey(provider);
+    final previous = await _vault.read(key: key);
+    await _vault.write(key: key, value: modelKey);
+    try {
+      if (!AppConfig.communityEdition || AppConfig.serverWorkspace) {
+        throw StateError('模型配置工作区已切换');
+      }
+      await saveProviders(next);
+    } catch (_) {
+      if (previous == null) {
+        await _vault.delete(key: key);
+      } else {
+        await _vault.write(key: key, value: previous);
+      }
+      rethrow;
+    }
+    _invalidateKey(key);
+    _apiKeys[key] = modelKey;
+  }
+
   Future<String?> getApiKey(String providerId) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = await _apiKeyFor(providerId);
-    if (!AppConfig.communityEdition) return prefs.getString(key);
+    final manualKey = await _apiKeyFor(providerId);
+    if (!AppConfig.communityEdition) return prefs.getString(manualKey);
+    String? beeKey;
+    if (!AppConfig.serverWorkspace) {
+      final provider = (await loadProviders())
+          .where((p) =>
+              p.id == providerId &&
+              p.catalogId == 'beebridge' &&
+              p.authorizedKeyId != null)
+          .firstOrNull;
+      if (provider != null) beeKey = _beeKey(provider);
+    }
+    final key = beeKey ?? manualKey;
     if (_apiKeys.containsKey(key)) return _apiKeys[key];
     final pending = _keyReads[key];
     if (pending != null) return pending;
-    final read = _readSecureKey(key, prefs);
+    final read =
+        beeKey == null ? _readSecureKey(key, prefs) : _vault.read(key: key);
     _keyReads[key] = read;
     try {
       final value = await read;

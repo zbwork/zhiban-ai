@@ -134,7 +134,7 @@ class OfficialCommunityDialog extends StatelessWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: UiSheetHeader(
-                    title: '加入知办AI官方社群',
+                    title: '加入 ReadyAgent 官方社群',
                     subtitle: '第一时间获取福利、内测资格和产品答疑',
                     onClose: () => Navigator.of(context).pop(),
                   ),
@@ -180,7 +180,7 @@ class OfficialCommunityDialog extends StatelessWidget {
                   _communityQrAsset,
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.none,
-                  semanticLabel: '知办AI官方社群二维码',
+                  semanticLabel: 'ReadyAgent 官方社群二维码',
                 ),
               ),
             ),

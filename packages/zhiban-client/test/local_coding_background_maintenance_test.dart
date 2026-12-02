@@ -4,7 +4,7 @@ import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_bac
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_tools_service.dart';
 
 void main() {
-  test('2026-09-15 · 已切换且程序变了:静默重写知办配置(Codex 共用配置只做一次),不切换未切换的形态', () async {
+  test('2026-09-15 · 已切换且程序变了:静默重写 ReadyAgent 配置(Codex 共用配置只做一次),不切换未切换的形态', () async {
     final service = _FakeOperations(_snapshot(
       switched: {LocalCodingTarget.codexCli, LocalCodingTarget.codexDesktop},
       refresh: {LocalCodingTarget.codexCli, LocalCodingTarget.codexDesktop},

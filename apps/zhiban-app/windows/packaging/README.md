@@ -1,4 +1,4 @@
-# 知办AI · Windows 自动更新发布流程（WinSparkle）
+# ReadyAgent · Windows 自动更新发布流程（WinSparkle）
 
 完整设计见 `docs/features/F18-client-desktop-shell.md` §6。本目录是发布侧产物。
 
@@ -28,7 +28,7 @@
 ## 每次发版
 
 ```bash
-# 1) 构建 Release（产物 exe：ZhiBanAI.exe）
+# 1) 构建 Release（产物 exe：ReadyAgent.exe）
 flutter build windows --release
 
 # 2) 打安装包（在 Windows，windows/packaging/ 目录下）

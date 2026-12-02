@@ -4,12 +4,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/ai_model_config.dart';
 import 'beebridge_authorization.dart';
 
 /// Public, build-time registration data. Never contains a client secret.
-/// Paths implement the proposed contract; keep disabled until BeeBridge agrees.
 class BeeBridgeOAuthConfig {
   BeeBridgeOAuthConfig({
     required this.issuer,
@@ -21,6 +21,7 @@ class BeeBridgeOAuthConfig {
         issuer.hasQuery ||
         !_https(apiBase) ||
         apiBase.hasQuery ||
+        apiBase.path != '/v1' ||
         clientId.trim().isEmpty) {
       throw const FormatException('Invalid BeeBridge registration');
     }
@@ -29,11 +30,11 @@ class BeeBridgeOAuthConfig {
   final Uri issuer;
   final String clientId;
   final Uri apiBase;
-  static const scope = 'profile:read models:read inference:credential';
+  static const scope = 'profile:read usage:read api_key:read';
   String get issuerId => issuer.origin;
   Uri get modelsUri => Uri.parse(
-    '${apiBase.toString().replaceFirst(RegExp(r'/+$'), '')}/models',
-  );
+        '${apiBase.toString().replaceFirst(RegExp(r'/+$'), '')}/models',
+      );
 
   static bool _https(Uri uri) =>
       uri.scheme == 'https' &&
@@ -69,6 +70,8 @@ class _HttpTransport implements BeeBridgeOAuthTransport {
         form: form,
         bearer: bearer,
       ).timeout(const Duration(seconds: 30));
+    } on BeeBridgeOAuthFailure {
+      rethrow;
     } catch (_) {
       // Network exceptions can contain URLs and credentials; never expose them.
       throw const BeeBridgeOAuthFailure();
@@ -96,7 +99,7 @@ class _HttpTransport implements BeeBridgeOAuthTransport {
     }
     final response = await request.close();
     if (response.statusCode != 200 && response.statusCode != 201) {
-      throw const BeeBridgeOAuthFailure();
+      throw BeeBridgeOAuthFailure(status: response.statusCode);
     }
     final bytes = <int>[];
     await for (final chunk in response) {
@@ -116,7 +119,9 @@ class _HttpTransport implements BeeBridgeOAuthTransport {
 
 /// Deliberately contains no remote exception text or credential material.
 class BeeBridgeOAuthFailure implements Exception {
-  const BeeBridgeOAuthFailure();
+  const BeeBridgeOAuthFailure({this.status, this.message});
+  final int? status;
+  final String? message;
   @override
   String toString() => 'BeeBridge authorization did not complete';
 }
@@ -132,62 +137,249 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
   final BeeBridgeOAuthTransport Function() _transportFactory;
   final Duration timeout;
 
+  final _storage = const FlutterSecureStorage(
+      mOptions: MacOsOptions(useDataProtectionKeyChain: false));
+  String get _sessionKey =>
+      'community-local.beebridge.session.${config.issuerId}.${config.clientId}.${config.apiBase}';
+  _PkceAttempt? _active;
+  int _revision = 0;
+
+  void dispose() {
+    _revision++;
+    _active?.cancel();
+  }
+
   @override
-  Future<BeeBridgeAuthorizationAttempt> begin() async {
-    // IPv4 loopback only, ephemeral port; never listen on all interfaces.
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  Future<BeeBridgeSession?> restore() async {
+    final raw = await _storage.read(key: _sessionKey);
+    if (raw == null) return null;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final expiresAt =
+        DateTime.fromMillisecondsSinceEpoch(data['expires'] as int);
+    if (!expiresAt.isAfter(DateTime.now())) {
+      await _storage.delete(key: _sessionKey);
+      return null;
+    }
+    final session = BeeBridgeSession(
+        data['id'] as String,
+        data['name'] as String,
+        data['pat'] as String,
+        Set<String>.from(data['scopes'] as List),
+        expiresAt);
+    // Reconfirm the identity before showing a restored connection.
     try {
-      return _PkceAttempt(config, server, _transportFactory(), timeout);
-    } catch (_) {
+      final profile = await _withTransport((t) => _profile(t, session.pat));
+      if (profile.id != session.accountId) throw const BeeBridgeOAuthFailure();
+      return session;
+    } on BeeBridgeOAuthFailure catch (e) {
+      if (e.status != 401) rethrow;
+      await _storage.delete(key: _sessionKey);
+      return null;
+    }
+  }
+
+  Future<void> _remember(BeeBridgeSession session) => _storage.write(
+      key: _sessionKey,
+      value: jsonEncode({
+        'id': session.accountId,
+        'name': session.name,
+        'pat': session.pat,
+        'scopes': session.scopes.toList(),
+        'expires': session.expiresAt.millisecondsSinceEpoch
+      }));
+
+  Future<T> _withTransport<T>(
+      Future<T> Function(BeeBridgeOAuthTransport) run) async {
+    final transport = _transportFactory();
+    try {
+      return await run(transport);
+    } finally {
+      transport.close();
+    }
+  }
+
+  static Map<String, dynamic> _data(Map<String, dynamic> response) {
+    if (response['success'] != true ||
+        response['data'] is! Map<String, dynamic>) {
+      throw const BeeBridgeOAuthFailure();
+    }
+    return response['data'] as Map<String, dynamic>;
+  }
+
+  Future<({String id, String name})> _profile(
+      BeeBridgeOAuthTransport t, String pat) async {
+    final data = _data(
+        await t.request(config.apiBase.resolve('/api/user/self'), bearer: pat));
+    final id = data['id'];
+    if (id is! int || id <= 0) throw const BeeBridgeOAuthFailure();
+    final name = [data['display_name'], data['username']]
+        .whereType<String>()
+        .where((s) => s.trim().isNotEmpty)
+        .firstOrNull;
+    return (id: id.toString(), name: name ?? '蜂桥账号');
+  }
+
+  @override
+  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession session) =>
+      _withTransport((t) async {
+        final keys = <BeeBridgeKey>[];
+        final seen = <int>{};
+        for (var page = 1;; page++) {
+          final uri = config.apiBase
+              .resolve('/api/token/')
+              .replace(queryParameters: {'p': '$page', 'page_size': '100'});
+          final data = _data(await t.request(uri, bearer: session.pat));
+          final items = data['items'] as List;
+          final total = data['total'] as int;
+          for (final item in items.cast<Map<String, dynamic>>()) {
+            final id = item['id'] as int;
+            if (id <= 0 || !seen.add(id)) throw const BeeBridgeOAuthFailure();
+            final expiry = item['expired_time'] as int?;
+            if (item['status'] == 1 &&
+                (expiry == null ||
+                    expiry == -1 ||
+                    expiry > DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
+              keys.add(BeeBridgeKey(
+                  id,
+                  item['name'] as String? ?? '',
+                  item['group'] as String? ?? '',
+                  item['unlimited_quota'] == true
+                      ? '不限额度'
+                      : '剩余额度 ${item['remain_quota'] ?? 0}'));
+            }
+          }
+          if (items.isEmpty || seen.length >= total) return keys;
+        }
+      });
+
+  @override
+  Future<BeeBridgeAuthorizationResult> configure(
+          BeeBridgeSession session, int keyId) =>
+      _withTransport((t) async {
+        if (!session.scopes.contains('api_key:reveal') || keyId <= 0) {
+          throw const BeeBridgeOAuthFailure();
+        }
+        final data = _data(await t.request(
+            config.apiBase.resolve('/api/token/$keyId/key'),
+            bearer: session.pat,
+            form: {}));
+        final raw = _PkceAttempt._string(data, 'key', 8192)
+            .replaceFirst(RegExp(r'^(sk-)+'), '');
+        if (raw.isEmpty ||
+            raw.contains('*') ||
+            raw.startsWith('nap_') ||
+            RegExp(r'\s').hasMatch(raw)) {
+          throw const BeeBridgeOAuthFailure();
+        }
+        final key = 'sk-$raw';
+        final response = await t.request(config.modelsUri, bearer: key);
+        final models = <AiModelConfig>[];
+        final seen = <String>{};
+        for (final item
+            in (response['data'] as List).cast<Map<String, dynamic>>()) {
+          final id = _PkceAttempt._string(item, 'id', 256);
+          if (seen.add(id)) {
+            models.add(AiModelConfig(
+                id: id,
+                modelId: id,
+                displayName: item['name'] as String? ?? id));
+          }
+        }
+        if (models.isEmpty) {
+          throw const BeeBridgeOAuthFailure(message: '此 Key 没有可用模型，请重新选择。');
+        }
+        return BeeBridgeAuthorizationResult(
+            accountId: session.accountId,
+            accountName: session.name,
+            apiBase: config.apiBase.toString(),
+            keyId: keyId,
+            apiKey: key,
+            models: models);
+      });
+
+  @override
+  Future<BeeBridgeAuthorizationAttempt> begin(
+      {BeeBridgeSession? upgrade}) async {
+    dispose();
+    final revision = _revision;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    if (revision != _revision) {
       await server.close(force: true);
+      throw const BeeBridgeOAuthFailure();
+    }
+    final attempt = _PkceAttempt(
+        this, config, server, _transportFactory(), timeout, upgrade);
+    _active = attempt;
+    try {
+      await attempt.prepare();
+      return attempt;
+    } catch (_) {
+      attempt.cancel();
       rethrow;
     }
   }
 }
 
 class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
-  _PkceAttempt(this.config, this.server, this.transport, Duration timeout) {
-    // Install an error observer before returning the attempt to its caller.
-    unawaited(
-      _completion.future.then<void>(
-        (_) {},
-        onError: (Object _, StackTrace __) {},
-      ),
-    );
+  _PkceAttempt(this.owner, this.config, this.server, this.transport,
+      Duration timeout, this.upgrade) {
+    unawaited(_completion.future
+        .then<void>((_) {}, onError: (Object _, StackTrace __) {}));
     redirect = Uri(
-      scheme: 'http',
-      host: '127.0.0.1',
-      port: server.port,
-      path: '/beebridge/callback',
-    );
-    authorizationUri = config.issuer
-        .resolve('/oauth/authorize')
-        .replace(
-          queryParameters: {
-            'response_type': 'code',
-            'client_id': config.clientId,
-            'redirect_uri': redirect.toString(),
-            'scope': BeeBridgeOAuthConfig.scope,
-            'state': _state,
-            'code_challenge': base64Url
-                .encode(sha256.convert(ascii.encode(_verifier)).bytes)
-                .replaceAll('=', ''),
-            'code_challenge_method': 'S256',
-          },
-        );
+        scheme: 'http',
+        host: '127.0.0.1',
+        port: server.port,
+        path: '/beebridge/callback');
     _timer = Timer(timeout, cancel);
-    server.listen(
-      (request) => unawaited(_callback(request)),
-      onError: (Object _) => cancel(),
-    );
+    server.listen((request) => unawaited(_callback(request)),
+        onError: (Object _) => cancel());
+  }
+
+  final PkceBeeBridgeAuthorization owner;
+  final BeeBridgeSession? upgrade;
+  Future<void> prepare() async {
+    final params = {
+      'response_type': 'code',
+      'client_id': config.clientId,
+      'redirect_uri': redirect.toString(),
+      'scope': upgrade == null ? BeeBridgeOAuthConfig.scope : 'api_key:reveal',
+      'state': _state,
+      'code_challenge': base64Url
+          .encode(sha256.convert(ascii.encode(_verifier)).bytes)
+          .replaceAll('=', ''),
+      'code_challenge_method': 'S256'
+    };
+    if (upgrade == null) {
+      authorizationUri = config.issuer
+          .resolve('/oauth/authorize')
+          .replace(queryParameters: params);
+    } else {
+      final response = await transport.request(
+          config.issuer.resolve('/oauth/authorize/upgrade'),
+          bearer: upgrade!.pat,
+          form: params);
+      _ensureActive();
+      final uri = Uri.parse(_string(response, 'authorization_url', 4096));
+      if (!BeeBridgeOAuthConfig._https(uri) ||
+          uri.origin != config.issuerId ||
+          uri.path != '/oauth/consent' ||
+          uri.queryParametersAll.length != 1 ||
+          uri.queryParametersAll['request_id']?.length != 1 ||
+          !RegExp(r'^[A-Za-z0-9_-]{43}$')
+              .hasMatch(uri.queryParameters['request_id'] ?? '')) {
+        throw const BeeBridgeOAuthFailure();
+      }
+      authorizationUri = uri;
+    }
   }
 
   final BeeBridgeOAuthConfig config;
   final HttpServer server;
   final BeeBridgeOAuthTransport transport;
-  final _completion = Completer<BeeBridgeAuthorizationResult>();
+  final _completion = Completer<BeeBridgeSession>();
   String _state = _random();
   String _verifier = _random();
+  @override
   late final Uri redirect;
   @override
   late final Uri authorizationUri;
@@ -203,12 +395,13 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
   }
 
   @override
-  Future<BeeBridgeAuthorizationResult> get result => _completion.future;
+  Future<BeeBridgeSession> get result => _completion.future;
 
   Future<void> _reply(HttpRequest request, int status, String message) async {
     try {
       request.response.statusCode = status;
-      request.response.headers.contentType = ContentType.text;
+      request.response.headers.contentType =
+          ContentType('text', 'plain', charset: 'utf-8');
       request.response.headers.set('Cache-Control', 'no-store');
       request.response.headers.set('Referrer-Policy', 'no-referrer');
       request.response.headers.set('X-Content-Type-Options', 'nosniff');
@@ -250,37 +443,39 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
       await _reply(request, 400, 'Invalid callback.');
       return;
     }
-    _consumed = true;
     final issuer = query['iss'];
     final codes = query['code'];
-    if (issuer == null ||
-        issuer.length != 1 ||
-        issuer.single != config.issuerId ||
-        query.containsKey('error') ||
-        codes == null ||
-        codes.length != 1 ||
-        !_safe(codes.single, 4096)) {
-      await _reply(
-        request,
-        400,
-        'Authorization was not completed. Return to the app.',
-      );
-      cancel();
+    final errors = query['error'];
+    final values = codes ?? errors;
+    if (issuer?.length != 1 ||
+        issuer!.single != config.issuerId ||
+        (codes == null) == (errors == null) ||
+        values?.length != 1 ||
+        !_safe(values!.single, 4096)) {
+      await _reply(request, 400, 'Invalid callback.');
       return;
     }
+    _consumed = true;
     await _reply(
       request,
       200,
-      'Callback received. Return to Zhiban to see the connection result.',
+      '已收到蜂桥授权结果，可以关闭此页面并返回 ReadyAgent。',
     );
     unawaited(server.close(force: true));
     try {
       _ensureActive();
+      if (errors != null) {
+        throw BeeBridgeOAuthFailure(
+            message: errors.single == 'access_denied'
+                ? '你已拒绝本次授权。'
+                : '蜂桥未完成授权，请重新连接。');
+      }
       final token = await transport.request(
         config.issuer.resolve('/oauth/token'),
         form: {
           'grant_type': 'authorization_code',
-          'code': codes.single,
+          'code': codes!.single,
+          if (upgrade != null) 'existing_access_token': upgrade!.pat,
           'client_id': config.clientId,
           'redirect_uri': redirect.toString(),
           'code_verifier': _verifier,
@@ -289,71 +484,44 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
       _ensureActive();
       final accessToken = _string(token, 'access_token', 8192);
       if ((token['token_type'] as String?)?.toLowerCase() != 'bearer' ||
-          token['expires_in'] is! num ||
-          (token['expires_in'] as num) <= 0) {
+          token['expires_in'] is! int ||
+          (token['expires_in'] as int) <= 0) {
         throw const BeeBridgeOAuthFailure();
       }
       final granted = (token['scope'] as String? ?? '').split(' ').toSet();
       if (!granted.containsAll(BeeBridgeOAuthConfig.scope.split(' '))) {
         throw const BeeBridgeOAuthFailure();
       }
-      final account = await transport.request(
-        config.issuer.resolve('/oauth/userinfo'),
-        bearer: accessToken,
-      );
-      _ensureActive();
-      final accountId = _string(account, 'sub', 256);
-      final credential = await transport.request(
-        config.issuer.resolve('/api/integrations/zhiban/credential'),
-        bearer: accessToken,
-        form: {'client_id': config.clientId},
-      );
-      _ensureActive();
-      if (_string(credential, 'account_id', 256) != accountId) {
+      if (!accessToken.startsWith('nap_') ||
+          (upgrade != null &&
+              (upgrade!.pat != accessToken ||
+                  !granted.contains('api_key:reveal')))) {
         throw const BeeBridgeOAuthFailure();
       }
-      final apiKey = _string(credential, 'api_key', 8192);
-      final response = await transport.request(
-        config.modelsUri,
-        bearer: apiKey,
-      );
+      final profile = await owner._profile(transport, accessToken);
       _ensureActive();
-      final raw = response['data'];
-      if (raw is! List || raw.isEmpty || raw.length > 2000) {
+      if (upgrade != null && upgrade!.accountId != profile.id) {
         throw const BeeBridgeOAuthFailure();
       }
-      final models = <AiModelConfig>[];
-      final seen = <String>{};
-      for (final item in raw) {
-        if (item is! Map<String, dynamic>) throw const BeeBridgeOAuthFailure();
-        final id = _string(item, 'id', 256);
-        if (seen.add(id)) {
-          models.add(
-            AiModelConfig(
-              id: id,
-              modelId: id,
-              displayName:
-                  item['name'] is String && _safe(item['name'] as String, 256)
-                  ? item['name'] as String
-                  : id,
-            ),
-          );
-        }
-      }
-      _completion.complete(
-        BeeBridgeAuthorizationResult(
-          accountId: accountId,
-          accountName:
-              account['name'] is String && _safe(account['name'] as String, 256)
-              ? account['name'] as String
-              : '蜂桥账号',
-          apiKey: apiKey,
-          models: models,
-        ),
-      );
+      final session = BeeBridgeSession(
+          profile.id,
+          profile.name,
+          accessToken,
+          granted,
+          upgrade?.expiresAt ??
+              DateTime.now()
+                  .add(Duration(seconds: token['expires_in'] as int)));
+      await owner._remember(session);
+      _ensureActive();
+      _completion.complete(session);
       _dispose();
-    } catch (_) {
-      cancel();
+    } catch (error) {
+      if (!_completion.isCompleted) {
+        _completion.completeError(error is BeeBridgeOAuthFailure
+            ? error
+            : const BeeBridgeOAuthFailure());
+      }
+      _dispose();
     }
   }
 

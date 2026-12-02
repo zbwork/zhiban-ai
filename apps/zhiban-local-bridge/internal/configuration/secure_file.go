@@ -92,6 +92,8 @@ func (m *Manager) openManagedFile(path string, createParent bool) (*managedFile,
 	limit := maxManagedFileBytes
 	if cleanPath == filepath.Clean(m.codexCatalogPath()) {
 		limit = maxCodexCatalogBytes
+	} else if cleanPath == m.workBuddyPath() {
+		limit = maxWorkBuddyBytes // Model entries each carry their own endpoint and API key.
 	}
 	return &managedFile{parent: current, name: name, limit: limit}, nil
 }

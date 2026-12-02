@@ -926,7 +926,7 @@ class ConversationRealtimeBridge {
       if (conv.muted) return;
       final title = m.notificationTitle.isNotEmpty
           ? m.notificationTitle
-          : (conv.title.isNotEmpty ? conv.title : '知办AI');
+          : (conv.title.isNotEmpty ? conv.title : 'ReadyAgent');
       final body = m.notificationBody.isNotEmpty
           ? m.notificationBody
           : (m.text.isNotEmpty ? m.text : '[消息]');

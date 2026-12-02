@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from bundle_local_agent_windows import copy_skill_runtime, copy_tree, filesystem_path, promote_stage, publish_runtime, validate_checks, prune_windows_dependencies
+from bundle_local_agent_windows import copy_skill_runtime, copy_tree, filesystem_path, promote_stage, publish_runtime
 
 
 class WindowsBundlePromotion(unittest.TestCase):
@@ -106,24 +106,7 @@ class WindowsBundleChecks(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertRegex(result.stderr, r':\s*error ZB1002: ')
 
-    def test_default_requires_codex(self):
-        checks = dict.fromkeys(['node', 'engine', 'office', 'isolation', 'codex'], True)
-        validate_checks(checks)
-        checks['codex'] = False
-        with self.assertRaisesRegex(RuntimeError, 'codex'):
-            validate_checks(checks)
 
-    def test_explicit_test_package_retains_basic_and_isolation_checks(self):
-        checks = dict.fromkeys(['node', 'engine', 'office', 'isolation'], True)
-        checks['codex'] = False
-        validate_checks(checks, allow_unavailable_codex=True)
-        self.assertFalse(checks['codex'])
-        for key in ['node', 'engine', 'office', 'isolation']:
-            with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, key):
-                validate_checks({**checks, key: False}, allow_unavailable_codex=True)
-
-
-@unittest.skipUnless(sys.platform == 'win32', 'Windows filesystem required')
 class WindowsBundlePaths(unittest.TestCase):
     def test_copies_and_removes_deep_dependency_tree(self):
         with tempfile.TemporaryDirectory(prefix='zhiban bundle ') as temporary:
@@ -143,37 +126,10 @@ class WindowsBundlePaths(unittest.TestCase):
                 if destination.exists():
                     shutil.rmtree(filesystem_path(destination))
 
+    @unittest.skipUnless(sys.platform == 'win32', 'requires Windows path semantics')
     def test_preserves_extended_paths_and_formats_unc(self):
         self.assertEqual(filesystem_path(r'\\?\C:\bundle'), r'\\?\C:\bundle')
         self.assertEqual(filesystem_path(r'\\server\share\bundle'), r'\\?\UNC\server\share\bundle')
-
-
-
-
-
-class WindowsProductionPruning(unittest.TestCase):
-    def test_removes_only_duplicate_vendor_wrong_arch_and_symbols(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            removed = ['node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe',
-                       'node_modules/node-pty/prebuilds/win32-arm64/pty.node',
-                       'node_modules/node-pty/prebuilds/win32-x64/conpty.pdb']
-            retained = ['native/codex/codex.exe', 'native/codex/LICENSE',
-                        'node_modules/@openai/codex/package.json',
-                        'node_modules/@openai/codex-win32-x64/package.json',
-                        'node_modules/node-pty/prebuilds/win32-x64/pty.node',
-                        'node_modules/node-pty/prebuilds/win32-x64/conpty.dll',
-                        'node_modules/node-pty/LICENSE', 'assets/keep.pdb']
-            for name in removed + retained:
-                path = root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(b'fixture')
-            report = prune_windows_dependencies(root)
-            for name in removed:
-                self.assertFalse((root / name).exists(), name)
-            for name in retained:
-                self.assertEqual((root / name).read_bytes(), b'fixture', name)
-            self.assertEqual(sum(item['files'] for item in report), len(removed))
-            self.assertEqual(sum(item['bytes'] for item in report), 7 * len(removed))
-            self.assertEqual(prune_windows_dependencies(root), [])
 
 
 if __name__ == '__main__':

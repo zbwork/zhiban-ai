@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	TargetCodexDesktop  = "codex_desktop"
-	TargetClaudeDesktop = "claude_desktop"
+	TargetWorkBuddyDesktop = "workbuddy_desktop"
+	TargetCodexDesktop     = "codex_desktop"
+	TargetClaudeDesktop    = "claude_desktop"
 
 	FormFactorCLI     = "cli"
 	FormFactorDesktop = "desktop"
@@ -57,8 +58,9 @@ type BundleSpec struct {
 // desktopBundles are build-time facts (M3 plan §2, verified 2026-09-09 with
 // `codesign -dv` on the locked releases).
 var desktopBundles = map[string]BundleSpec{
-	TargetClaudeDesktop: {Name: "Claude.app", Identifier: "com.anthropic.claudefordesktop", TeamIdentifier: "Q6L2SF6YDW"},
-	TargetCodexDesktop:  {Name: "Codex.app", Identifier: "com.openai.codex", TeamIdentifier: "2DC432GLL2"},
+	TargetWorkBuddyDesktop: {Name: "WorkBuddy.app", Identifier: "com.tencent.workbuddy.mac", TeamIdentifier: "FN2V63AD2J"},
+	TargetClaudeDesktop:    {Name: "Claude.app", Identifier: "com.anthropic.claudefordesktop", TeamIdentifier: "Q6L2SF6YDW"},
+	TargetCodexDesktop:     {Name: "Codex.app", Identifier: "com.openai.codex", TeamIdentifier: "2DC432GLL2"},
 }
 
 // desktopSupportsEnable says whether Zhiban can write a third-party inference
@@ -66,8 +68,9 @@ var desktopBundles = map[string]BundleSpec{
 // with the CLI (spike S1); Claude Desktop is configured through its 3P
 // configLibrary (spike S2, configuration/desktop_claude.go).
 var desktopSupportsEnable = map[string]bool{
-	TargetCodexDesktop:  true,
-	TargetClaudeDesktop: true,
+	TargetCodexDesktop:     true,
+	TargetClaudeDesktop:    true,
+	TargetWorkBuddyDesktop: true,
 }
 
 // BundleSpecFor returns the bundle facts for a desktop target.

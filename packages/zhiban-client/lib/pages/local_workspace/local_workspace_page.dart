@@ -57,6 +57,9 @@ import '../skills/models/skill_source.dart';
 import '../skills/providers/skills_providers.dart';
 import '../../widgets/page_header.dart';
 import 'local_chat_model_control.dart';
+import 'employee_chat_model_picker.dart';
+import 'services/employee_model_catalog.dart';
+import 'services/employee_cli.dart';
 import 'custom_employee_card.dart';
 import 'local_workspace_controller.dart';
 import 'services/local_model_client.dart';
@@ -93,6 +96,9 @@ class LocalWorkspacePage extends ConsumerStatefulWidget {
 
 class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
   String? _selected;
+  final _chatModels = <(String, String), EmployeeModelChoice>{};
+  (String, String) _modelKey(LocalRow e) =>
+      (e['id'] as String, EmployeeCli.from(_metadata(e)['local_engine']));
   LocalWorkspaceController? _controller;
   late final CommunityApproval _taskApproval = _approveTask;
   Future<bool> _approveTask(Map<String, dynamic> approval) async {
@@ -224,6 +230,8 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
       () => c.send(
         e,
         text,
+        modelChoice: _chatModels[_modelKey(e)],
+        useChatDefault: true,
         selectedSkillIds: [if (selectedSkill != null) selectedSkill],
         attachments: selected,
         approve: (approval) async {
@@ -413,7 +421,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
             _metadata(e)['description'] as String? ?? e['prompt'] as String,
         avatarUrl: _metadata(e)['avatar_url'] as String? ?? '',
         executionLocus: 'local',
-        localEngine: _metadata(e)['local_engine'] as String? ?? 'dsh',
+        localEngine: EmployeeCli.from(_metadata(e)['local_engine']),
         visibility: 'personal',
         modelPrimary: e['model_id'] as String,
         welcomeMsg: _metadata(e)['welcome_msg'] as String? ?? '',
@@ -473,6 +481,29 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
               requestEditAgentDraft: (_, agent) async => null,
               showToast: (message) => BotToast.showText(text: message),
               onOpenConversation: (_, agent) async {},
+              builtinEngineControl: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) {
+                  final employee = c.employees
+                      .where((row) => row['id'] == BuiltinEmployee.id)
+                      .firstOrNull;
+                  if (employee == null) return const SizedBox.shrink();
+                  final meta = _metadata(employee);
+                  return UiSelect<String>(
+                    key: const ValueKey('builtin-engine-select'),
+                    value: EmployeeCli.from(meta['local_engine']),
+                    options: EmployeeCli.options,
+                    enabled: !c.busy(BuiltinEmployee.id),
+                    onChanged: (value) {
+                      if (value == null || value == meta['local_engine']) return;
+                      _action(() => c.saveEmployee({
+                        ...employee,
+                        'metadata': jsonEncode({...meta, 'local_engine': value}),
+                      }));
+                    },
+                  );
+                },
+              ),
               onLocalCreate: () => _edit(c),
               onLocalEdit: (agent) => _edit(c, row(agent)),
               onLocalDelete: (agent) => _delete(c, row(agent)),
@@ -1184,6 +1215,19 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                   ref: ref,
                                 ),
                                 runtimeControls: LocalChatModelControl(
+                                  modelPicker: EmployeeChatModelPicker(
+                                    key: ValueKey(_modelKey(e)),
+                                    engine: _modelKey(e).$2,
+                                    choice: _chatModels[_modelKey(e)],
+                                    enabled: !c.busy(id),
+                                    onChanged: (choice) => setState(() {
+                                      if (choice == null) {
+                                        _chatModels.remove(_modelKey(e));
+                                      } else {
+                                        _chatModels[_modelKey(e)] = choice;
+                                      }
+                                    }),
+                                  ),
                                   employee: e,
                                   onUpload: () => _pickLocalFiles(
                                     id,
@@ -1208,13 +1252,6 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                       'workspace': path,
                                     }),
                                   }),
-                                  onSelect: (provider, model) => _action(
-                                    () => c.saveEmployee({
-                                      ...e,
-                                      'provider_id': provider,
-                                      'model_id': model,
-                                    }),
-                                  ),
                                 ),
                                 onHighlightConsumed: () {
                                   if (mounted && _highlight != null) {
@@ -1257,7 +1294,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                 onNotify: (text) =>
                                     BotToast.showText(text: text),
                                 emptyStateMessage:
-                                    digitalEmployeeWelcomeMessage(_agent(c, e)),
+                                    '你好，今天有什么可以帮你？',
                               );
                               final historyOpen = ref.watch(
                                 chatHistoryPanelOpenProvider,
@@ -1367,12 +1404,10 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                   avatarUrl: meta['avatar_url'] as String? ?? '',
                   systemPrompt:
                       meta['system_prompt'] as String? ?? e['prompt'] as String,
-                  welcomeMsg: meta['welcome_msg'] as String? ?? '',
                   internalDescription:
                       meta['internal_description'] as String? ?? '',
-                  tags: (meta['tags'] as List? ?? []).cast<String>(),
                   executionLocus: 'local',
-                  localEngine: meta['local_engine'] as String? ?? 'dsh',
+                  localEngine: EmployeeCli.from(meta['local_engine']),
                 ),
           localOptions: LocalAgentEditorOptions(
             skills: const [],
@@ -1417,8 +1452,6 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
           'description': draft.description,
           'system_prompt': draft.systemPrompt,
           'avatar_url': draft.avatarUrl,
-          'welcome_msg': draft.welcomeMsg,
-          'tags': draft.tags,
           'internal_description': draft.internalDescription,
           'execution_locus': 'local',
           'local_engine': draft.localEngine,

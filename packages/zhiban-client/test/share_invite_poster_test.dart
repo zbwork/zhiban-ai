@@ -59,7 +59,7 @@ void main() {
     final path = await saveShareInvitePoster(bytes);
 
     expect(saved, same(bytes));
-    expect(suggestedName, '知办AI-好友邀请海报.png');
-    expect(path, '/tmp/知办AI-好友邀请海报.png');
+    expect(suggestedName, 'ReadyAgent-好友邀请海报.png');
+    expect(path, '/tmp/ReadyAgent-好友邀请海报.png');
   });
 }

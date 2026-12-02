@@ -63,16 +63,26 @@ class LocalSidebarContent extends StatelessWidget {
                       package: ClientAssets.packageName,
                       width: 32,
                       height: 32,
-                      semanticLabel: '知办应用图标',
+                      semanticLabel: 'ReadyAgent 应用图标',
                       filterQuality: FilterQuality.high,
                     ),
                     if (!collapsed) ...[
                       const SizedBox(width: 12),
-                      Text('知办',
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('ReadyAgent',
+                                  style: TextStyle(fontSize: 18,
+                                      fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                            ),
+                            Text('装好就能用', style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: scheme.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
                     ],
                   ],
                 ),

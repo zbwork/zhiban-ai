@@ -56,7 +56,7 @@ import (
 const (
 	compatRegistry       = "https://registry.npmmirror.com"
 	compatInstallationID = "compat-check"
-	compatMacBridge      = "/Applications/知办AI.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge"
+	compatMacBridge      = "/Applications/ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge"
 	compatOutputTail     = 4096
 	// The original configuration a user typically already has; the switch
 	// must keep it and the restore must give it back byte for byte.
@@ -213,7 +213,7 @@ func runCompatibility(t *testing.T, targetID, name, spec string) {
 	status, err := configurations.Execute(ctx, plan.PlanID)
 	if err != nil {
 		compatDiagnoseSwitch(ctx, t, newConfigurations, targetID, home, configPath)
-		t.Fatalf("[切换] 写入后自检失败（%v）：新版本读不了知办写入的配置，诊断输出见上", err)
+		t.Fatalf("[切换] 写入后自检失败（%v）：新版本读不了 ReadyAgent 写入的配置，诊断输出见上", err)
 	}
 	if status.CurrentService != configuration.ServiceZhiban {
 		t.Fatalf("[切换] 切换后当前服务是 %q", status.CurrentService)
@@ -409,7 +409,7 @@ func compatToken(ctx context.Context, t *testing.T, targetID string) string {
 	err := command.Run()
 	token := strings.TrimSpace(stdout.String())
 	if err != nil || !credential.ValidAccessToken(token) {
-		t.Fatalf("[凭证] 从 %s 取不到网关凭证（%s）：先在知办 App 登录并打开一次本地开发工具页，或设置 ZHIBAN_COMPAT_TOKEN",
+		t.Fatalf("[凭证] 从 %s 取不到网关凭证（%s）：先在 ReadyAgent App 登录并打开一次本地开发工具页，或设置 ZHIBAN_COMPAT_TOKEN",
 			bridge, strings.TrimSpace(stderr.String()))
 	}
 	return token

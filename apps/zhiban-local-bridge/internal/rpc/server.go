@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/zbwork/zhiban-ai/apps/zhiban-local-bridge/internal/configuration"
 	"github.com/zbwork/zhiban-ai/apps/zhiban-local-bridge/internal/credential"
 	"io"
 	"math/big"
@@ -114,6 +115,19 @@ func (s *Server) handleFrame(ctx context.Context, frame []byte) (Response, bool)
 	switch request.Method {
 	case "initialize":
 		return s.initialize(request)
+	case "workbuddy.models":
+		if !s.initialized {
+			return errorResponse(request.ID, CodeNotInitialized, "Bridge not initialized"), true
+		}
+		if s.config.WorkBuddy == nil {
+			return errorResponse(request.ID, CodeMethodNotFound, "Method not found"), true
+		}
+		var params configuration.WorkBuddyRequest
+		if decodeStrict(request.Params, &params) != nil {
+			return errorResponse(request.ID, CodeInvalidParams, "Invalid params"), true
+		}
+		result, err := s.config.WorkBuddy(ctx, params)
+		return domainResponse(request.ID, result, err), true
 	case "byok.settings":
 		if !s.initialized {
 			return errorResponse(request.ID, CodeNotInitialized, "Bridge not initialized"), true
@@ -219,6 +233,9 @@ func (s *Server) initialize(request Request) (Response, bool) {
 
 func (s *Server) supportedMethods() []string {
 	methods := make([]string, 0, 12)
+	if s.config.WorkBuddy != nil {
+		methods = append(methods, "workbuddy.models")
+	}
 	if s.config.BYOKSettings != nil {
 		methods = append(methods, "byok.settings")
 	}
@@ -535,7 +552,7 @@ func (s *Server) dispatchM1G(ctx context.Context, request Request) (Response, bo
 		return domainResponse(request.ID, result, err), true
 	case "diagnostics.get_latest":
 		var params ConfigTargetParams
-		if decodeStrict(request.Params, &params) != nil || !validConfigTarget(params.TargetID) {
+		if decodeStrict(request.Params, &params) != nil || !validToolTarget(params.TargetID) {
 			return errorResponse(request.ID, CodeInvalidParams, "Invalid params"), true
 		}
 		if s.config.DiagnosticsLatest == nil {
@@ -672,9 +689,9 @@ func validConfigTarget(targetID string) bool {
 	return targetID == "codex_cli" || targetID == "claude_cli" || targetID == "codex_desktop" || targetID == "claude_desktop"
 }
 
-// validToolTarget is the same set for detection and installation.
+// WorkBuddy supports detection, installation and diagnostics with its own model settings.
 func validToolTarget(targetID string) bool {
-	return validConfigTarget(targetID)
+	return validConfigTarget(targetID) || targetID == "workbuddy_desktop"
 }
 
 func decodeStrict(data []byte, destination any) error {

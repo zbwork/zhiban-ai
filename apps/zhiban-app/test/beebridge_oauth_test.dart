@@ -4,12 +4,14 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:zhiban_client/pages/model_service/services/beebridge_authorization.dart';
 import 'package:zhiban_client/pages/model_service/services/beebridge_oauth.dart';
 
 class FakeTransport implements BeeBridgeOAuthTransport {
   final calls = <({Uri uri, Map<String, String>? form, String? bearer})>[];
   bool closed = false;
+  bool revoked = false;
   final overrides = <String, Map<String, dynamic>>{};
   String? failAt;
   Map<String, dynamic>? tokenOverride;
@@ -18,6 +20,9 @@ class FakeTransport implements BeeBridgeOAuthTransport {
   Future<Map<String, dynamic>> request(Uri uri,
       {Map<String, String>? form, String? bearer}) async {
     calls.add((uri: uri, form: form, bearer: bearer));
+    if (revoked && uri.path == '/api/user/self') {
+      throw const BeeBridgeOAuthFailure(status: 401);
+    }
     if (uri.path == failAt) throw StateError('sensitive-fixture-do-not-expose');
     if (overrides.containsKey(uri.path)) return overrides[uri.path]!;
     return switch (uri.path) {
@@ -25,15 +30,35 @@ class FakeTransport implements BeeBridgeOAuthTransport {
           ? await delayedToken!.future
           : tokenOverride ??
               {
-                'access_token': 'access-fixture',
+                'access_token': 'nap_fixture',
                 'token_type': 'Bearer',
                 'expires_in': 300,
-                'scope': BeeBridgeOAuthConfig.scope,
+                'scope': BeeBridgeOAuthConfig.scope +
+                    (form!.containsKey('existing_access_token')
+                        ? ' api_key:reveal'
+                        : ''),
               },
-      '/oauth/userinfo' => {'sub': 'account-fixture', 'name': '测试账号'},
-      '/api/integrations/zhiban/credential' => {
-          'account_id': 'account-fixture',
-          'api_key': 'inference-fixture',
+      '/api/user/self' => {
+          'success': true,
+          'data': {'id': 123, 'display_name': '测试账号'}
+        },
+      '/oauth/authorize/upgrade' => {
+          'authorization_url':
+              'https://accounts.example/oauth/consent?request_id=${'a' * 43}'
+        },
+      '/api/token/' => {
+          'success': true,
+          'data': {
+            'total': 2,
+            'items': [
+              {'id': 42, 'name': 'fixture', 'status': 1, 'expired_time': -1},
+              {'id': 2, 'name': 'disabled', 'status': 2}
+            ]
+          }
+        },
+      '/api/token/42/key' => {
+          'success': true,
+          'data': {'key': 'inference-fixture'}
         },
       '/v1/models' => {
           'data': [
@@ -55,8 +80,11 @@ final config = BeeBridgeOAuthConfig(
     apiBase: Uri.parse('https://inference.example/v1'));
 
 Future<int> callback(BeeBridgeAuthorizationAttempt attempt,
-    {Map<String, String>? query, String? path, String method = 'GET'}) async {
-  final auth = attempt.authorizationUri.queryParameters;
+    {Map<String, String>? query,
+    String? path,
+    Map<String, String>? authParams,
+    String method = 'GET'}) async {
+  final auth = authParams ?? attempt.authorizationUri.queryParameters;
   final redirect = Uri.parse(auth['redirect_uri']!);
   final client = HttpClient();
   try {
@@ -79,6 +107,7 @@ Future<int> callback(BeeBridgeAuthorizationAttempt attempt,
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test('reject unsafe registration before any network activity', () {
     for (final issuer in [
       'http://accounts.example',
@@ -99,8 +128,9 @@ void main() {
       'complete loopback PKCE exchange uses isolated tokens and one-time callback',
       () async {
     final transport = FakeTransport();
-    final attempt = await PkceBeeBridgeAuthorization(config,
-        transportFactory: () => transport).begin();
+    final service =
+        PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+    final attempt = await service.begin();
     addTearDown(attempt.cancel);
     final query = attempt.authorizationUri.queryParameters;
     final redirect = Uri.parse(query['redirect_uri']!);
@@ -111,14 +141,40 @@ void main() {
     expect(query.containsKey('client_secret'), isFalse);
     expect(query.containsKey('code_verifier'), isFalse);
     expect(await callback(attempt, query: {'state': 'forged'}), 400);
+    expect(
+        await callback(attempt, query: {
+          'state': query['state']!,
+          'iss': 'https://other.example',
+          'code': 'unused'
+        }),
+        400);
     expect(await callback(attempt, path: '/wrong'), 400);
     expect(await callback(attempt, method: 'POST'), 400);
     expect(transport.calls, isEmpty);
     expect(await callback(attempt), 200);
     final result = await attempt.result;
-    expect(result.accountId, 'account-fixture');
-    expect(result.apiKey, 'inference-fixture');
-    expect(result.models.single.modelId, 'model-fixture');
+    expect(result.accountId, '123');
+    expect((await service.restore())!.accountId, '123');
+    expect((await service.listKeys(result)).single.id, 42);
+    expect(transport.calls.any((c) => c.uri.path.endsWith('/key')), isFalse);
+    final upgrade = await service.begin(upgrade: result);
+    final parameters = transport.calls.last.form!;
+    expect(parameters['scope'], 'api_key:reveal');
+    expect(parameters['state'], isNot(query['state']));
+    expect(transport.calls.last.bearer, 'nap_fixture');
+    await callback(upgrade, authParams: parameters);
+    final upgraded = await upgrade.result;
+    expect(upgraded.pat, result.pat);
+    expect(upgraded.expiresAt, result.expiresAt);
+    final imported = await service.configure(upgraded, 42);
+    expect(imported.apiKey, 'sk-inference-fixture');
+    expect(imported.models.single.modelId, 'model-fixture');
+    expect(
+        transport.calls
+            .where((c) => c.uri.path == '/oauth/token')
+            .last
+            .form!['existing_access_token'],
+        result.pat);
     final tokenCall = transport.calls.first;
     final verifier = tokenCall.form!['code_verifier']!;
     expect(
@@ -129,9 +185,9 @@ void main() {
     expect(tokenCall.form!['redirect_uri'], redirect.toString());
     expect(tokenCall.bearer, isNull);
     expect(tokenCall.form!.containsKey('client_secret'), isFalse);
-    expect(transport.calls[1].bearer, 'access-fixture');
-    expect(transport.calls[2].bearer, 'access-fixture');
-    expect(transport.calls.last.bearer, 'inference-fixture');
+    expect(transport.calls[1].bearer, 'nap_fixture');
+    expect(transport.calls[2].bearer, 'nap_fixture');
+    expect(transport.calls.last.bearer, 'sk-inference-fixture');
     expect(transport.calls.last.uri.host, 'inference.example');
     expect(transport.closed, isTrue);
     await expectLater(callback(attempt), throwsA(isA<SocketException>()));
@@ -172,7 +228,7 @@ void main() {
       final query = {
         'state': attempt.authorizationUri.queryParameters['state']!,
         'iss': kind == 'issuer' ? 'https://attacker.example' : config.issuerId,
-        if (kind != 'missing-code') 'code': 'code-fixture',
+        if (kind != 'missing-code' && kind != 'denied') 'code': 'code-fixture',
         if (kind == 'denied') 'error': 'access_denied'
       };
       if (kind == 'duplicate-code') {
@@ -185,7 +241,12 @@ void main() {
         await response.drain<void>();
         client.close(force: true);
       } else {
-        expect(await callback(attempt, query: query), 400);
+        expect(await callback(attempt, query: query),
+            kind == 'denied' ? 200 : 400);
+      }
+      if (kind != 'denied') {
+        expect(transport.closed, isFalse);
+        attempt.cancel();
       }
       await failure;
       expect(transport.calls, isEmpty);
@@ -193,9 +254,8 @@ void main() {
     });
   }
 
-  test('model discovery failure never returns partial success or raw errors',
-      () async {
-    final transport = FakeTransport()..failAt = '/v1/models';
+  test('profile failure never returns partial success or raw errors', () async {
+    final transport = FakeTransport()..failAt = '/api/user/self';
     final attempt = await PkceBeeBridgeAuthorization(config,
         transportFactory: () => transport).begin();
     final failure = expectLater(
@@ -253,32 +313,80 @@ void main() {
     await failure;
     expect(transport.calls.length, 1);
   });
+  test(
+      'denying reveal preserves the verified session and a revoked PAT is discarded',
+      () async {
+    final transport = FakeTransport();
+    final service =
+        PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+    final login = await service.begin();
+    await callback(login);
+    final session = await login.result;
+    final upgrade = await service.begin(upgrade: session);
+    final params = transport.calls.last.form!;
+    await callback(upgrade, authParams: params, query: {
+      'state': params['state']!,
+      'iss': config.issuerId,
+      'error': 'access_denied'
+    });
+    await expectLater(upgrade.result, throwsA(isA<BeeBridgeOAuthFailure>()));
+    expect(
+        (await service.restore())!.scopes, isNot(contains('api_key:reveal')));
+    transport.revoked = true;
+    expect(await service.restore(), isNull);
+    transport.revoked = false;
+    expect(await service.restore(), isNull);
+  });
   for (final invalid in [
-    'account-mismatch',
+    'wrong-consent-host',
+    'extra-parameter',
+    'changed-pat',
+    'business-failure',
     'empty-models',
     'key-control-char'
   ]) {
-    test('$invalid cannot produce successful authorization', () async {
+    test('$invalid cannot import a model credential', () async {
       final transport = FakeTransport();
+      final service =
+          PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+      final initial = await service.begin();
+      await callback(initial);
+      final session = await initial.result;
+      if (invalid == 'wrong-consent-host' || invalid == 'extra-parameter') {
+        transport.overrides['/oauth/authorize/upgrade'] = {
+          'authorization_url':
+              'https://${invalid == 'wrong-consent-host' ? 'other.example' : 'accounts.example'}/oauth/consent?request_id=${'a' * 43}${invalid == 'extra-parameter' ? '&extra=1' : ''}'
+        };
+        await expectLater(service.begin(upgrade: session),
+            throwsA(isA<BeeBridgeOAuthFailure>()));
+        return;
+      }
+      final upgrade = await service.begin(upgrade: session);
+      if (invalid == 'changed-pat') {
+        transport.tokenOverride = {
+          'access_token': 'nap_other',
+          'scope': '${BeeBridgeOAuthConfig.scope} api_key:reveal',
+          'token_type': 'Bearer',
+          'expires_in': 100
+        };
+      }
+      await callback(upgrade, authParams: transport.calls.last.form!);
+      if (invalid == 'changed-pat') {
+        await expectLater(
+            upgrade.result, throwsA(isA<BeeBridgeOAuthFailure>()));
+        return;
+      }
+      final upgraded = await upgrade.result;
       if (invalid == 'empty-models') {
         transport.overrides['/v1/models'] = {'data': []};
       } else {
-        transport.overrides['/api/integrations/zhiban/credential'] = {
-          'account_id': invalid == 'account-mismatch'
-              ? 'other-account'
-              : 'account-fixture',
-          'api_key': invalid == 'key-control-char'
-              ? 'fixture\r\nInjected: value'
-              : 'fixture',
+        transport.overrides['/api/token/42/key'] = {
+          'success': invalid != 'business-failure',
+          'data': {'key': 'bad\r\nvalue'}
         };
       }
-      final attempt = await PkceBeeBridgeAuthorization(config,
-          transportFactory: () => transport).begin();
-      final failure =
-          expectLater(attempt.result, throwsA(isA<BeeBridgeOAuthFailure>()));
-      await callback(attempt);
-      await failure;
-      expect(transport.closed, isTrue);
+      await expectLater(service.configure(upgraded, 42),
+          throwsA(isA<BeeBridgeOAuthFailure>()));
     });
   }
 }

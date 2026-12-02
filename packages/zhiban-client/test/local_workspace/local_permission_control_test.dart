@@ -39,10 +39,10 @@ void main() {
                   choices.add(value);
                   setState(() => mode = value);
                 },
-                onSelect: (_, __) async {},
               ));
         })))));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('local-chat-engine')), findsNothing);
     final button = find.byKey(const ValueKey('local-chat-permission-button'));
     await tester.tap(button);
     await tester.pumpAndSettle();

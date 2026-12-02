@@ -64,6 +64,13 @@ func windowsPackageArch(arch string) string {
 // the conflict and in-use checks need. The Bridge never writes there; the OS
 // does (installPackage).
 func (m *Manager) bundleLayout(asset Asset) layout {
+	if asset.TargetID == TargetWorkBuddyDesktop {
+		local := os.Getenv("LOCALAPPDATA")
+		if !filepath.IsAbs(local) {
+			local = filepath.Join(m.homeDir, "AppData", "Local")
+		}
+		return layout{baseDir: local, targetDir: []string{"Programs"}, fileName: "WorkBuddy", bundle: true, locationKind: installLocationKindUserHom}
+	}
 	return layout{
 		baseDir: windowsAppsDir(), fileName: packageFullName(asset),
 		locationKind: installLocationKindWindowsApps, bundle: true,

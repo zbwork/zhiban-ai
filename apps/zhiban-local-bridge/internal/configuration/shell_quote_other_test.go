@@ -11,8 +11,8 @@ import (
 // with embedded single quotes closed, escaped and reopened.
 func TestShellQuotePOSIXUsesSingleQuotes(t *testing.T) {
 	t.Parallel()
-	got, err := shellQuote("/Applications/知办AI.app/Contents/Helpers/zhiban-local-bridge")
-	if err != nil || got != "'/Applications/知办AI.app/Contents/Helpers/zhiban-local-bridge'" {
+	got, err := shellQuote("/Applications/ReadyAgent.app/Contents/Helpers/zhiban-local-bridge")
+	if err != nil || got != "'/Applications/ReadyAgent.app/Contents/Helpers/zhiban-local-bridge'" {
 		t.Fatalf("shellQuote() = %q, %v", got, err)
 	}
 	got, err = shellQuote("/tmp/it's/helper")

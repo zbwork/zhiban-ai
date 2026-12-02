@@ -13,6 +13,7 @@ class AiProviderConfig {
     this.website = '',
     this.authorizedAccountId = '',
     this.authorizedAccountName = '',
+    this.authorizedKeyId,
     this.enabled = false,
     this.models = const <AiModelConfig>[],
     this.catalogId,
@@ -30,6 +31,7 @@ class AiProviderConfig {
   /// Display metadata only; the inference credential stays in ModelServiceStore.
   final String authorizedAccountId;
   final String authorizedAccountName;
+  final int? authorizedKeyId;
   final bool enabled;
   final List<AiModelConfig> models;
 
@@ -52,6 +54,7 @@ class AiProviderConfig {
     String? website,
     String? authorizedAccountId,
     String? authorizedAccountName,
+    int? authorizedKeyId,
     bool? enabled,
     List<AiModelConfig>? models,
     String? catalogId,
@@ -68,6 +71,7 @@ class AiProviderConfig {
       website: website ?? this.website,
       authorizedAccountId: authorizedAccountId ?? this.authorizedAccountId,
       authorizedAccountName: authorizedAccountName ?? this.authorizedAccountName,
+      authorizedKeyId: authorizedAccountId == '' ? null : authorizedKeyId ?? this.authorizedKeyId,
       enabled: enabled ?? this.enabled,
       models: models ?? this.models,
       catalogId: catalogId ?? this.catalogId,
@@ -88,6 +92,7 @@ class AiProviderConfig {
     if (authorizedAccountId.isNotEmpty) 'authorizedAccountId': authorizedAccountId,
     if (authorizedAccountName.isNotEmpty)
       'authorizedAccountName': authorizedAccountName,
+    if (authorizedKeyId != null) 'authorizedKeyId': authorizedKeyId,
     'enabled': enabled,
     'models': models.map((m) => m.toJson()).toList(),
     'catalogId': catalogId,
@@ -109,6 +114,7 @@ class AiProviderConfig {
       website: json['website'] as String? ?? '',
       authorizedAccountId: json['authorizedAccountId'] as String? ?? '',
       authorizedAccountName: json['authorizedAccountName'] as String? ?? '',
+      authorizedKeyId: json['authorizedKeyId'] as int?,
       enabled: json['enabled'] as bool? ?? false,
       models: rawModels is List
           ? rawModels

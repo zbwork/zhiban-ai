@@ -69,7 +69,7 @@ class LocalCodingBackgroundMaintenance {
   Future<bool> _upgradeManaged(LocalCodingToolsSnapshot snapshot) async {
     if (!snapshot.canInstall) return false;
     var upgraded = false;
-    for (final target in LocalCodingTarget.values) {
+    for (final target in LocalCodingTarget.profileTargets) {
       final tool = snapshot.tools[target];
       final config = snapshot.configurations[target];
       if (tool == null || config == null) continue;
@@ -99,7 +99,7 @@ class LocalCodingBackgroundMaintenance {
 
   Future<void> _refreshConfigurations(LocalCodingToolsSnapshot snapshot) async {
     var codexDone = false;
-    for (final target in LocalCodingTarget.values) {
+    for (final target in LocalCodingTarget.profileTargets) {
       if (!snapshot.configRefreshEligible(target)) continue;
       if (target.vendor == LocalCodingVendor.codex) {
         if (codexDone) continue;

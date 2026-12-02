@@ -1,8 +1,7 @@
 import 'community_workspace_app.dart';
-import 'package:zhiban_client/app_bootstrap.dart';
-import 'package:zhiban_client/config/app_config.dart';
-import 'routes/app_router.dart';
+import 'config/windows_app_data.dart';
 
-Future<void> main() => AppConfig.communityEdition
-    ? startCommunityWorkspace()
-    : startApp(routerFactory: createAppRouter);
+Future<void> main() async {
+  await prepareWindowsAppData();
+  await startCommunityWorkspace();
+}

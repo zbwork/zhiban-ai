@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"encoding/json"
+	"github.com/zbwork/zhiban-ai/apps/zhiban-local-bridge/internal/configuration"
 	"github.com/zbwork/zhiban-ai/apps/zhiban-local-bridge/internal/credential"
 )
 
@@ -42,7 +43,10 @@ type VerifyExecuteFunc func(context.Context, VerifyExecuteParams) (any, error)
 type DiagnosticsLatestFunc func(context.Context, string) (any, error)
 type CatalogApplyFunc func(context.Context, CatalogApplyParams) (any, error)
 
+type WorkBuddyFunc func(context.Context, configuration.WorkBuddyRequest) (any, error)
+
 type Config struct {
+	WorkBuddy          WorkBuddyFunc
 	BYOKSettings       func(context.Context, credential.BYOKSettings) (any, error)
 	BridgeVersion      string
 	Platform           string

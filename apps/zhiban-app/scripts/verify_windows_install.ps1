@@ -8,7 +8,11 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 }
 $installation = (Resolve-Path -LiteralPath $InstallDir).Path
 $node = Join-Path $installation 'local-agent/node/node.exe'
-$entry = Join-Path $installation 'local-agent/dsh-runtime/dist/desktop/main.js'
+$entry = Join-Path $installation 'local-agent/community-runtime/dist/desktop/community.js'
+$required = @('node', 'office', 'isolation')
+if (Test-Path -LiteralPath (Join-Path $installation 'local-agent/dsh-runtime')) {
+  throw 'Retired desktop runtime found in the installation.'
+}
 foreach ($file in @($node, $entry)) {
   if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Installed runtime component is missing.' }
 }
@@ -42,7 +46,7 @@ try {
     throw ('Installed runtime exited with code ' + $process.ExitCode)
   }
   $report = $stdout.GetAwaiter().GetResult() | ConvertFrom-Json
-  foreach ($name in @('node', 'engine', 'office', 'isolation')) {
+  foreach ($name in $required) {
     if ($report.checks.$name -ne $true) { throw ('Installed runtime check failed: ' + $name) }
   }
   $report | ConvertTo-Json -Depth 3

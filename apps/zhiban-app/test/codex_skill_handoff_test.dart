@@ -200,7 +200,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('使用'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('在知办中使用'));
+    await tester.tap(find.text('在 ReadyAgent 中使用'));
     await tester.pumpAndSettle();
     expect(local, 1);
     await tester.tap(find.text('使用'));

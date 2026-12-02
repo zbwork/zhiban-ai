@@ -16,6 +16,7 @@ import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_bri
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_tools_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zhiban_client/pages/model_service/services/model_service_store.dart';
+import 'package:zhiban_client/pages/model_service/services/model_catalog_loader.dart';
 import 'package:zhiban_client/pages/model_service/models/ai_provider_config.dart';
 import 'package:zhiban_client/pages/model_service/models/ai_model_config.dart';
 import 'package:zhiban_ui/widgets/ui_select.dart';
@@ -45,6 +46,56 @@ void main() {
         expect(tester.getTopLeft(find.text('模型服务')).dx, tester.getTopLeft(codex).dx);
       }
     }
+  });
+
+  testWidgets('WorkBuddy 显示版本，可添加模型、打开桌面端和恢复原有模型', (tester) async {
+    final factory = _WorkBuddyFactory();
+    final store = _MenuStore();
+    store.providers = const [
+      AiProviderConfig(id: 'test', name: '测试服务', enabled: true,
+        baseUrl: 'https://example.test/v1', models: [
+          AiModelConfig(id: '1', modelId: 'text-demo', displayName: 'Text'),
+          AiModelConfig(id: '2', modelId: 'text-disabled', displayName: 'Off', enabled: false),
+          AiModelConfig(id: '3', modelId: 'text-embedding-demo', displayName: 'Embed'),
+        ]),
+    ];
+    store.keys['test'] = 'fixture';
+    final service = _FakeOperations(inspect: () async =>
+        _snapshot(authorized: false, supportedMethods: {'workbuddy.models'},
+            workBuddy: WorkBuddyStatus.fromJson(await factory.session.workBuddyModels({'action': 'status'}))));
+    await _pumpPage(tester, service, apiSettingsSessionFactory: factory, modelStore: store,
+        catalog: const ModelCatalog(providers: [], modelsByProviderId: {}));
+    await tester.pumpAndSettle();
+    final selector = find.byKey(const ValueKey('tool-service-workbuddy'));
+    expect(find.text('v5.11.3'), findsOneWidget);
+    expect(find.text('打开桌面端'), findsNWidgets(3));
+    expect(find.text('正常'), findsNWidgets(3));
+    factory.session.connection = 'unreachable';
+    await tester.tap(find.byTooltip('重新检测').last);
+    await tester.pumpAndSettle();
+    expect(find.text('异常'), findsOneWidget);
+    expect(find.textContaining('无法连接模型服务'), findsOneWidget);
+    factory.session.connection = 'ok';
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试服务'));
+    await tester.pumpAndSettle();
+    expect(factory.session.applied!.single['id'], 'text-demo');
+    expect(find.text('正常'), findsNWidgets(3));
+    expect(find.text('异常'), findsNothing);
+    expect(find.descendant(of: selector, matching: find.text('测试服务')), findsOneWidget);
+    await tester.tap(find.text('打开桌面端').last);
+    await tester.pumpAndSettle();
+    expect(factory.session.opened, isTrue);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('WorkBuddy 原有配置'));
+    await tester.pumpAndSettle();
+    expect(factory.session.applied, isNull);
+    tester.view.physicalSize = const Size(700, 1600);
+    await tester.pumpAndSettle();
+    expect(selector, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('服务菜单只列出已开启服务，新增弹框保存并启用且失败可以重试', (tester) async {
@@ -103,7 +154,7 @@ void main() {
     expect(store.providers, hasLength(4));
   });
 
-  for (final vendor in LocalCodingVendor.values) {
+  for (final vendor in LocalCodingVendor.profileVendors) {
     for (final outcome in ['success', 'writeFailure', 'verifyFailure']) {
       final fails = outcome == 'writeFailure';
       final verifyFails = outcome == 'verifyFailure';
@@ -122,7 +173,9 @@ void main() {
         LocalCodingToolsSnapshot current() => _snapshot(authorized: false,
           currentService: applied ? LocalCodingCurrentService.zhiban : LocalCodingCurrentService.official,
           desktopGlobalVerificationLevel: 'l2',
-          supportedMethods: const {'verify.execute'});
+          supportedMethods: const {'verify.execute', 'workbuddy.models'},
+          workBuddy: WorkBuddyStatus.fromJson({'installation': 'installed_unmanaged',
+            'version': '5.11.3', 'connection': 'ok'}));
         final service = _FakeOperations(inspect: () async => current(), switchToZhiban: (_) async {
           await gate.future;
           if (fails) throw const LocalCodingToolsException('CONFIG_WRITE_FAILED', '配置写入失败');
@@ -146,7 +199,9 @@ void main() {
           await tester.pump();
         }
         expect(service.switchCalls, 1);
-        expect(find.byKey(const ValueKey('local-tools-switch-loading')), findsOneWidget);
+        expect(find.text('Codex').hitTestable(), findsOneWidget);
+        expect(find.text('Claude').hitTestable(), findsOneWidget);
+        expect(find.text('WorkBuddy').hitTestable(), findsOneWidget);
         expect(find.text('查看进度'), findsNothing);
         expect(find.textContaining('正在处理，可点击'), findsNothing);
         gate.complete();
@@ -155,7 +210,6 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(find.text('切换中…'), findsNothing);
-        expect(find.byKey(const ValueKey('local-tools-switch-loading')), findsNothing);
         expect(tester.widget<UiSelect<String>>(selector).enabled, isTrue);
         expect(tester.widget<UiSelect<String>>(selector).value, fails ? 'official' : 'provider:bee');
         expect(service.verifiedTargets, fails ? isEmpty : [vendor.desktopTarget]);
@@ -186,7 +240,6 @@ void main() {
           expect(service.switchCalls, writesBefore);
           expect(service.verifiedTargets.length, verifiesBefore);
           expect(factory.session.saveCalls, preparationsBefore);
-          expect(find.byKey(const ValueKey('local-tools-switch-loading')), findsNothing);
         }
       });
     }
@@ -329,7 +382,7 @@ void main() {
     expect(service.installedTargets, isEmpty);
   });
 
-  for (final vendor in LocalCodingVendor.values) {
+  for (final vendor in LocalCodingVendor.profileVendors) {
     testWidgets('${vendor.name}: 从卡片配置自有模型并只执行桌面配置和验证', (tester) async {
       SharedPreferences.setMockInitialValues({});
       rootBundle.clear();
@@ -379,7 +432,7 @@ void main() {
             credentialStatus: base.credentialStatus,
             tools: base.tools,
             configurations: {
-              for (final t in LocalCodingTarget.values)
+              for (final t in LocalCodingTarget.profileTargets)
                 t: (configured.contains(t) ? base : initial).configurationFor(t)
             },
             expectedProfileVersions: base.expectedProfileVersions,
@@ -482,44 +535,45 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('首次进入先显示卡片骨架与检测进度,检测完只展示桌面端状态', (tester) async {
+  testWidgets('首次检测保持三行表格，WorkBuddy 返回后才显示完成', (tester) async {
     final completer = Completer<LocalCodingToolsSnapshot>();
     final service = _FakeOperations(inspect: () => completer.future);
     await _pumpPage(tester, service);
 
-    // 2026-09-15 · 不再整页转圈:两张卡立刻出现,角标「检测中」,检测进度浮在顶部。
-    expect(find.text('Codex'), findsOneWidget);
-    expect(find.text('Claude'), findsOneWidget);
+    final selectors = ['codex', 'claude', 'workbuddy']
+        .map((name) => find.byKey(ValueKey('tool-service-$name'))).toList();
+    final initialPositions = selectors.map(tester.getCenter).toList();
+    expect(initialPositions.map((p) => p.dx).toSet(), hasLength(1));
+    expect(find.text('软件状态'), findsNothing);
     expect(find.text('正在检测'), findsOneWidget);
-    expect(find.text('安装、检测并配置本机 AI 编程工具'), findsNothing);
-    expect(find.text('检测中'), findsWidgets);
-    expect(find.text('打开桌面端'), findsNothing);
+    expect(find.text('打开桌面端'), findsNWidgets(3));
+    for (final button in tester.widgetList<FilledButton>(find.byType(FilledButton))) {
+      expect(button.onPressed, isNull);
+    }
 
-    completer.complete(_snapshot(authorized: true));
+    final container = ProviderScope.containerOf(tester.element(find.byType(LocalCodingToolsPage)));
+    container.read(localCodingInspectProgressProvider.notifier).state = LocalCodingInspectProgress(
+      steps: LocalCodingInspectStep.plan(network: true, workBuddy: true),
+      completed: 8,
+      snapshot: _snapshot(authorized: true, supportedMethods: {'workbuddy.models'}),
+    );
+    await tester.pump();
+    expect(find.textContaining('WorkBuddy 检查桌面端与服务连接 9/9'), findsOneWidget);
+    expect(find.text('检测完成'), findsNothing);
+    expect(find.text('正常'), findsNWidgets(2));
+    expect(selectors.map(tester.getCenter).toList(), initialPositions);
+
+    completer.complete(_snapshot(authorized: true, supportedMethods: {'workbuddy.models'},
+        workBuddy: WorkBuddyStatus.fromJson({'installation': 'installed_unmanaged',
+          'version': '5.11.3', 'connection': 'ok'})));
     await tester.pumpAndSettle();
-    // 浮动进度原地换成"检测完成"。
     expect(find.text('正在检测'), findsNothing);
     expect(find.text('检测完成'), findsOneWidget);
-
-    expect(find.text('Codex'), findsOneWidget);
-    expect(find.text('Claude'), findsOneWidget);
-    // 不再按 CLI / 桌面端 分行,target 名称只出现在弹框和 toast 里。
-    expect(find.text('命令行 (CLI)'), findsNothing);
-    expect(find.text('桌面端 (App)'), findsNothing);
-    expect(find.text('Codex CLI'), findsNothing);
-    expect(find.text('Codex 桌面端'), findsNothing);
-    expect(find.text('已安装'), findsNWidgets(2));
-    expect(find.text('已安装'), findsNWidgets(2));
-    expect(find.text('Codex 官方账号'), findsOneWidget);
-    expect(find.text('Claude 官方账号'), findsOneWidget);
-    expect(find.text('运行正常'), findsNothing);
-    expect(find.text('打开桌面端'), findsNWidgets(2));
-    expect(find.text('打开 CLI'), findsNothing);
-    expect(find.text('重新配置'), findsNothing);
-    expect(find.text('修复配置'), findsNothing);
-    expect(find.byTooltip('重新检测'), findsNWidgets(2));
-    // 卡头 ⓘ 解释一起装了什么。
-    expect(find.byType(Tooltip), findsNWidgets(2));
+    expect(find.text('已安装'), findsNWidgets(3));
+    expect(find.text('正常'), findsNWidgets(3));
+    expect(find.text('v5.11.3'), findsOneWidget);
+    expect(selectors.map(tester.getCenter).toList(), initialPositions);
+    expect(find.byTooltip('重新检测'), findsNWidgets(3));
   });
 
   testWidgets('检测过程可视化 · 重新检测时卡片保留,已读完的卡填新结果,正在查的卡行尾显示检测中', (tester) async {
@@ -550,10 +604,10 @@ void main() {
     expect(find.text('检测中'), findsNWidgets(2));
     // 没轮到的卡不解释(2026-09-20 用户反馈:Codex 卡写"等待 Claude 检测完成…",
     // 读起来像 Codex 依赖 Claude / 卡住了;这种状态一闪而过,"稍后…"同样多余)。
-    expect(find.text('检测中…'), findsOneWidget);
+    expect(find.text('检测中…'), findsNothing);
     expect(find.textContaining('等待'), findsNothing);
     expect(find.textContaining('稍后'), findsNothing);
-    expect(find.text('正在检查命令行…'), findsOneWidget);
+    expect(find.text('正在检查命令行…'), findsNothing);
 
     // 还没轮到的卡:Codex 在查命令行,Claude 一步没做。
     container.read(localCodingInspectProgressProvider.notifier).state =
@@ -563,7 +617,7 @@ void main() {
       snapshot: _snapshot(authorized: true),
     );
     await tester.pump();
-    expect(find.text('检测中…'), findsOneWidget);
+    expect(find.text('检测中…'), findsNothing);
     expect(find.textContaining('等待'), findsNothing);
     expect(find.textContaining('稍后'), findsNothing);
 
@@ -577,7 +631,7 @@ void main() {
     await tester.pump();
     expect(find.textContaining('检查网络与代理 8/8'), findsOneWidget);
     expect(find.textContaining('Codex 检查网络与代理'), findsNothing);
-    expect(find.text('正在检查网络与代理…'), findsOneWidget);
+    expect(find.text('正在检查网络与代理…'), findsNothing);
 
     container.read(localCodingInspectProgressProvider.notifier).state =
         LocalCodingInspectProgress(
@@ -735,7 +789,7 @@ void main() {
     // Codex 卡:角标与软件状态都是"检测异常",不给打开 / 切换。
     expect(find.text('检测异常'), findsOneWidget);
     expect(find.text('暂不支持'), findsNothing);
-    expect(find.textContaining('知办没能读懂这一项的检测结果'), findsOneWidget);
+    expect(find.textContaining('ReadyAgent 没能读懂这一项的检测结果'), findsOneWidget);
     // Claude 卡照常显示并可打开。
     expect(find.text('Claude'), findsOneWidget);
     expect(find.text('打开桌面端'), findsOneWidget);
@@ -743,7 +797,7 @@ void main() {
     await tester.tap(find.text('查看原因'));
     await tester.pumpAndSettle();
     expect(find.text('Codex 桌面端 检测异常'), findsOneWidget);
-    expect(find.textContaining('知办与本地连接组件版本不一致'), findsOneWidget);
+    expect(find.textContaining('ReadyAgent 与本地连接组件版本不一致'), findsOneWidget);
     expect(find.text('错误码：LCT-CODEX_DESKTOP-DETECT-RESULT_UNREADABLE'),
         findsOneWidget);
   });
@@ -868,7 +922,7 @@ void main() {
     expect(service.startVerifyCalls, 1);
   });
 
-  testWidgets('恢复官方服务只显示页面 loading，完成后自动检测', (tester) async {
+  testWidgets('恢复官方服务期间保留工具列表，完成后自动检测', (tester) async {
     var restored = false;
     final gate = Completer<void>();
     final service = _FakeOperations(
@@ -894,13 +948,15 @@ void main() {
 
     await _chooseService(tester, LocalCodingVendor.codex, 'Codex 官方账号');
     await tester.pumpAndSettle();
-    expect(find.textContaining('知办不再自动更新版本，已安装的版本保留'), findsOneWidget);
+    expect(find.textContaining('ReadyAgent 不再自动更新版本，已安装的版本保留'), findsOneWidget);
     expect(find.textContaining('将按切换时的备份恢复 Codex 桌面端 原有配置'), findsOneWidget);
     await tester.tap(find.text('恢复'));
     await tester.pump();
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('local-tools-switch-loading')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('tool-service-codex')),
+        matching: find.text('切换中…')), findsOneWidget);
+    expect(find.text('Claude').hitTestable(), findsOneWidget);
     expect(find.text('正在恢复 Codex 官方配置'), findsNothing);
     expect(find.text('查看进度'), findsNothing);
     expect(find.textContaining('正在处理，可点击'), findsNothing);
@@ -1128,6 +1184,9 @@ void main() {
   for (final vendor in LocalCodingVendor.values) {
     testWidgets('${vendor.name}: 安装先检查系统要求，只装桌面端且不改模型配置', (tester) async {
       var installed = false;
+      final target = vendor.desktopTarget;
+      final withWorkBuddy = vendor == LocalCodingVendor.workBuddy;
+      final count = withWorkBuddy ? 3 : 2;
       final service = _FakeOperations(
           inspect: () async => _snapshot(
                 authorized: false,
@@ -1135,42 +1194,66 @@ void main() {
                 desktopUiState: installed
                     ? LocalCodingToolUiState.installedUnmanaged
                     : LocalCodingToolUiState.notInstalled,
-                supportedMethods: const {
+                workBuddy: withWorkBuddy ? WorkBuddyStatus.fromJson({
+                  'installation': installed ? 'installed_unmanaged' : 'not_installed',
+                  'version': installed ? '5.11.3' : '',
+                  'can_install': true,
+                  if (installed) 'connection': 'ok',
+                }) : null,
+                supportedMethods: {
+                  if (withWorkBuddy) 'workbuddy.models',
                   'install.execute',
                   'operation.get',
                   'requirements.get'
                 },
               ));
       service.startInstallResponse = _operation(
+          target: target,
           kind: LocalCodingOperationKind.install,
           state: LocalCodingOperationState.running,
           stage: 'downloading');
       service.pollResponse = _operation(
+          target: target,
           kind: LocalCodingOperationKind.install,
           state: LocalCodingOperationState.succeeded,
           stage: 'detecting');
       await _pumpPage(tester, service);
       await tester.pumpAndSettle();
-      expect(find.text('未安装'), findsNWidgets(2));
+      expect(find.text('未安装'), findsNWidgets(count));
       expect(find.text('查看系统要求'), findsNothing);
       final label = tester.widget<Text>(find.text('未安装').first);
       expect(label.style?.color, const Color(0xFFB7790A));
       await tester.tap(find.text('安装桌面端').at(vendor.index));
       await tester.pump();
       await tester.pump();
-      final target = vendor.targets.singleWhere((t) => t.isDesktop);
       expect(service.requirementTargets, [target]);
       expect(service.installedTargets, [target]);
       expect(service.switchedTargets, isEmpty);
       expect(
           find.text('正在安装 ${localCodingVendorName(vendor)}'), findsOneWidget);
+      if (withWorkBuddy) {
+        final succeeded = service.pollResponse;
+        service.pollResponse = _operation(target: target, kind: LocalCodingOperationKind.install,
+            state: LocalCodingOperationState.failed, stage: 'downloading',
+            errorCode: 'LCT-WORKBUDDY_DESKTOP-INSTALL-DOWNLOAD_FAILED');
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(find.text('诊断详情'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('batch-progress-close')));
+        await tester.pumpAndSettle();
+        service.pollResponse = succeeded;
+        await tester.tap(find.text('安装桌面端').at(vendor.index));
+        await tester.pump();
+        await tester.pump();
+        expect(service.installedTargets, [target, target]);
+      }
       installed = true;
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
       expect(service.switchedTargets, isEmpty);
       expect(service.registerCalls, 0);
       expect(service.verifiedTargets, isEmpty);
-      expect(find.text('打开桌面端'), findsNWidgets(2));
+      expect(find.text('打开桌面端'), findsNWidgets(count));
     });
   }
 
@@ -1293,7 +1376,7 @@ void main() {
 
     expect(find.text('需要处理'), findsNothing);
     expect(find.byTooltip(RegExp(r'^配置已改动(?:\n|$)')), findsNWidgets(2));
-    expect(find.textContaining('自定义模型 API 配置被修改，点「修复配置」重写知办线路'),
+    expect(find.textContaining('自定义模型 API 配置被修改，点「修复配置」重写 ReadyAgent 线路'),
         findsNWidgets(2));
     expect(find.text('修复配置'), findsNWidgets(2));
     expect(find.text('运行正常'), findsNothing);
@@ -1310,7 +1393,7 @@ void main() {
     expect(service.inspectCalls, greaterThan(1)); // 恢复完成后立即检测。
   });
 
-  testWidgets('社区 BYOK 不依赖知办设备授权，已验证配置继续可用', (tester) async {
+  testWidgets('社区 BYOK 不依赖 ReadyAgent 设备授权，已验证配置继续可用', (tester) async {
     final service = _FakeOperations(
       inspect: () async => _snapshot(
         authorized: false,
@@ -1332,7 +1415,7 @@ void main() {
     expect(service.switchCalls, 0);
   });
 
-  testWidgets('契约 §2.7 B3 · 知办配置缺少本机切换记录:需要处理,说明原因,修复配置走重新切换', (tester) async {
+  testWidgets('契约 §2.7 B3 · ReadyAgent 配置缺少本机切换记录:需要处理,说明原因,修复配置走重新切换', (tester) async {
     final service = _FakeOperations(
       inspect: () async => _snapshot(
         authorized: true,
@@ -1348,7 +1431,7 @@ void main() {
     expect(find.text('需要处理'), findsNothing);
     expect(find.byTooltip(RegExp(r'^缺少切换记录(?:\n|$)')), findsNWidgets(2));
     expect(find.byTooltip(RegExp(r'^配置已改动(?:\n|$)')), findsNothing);
-    expect(find.textContaining('缺少本机切换记录（可能重装或清理过知办），点「修复配置」重新接入'),
+    expect(find.textContaining('缺少本机切换记录（可能重装或清理过 ReadyAgent），点「修复配置」重新接入'),
         findsNWidgets(2));
     expect(find.text('修复配置'), findsNWidgets(2));
   });
@@ -1467,9 +1550,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // 读完本机状态后接着验证:进度在 Codex 卡底部,没有全屏进度弹框。
+    // 桌面端验证沿用整页进度，工具行保持原高。
     expect(find.text('正在检测 Codex'), findsNothing);
-    expect(find.text('正在校验桌面端配置…'), findsOneWidget);
+    expect(find.textContaining('Codex 校验桌面端配置'), findsOneWidget);
     expect(find.text('正在检测'), findsOneWidget);
 
     for (var i = 0; i < 2; i++) {
@@ -1774,7 +1857,7 @@ void main() {
       errorCode: 'LCT-CODEX_CLI-GATEWAY-UPSTREAM_UNAVAILABLE',
       errorDetail: detail,
       occurredAt: '2026-09-15T12:00:00Z',
-      suggestions: const ['知办中转站暂时不可用，不是本机问题，稍后点「重新检测」'],
+      suggestions: const ['ReadyAgent 中转站暂时不可用，不是本机问题，稍后点「重新检测」'],
     );
     await _pumpPage(tester, service);
     await tester.pumpAndSettle();
@@ -2162,6 +2245,7 @@ Future<void> _pumpPage(
   LocalCodingToolsOperations service, {
   LocalCodingBridgeSessionFactory? apiSettingsSessionFactory,
   ModelServiceStore? modelStore,
+  ModelCatalog? catalog,
   void Function(String, bool)? onEvidence,
 }) async {
   // 两张卡各两行比原型高;放大测试视口,让所有按钮都在可点击范围内。
@@ -2174,6 +2258,7 @@ Future<void> _pumpPage(
       overrides: [
         localCodingToolsServiceProvider.overrideWithValue(service),
         if (modelStore != null) modelServiceStoreProvider.overrideWithValue(modelStore),
+        if (catalog != null) modelCatalogProvider.overrideWith((ref) async => catalog),
       ],
       child: MaterialApp(
         builder: BotToastInit(),
@@ -2191,6 +2276,7 @@ Future<void> _pumpPage(
 LocalCodingToolsSnapshot _snapshot({
   required bool authorized,
   bool registrationAvailable = true,
+  WorkBuddyStatus? workBuddy,
   LocalCodingTarget? policyConflictTarget,
   LocalCodingToolUiState toolUiState =
       LocalCodingToolUiState.installedUnmanaged,
@@ -2228,8 +2314,10 @@ LocalCodingToolsSnapshot _snapshot({
         LocalCodingTarget.claudeCli => '2.1.263',
         LocalCodingTarget.codexDesktop => '26.623.141536',
         LocalCodingTarget.claudeDesktop => '1.46388.4',
+        LocalCodingTarget.workBuddyDesktop => '5.11.3',
       };
   return LocalCodingToolsSnapshot(
+    workBuddy: workBuddy,
     deviceId: deviceId,
     environment: 'prod',
     credentialStatus: LocalCodingCredentialStatus(
@@ -2245,7 +2333,7 @@ LocalCodingToolsSnapshot _snapshot({
           : const {},
     ),
     tools: {
-      for (final target in LocalCodingTarget.values)
+      for (final target in LocalCodingTarget.profileTargets)
         target: LocalCodingToolState(
           target: target,
           generation: 1,
@@ -2291,7 +2379,7 @@ LocalCodingToolsSnapshot _snapshot({
         ),
     },
     configurations: {
-      for (final target in LocalCodingTarget.values)
+      for (final target in LocalCodingTarget.profileTargets)
         target: LocalCodingConfigurationStatus(
           target: target,
           state: LocalCodingConfigurationState.notConfigured,
@@ -2321,7 +2409,7 @@ LocalCodingToolsSnapshot _snapshot({
         ),
     },
     expectedProfileVersions: {
-      for (final target in LocalCodingTarget.values)
+      for (final target in LocalCodingTarget.profileTargets)
         target: '${target.scopeTarget.id}-v1',
     },
     registrationAvailable: registrationAvailable,
@@ -2557,6 +2645,7 @@ class _FakeOperations implements LocalCodingToolsOperations {
 }
 
 LocalCodingOperation _operation({
+  LocalCodingTarget target = LocalCodingTarget.codexCli,
   required LocalCodingOperationKind kind,
   required LocalCodingOperationState state,
   required String stage,
@@ -2569,7 +2658,7 @@ LocalCodingOperation _operation({
 }) {
   return LocalCodingOperation(
     operationId: 'op-1',
-    target: LocalCodingTarget.codexCli,
+    target: target,
     kind: kind,
     state: state,
     stage: stage,
@@ -2630,5 +2719,33 @@ class _MetadataSession extends FakeSession {
     if (save) { saveCalls++; values[target] = {'base_url': baseUrl?.replaceFirst(RegExp(r'/+$'), ''),
       'model': model, 'profile_version': '${target.scopeTarget.id}-v1', 'key_configured': true}; }
     return values[target] ?? {};
+  }
+}
+
+class _WorkBuddyFactory implements LocalCodingBridgeSessionFactory {
+  final session = _WorkBuddySession();
+  @override
+  Future<LocalCodingBridgeSession> open() async => session;
+}
+
+class _WorkBuddySession extends FakeSession implements WorkBuddyBridgeSession {
+  String connection = 'ok';
+  List<dynamic>? applied;
+  bool opened = false;
+  @override
+  Set<String> get supportedMethods => {...super.supportedMethods, 'workbuddy.models'};
+
+  @override
+  Future<Map<String, dynamic>> workBuddyModels(Map<String, dynamic> request) async {
+    switch (request['action']) {
+      case 'apply':
+        applied = request['models'] as List<dynamic>;
+      case 'remove':
+        applied = null;
+      case 'open':
+        opened = true;
+    }
+    return {'installation': 'installed_unmanaged', 'version': '5.11.3', 'connection': connection,
+      'models': {'other': 1, if (applied != null) 'provider_id': 'test'}};
   }
 }

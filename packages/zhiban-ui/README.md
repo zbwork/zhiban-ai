@@ -1,6 +1,6 @@
 # zhiban_ui
 
-知办通用 Flutter 控件、主题与平台尺寸工具，不包含页面路由、鉴权图片、支付、推送或 App 登录态。
+ReadyAgent 通用 Flutter 控件、主题与平台尺寸工具，不包含页面路由、鉴权图片、支付、推送或 App 登录态。
 
 App 通过相对 `path` 依赖使用此包，可导入 `package:zhiban_ui/zhiban_ui.dart` 或具体组件。调用方直接 import 本包，不经过 App 的兼容文件或聚合入口；仍依赖 App 服务的图片/移动导航控件从各自 App 文件单独导入。
 

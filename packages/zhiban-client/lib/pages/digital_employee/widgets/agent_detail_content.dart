@@ -10,12 +10,14 @@ class AgentDetailContent extends StatelessWidget {
     required this.agent,
     required this.sourceLabel,
     required this.onChat,
+    this.localEngineControl,
     this.chatLabel = '去聊天',
   });
 
   final AgentItem agent;
   final String sourceLabel;
   final VoidCallback onChat;
+  final Widget? localEngineControl;
   final String chatLabel;
 
   @override
@@ -104,6 +106,12 @@ class AgentDetailContent extends StatelessWidget {
               names: capabilityRows[i].names,
             ),
           ],
+        ],
+        if (localEngineControl != null) ...[
+          const SizedBox(height: 16),
+          const Text('本地引擎'),
+          const SizedBox(height: 6),
+          localEngineControl!,
         ],
         const SizedBox(height: 28),
         Center(

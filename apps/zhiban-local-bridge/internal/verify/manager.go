@@ -177,7 +177,7 @@ func divertedCandidate(probeCode, detail string) bool {
 	return !strings.Contains(lowered, "certificate") && !strings.Contains(lowered, "ssl")
 }
 
-const directUnreachableDetail = "本机直连知办中转站失败（TLS 握手未完成，常见于代理软件的 TUN / 增强模式或防火墙拦截）"
+const directUnreachableDetail = "本机直连 ReadyAgent 中转站失败（TLS 握手未完成，常见于代理软件的 TUN / 增强模式或防火墙拦截）"
 
 // Manager implements verify.execute.
 type Manager struct {

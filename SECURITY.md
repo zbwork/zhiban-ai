@@ -10,7 +10,7 @@
 
 如果仓库 Security 页面显示 **Report a vulnerability**，请通过该入口提交私密报告。
 
-若该入口尚未启用或无法使用，请发送邮件至 [lqkb123@gmail.com](mailto:lqkb123@gmail.com)，由项目负责人接收。建议邮件主题注明“知办AI 安全报告”。
+若该入口尚未启用或无法使用，请发送邮件至 [lqkb123@gmail.com](mailto:lqkb123@gmail.com)，由项目负责人接收。建议邮件主题注明“ReadyAgent 安全报告”。
 
 报告可包含受影响版本、最小复现、影响范围和建议修复；敏感证据请脱敏，不发送真实业务数据或凭据。请仅在自己有权测试的环境复现。
 

@@ -21,7 +21,7 @@ F31 本地编程工具的确定性桌面伴生二进制。当前已实现 macOS 
 生产 Bridge 不是裸命令行文件，而是：
 
 ```text
-知办AI.app/Contents/Helpers/ZhibanLocalBridge.app/
+ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/
   Contents/
     Info.plist
     embedded.provisionprofile

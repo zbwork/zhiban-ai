@@ -1,6 +1,6 @@
 > M1 平台入口：本目录只构建 macOS/Windows，默认 `lib/main.dart` 为桌面。共享业务与资源在 `packages/zhiban-client`，Android/iOS 与移动 UI 在私有 `apps/zhiban-mobile`。移动调试使用根 start-client.sh 的原设备 ID 或 VS Code zhiban-mobile 配置。
 
-# 知办AI
+# ReadyAgent
 基于Flutter的跨平台AI办公助手应用，支持移动端和桌面端。
 
 ## 技术栈
@@ -62,7 +62,7 @@ flutter run \
 **2026-09-29 更新：可以直接在 Flutter Debug 中使用正式签名 Bridge。** 在仓库根目录运行：
 
 ```bash
-ZHIBAN_FORCE_ENV=test sh start-client.sh --environment test --signed-bridge "/Applications/知办AI.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge"
+ZHIBAN_FORCE_ENV=test sh start-client.sh --environment test --signed-bridge "/Applications/ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge"
 ```
 
 此入口保留 Debug / 热重载和原来的私有配置加载，只把 Bridge 路径指向已安装正式版；不会关闭验签，也不要求把后端切到生产。必须停止旧调试进程再重启，热重载不能改变此编译参数。正式版 helper 较旧时先更新正式版；此方式不包含本地未签名的 Bridge 源码改动。`--signed-bridge` 与 `--allow-unsigned-bridge`、Release/Profile 互斥。
@@ -76,7 +76,7 @@ ZHIBAN_FORCE_ENV=test sh start-client.sh --environment test --signed-bridge "/Ap
 
 > 2026-09-18 / 09-20 在干净检出和真机上按本节逐条实测过（macOS）。**两步：① 用 `start-client.sh` 启动，App 才带得上 Bus 地址；② 一键接入这一下，用已安装的正式版（签名包）切到测试环境去点。都不用改代码、不用手改 Codex / Claude 的配置。**
 >
-> 一句话版：**写代码用 `sh start-client.sh` 起调试版；接蜂桥就打开装好的正式版、切到测试环境点一次一键接入。** 两个 App 共用登录，互不耽误。已安装的正式版在测试环境和生产环境下一键接入都正常（地址打包时就编进去了，直接打开即可，不需要这个脚本）；`start-client.sh` 只解决调试版「连得上 Bus」，调试版自己的「一键接入知办」按钮在哪个环境都走不通。
+> 一句话版：**写代码用 `sh start-client.sh` 起调试版；接蜂桥就打开装好的正式版、切到测试环境点一次一键接入。** 两个 App 共用登录，互不耽误。已安装的正式版在测试环境和生产环境下一键接入都正常（地址打包时就编进去了，直接打开即可，不需要这个脚本）；`start-client.sh` 只解决调试版「连得上 Bus」，调试版自己的「一键接入 ReadyAgent」按钮在哪个环境都走不通。
 
 **第一步：让本地跑的 App 连得上 Bus**
 
@@ -94,11 +94,11 @@ ZHIBAN_FORCE_ENV=test sh start-client.sh --environment test --signed-bridge "/Ap
 
 **第二步：接入蜂桥——用已安装的正式版切到测试环境去点**
 
-本地调试版自己走不通「一键接入知办」：接入的第一步是设备授权，Bridge 要把设备身份存进 macOS 的数据保护钥匙串（契约 [local-coding-tools-contract §3.2–3.4](../../docs/contracts/local-coding-tools-contract.md)），只有正式证书签名的程序才有这个权限；调试构建内嵌的 Bridge 是 ad-hoc 签名，且有意不提供开发用的替代存储。已安装的正式版是签名包、里面同时编进了测试和生产两套地址，所以让它来做这一下：
+本地调试版自己走不通「一键接入 ReadyAgent」：接入的第一步是设备授权，Bridge 要把设备身份存进 macOS 的数据保护钥匙串（契约 [local-coding-tools-contract §3.2–3.4](../../docs/contracts/local-coding-tools-contract.md)），只有正式证书签名的程序才有这个权限；调试构建内嵌的 Bridge 是 ad-hoc 签名，且有意不提供开发用的替代存储。已安装的正式版是签名包、里面同时编进了测试和生产两套地址，所以让它来做这一下：
 
-1. 打开已安装的「知办AI」→ 左上角头像 → 设置 → 关于我们，**连点 5 次「应用信息」**，下面出现「切换环境」，选测试环境。
+1. 打开已安装的「ReadyAgent」→ 左上角头像 → 设置 → 关于我们，**连点 5 次「应用信息」**，下面出现「切换环境」，选测试环境。
 2. **Cmd+Q 完全退出再重新打开**（只退出登录不会切换环境），用测试环境的账号登录。
-3. 进「本地开发工具」，在要用的卡片上点「一键接入知办」（显示「需要处理」就点「修复并重试」），走到「运行正常」即可。之后这台机器上的 Codex / Claude 用的就是你这个测试账号的蜂桥 Key（与生产是同一个中转站；测试租户的 Key 可能在 `default` 分组，模型列表以实际为准）。
+3. 进「本地开发工具」，在要用的卡片上点「一键接入 ReadyAgent」（显示「需要处理」就点「修复并重试」），走到「运行正常」即可。之后这台机器上的 Codex / Claude 用的就是你这个测试账号的蜂桥 Key（与生产是同一个中转站；测试租户的 Key 可能在 `default` 分组，模型列表以实际为准）。
 
 2026-09-18 用 1.3.0 签名包实测通过：测试环境 Bus 留下了设备授权签发和换 Key 成功的审计记录。
 
@@ -119,7 +119,7 @@ ZHIBAN_FORCE_ENV=test sh start-client.sh --environment test --signed-bridge "/Ap
 sh start-client.sh --allow-unsigned-bridge
 ```
 
-不加这个选项，调试版会用正式证书的标准校验内嵌 Bridge，页面报「本地连接组件签名校验失败，请更新或重新安装知办」。这个选项只在非 Release 构建生效，只跳过这道校验，不涉及任何凭据存储；`start-client.sh` 仍然拒绝其他 `--dart-define`。加上后能调页面、卡片状态和本机检测，但授权与换 Key 仍然走不通（原因同上）：在调试版里点「一键接入知办」，进度弹框会停在「检测服务连接」/「校验配置与凭证」，报「本地连接组件未能完成操作，请重试 · 错误码 rpc_-32603」——这是调试包的限制，不是测试环境坏了；同样的操作在正式版里是通的。旧版 Bridge 没有 dev 网关配置档，本机 Bus 也默认关闭 F31；最新签名 Bridge 的本地 dev 联调方式见本节开头。Windows 的凭据存储走 DPAPI、不依赖代码签名，理论上不受这条限制（未实测）。
+不加这个选项，调试版会用正式证书的标准校验内嵌 Bridge，页面报「本地连接组件签名校验失败，请更新或重新安装 ReadyAgent」。这个选项只在非 Release 构建生效，只跳过这道校验，不涉及任何凭据存储；`start-client.sh` 仍然拒绝其他 `--dart-define`。加上后能调页面、卡片状态和本机检测，但授权与换 Key 仍然走不通（原因同上）：在调试版里点「一键接入 ReadyAgent」，进度弹框会停在「检测服务连接」/「校验配置与凭证」，报「本地连接组件未能完成操作，请重试 · 错误码 rpc_-32603」——这是调试包的限制，不是测试环境坏了；同样的操作在正式版里是通的。旧版 Bridge 没有 dev 网关配置档，本机 Bus 也默认关闭 F31；最新签名 Bridge 的本地 dev 联调方式见本节开头。Windows 的凭据存储走 DPAPI、不依赖代码签名，理论上不受这条限制（未实测）。
 
 **改了接入 / 授权逻辑，要端到端验证自己的代码**
 
@@ -172,7 +172,7 @@ flutter clean                # 清理构建产物
 Debug Xcode 构建会执行 `macos/LocalCodingBridge/build_and_embed.sh`，把 Go Bridge 作为 ad-hoc app-like nested helper 放入：
 
 ```text
-知办AI.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge
+ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge
 ```
 
 可先独立验证构建与包结构：
@@ -253,14 +253,14 @@ create-dmg \
   --window-pos 200 200 \
   --window-size 500 462 \
   --icon-size 80 \
-  --icon "知办AI.app" 100 185 \
-  --hide-extension "知办AI.app" \
+  --icon "ReadyAgent.app" 100 185 \
+  --hide-extension "ReadyAgent.app" \
   --app-drop-link 375 185 \
-  "ZhiBanAI_release_1.0.0_10012_macos.dmg" \
-  "知办AI.app/"
+  "ReadyAgent_release_1.0.0_10012_macos.dmg" \
+  "ReadyAgent.app/"
 
 # 5. 生成 EdDSA 签名（用于 Sparkle 自动更新验签）
-./macos/Pods/Sparkle/bin/sign_update ZhiBanAI_release_1.0.0_10012_macos.dmg
+./macos/Pods/Sparkle/bin/sign_update ReadyAgent_release_1.0.0_10012_macos.dmg
 # 输出: sparkle:edSignature="xxxx" length="12345678"
 
 # 6. 在 Admin 后台「客户端版本」创建版本记录
@@ -286,7 +286,7 @@ create-dmg \
 ```bash
 # 1. 构建 Release
 flutter build windows --release
-# 产物在 build\windows\x64\runner\Release\ZhiBanAI.exe
+# 产物在 build\windows\x64\runner\Release\ReadyAgent.exe
 # CMake 自动编译并校验 zhiban-local-bridge.exe，放在主程序旁；无需手工复制。
 # Bridge 构建或 Windows x64 stdio initialize 校验失败时，整个构建中止。
 # Release VC++ 运行库也由 CMake 从 VS 再分发目录复制到主程序旁。
@@ -298,7 +298,7 @@ pwsh -File scripts/prepare_webview2_windows.ps1
 # 3. 打安装包（在 windows/packaging/ 目录下）
 iscc /DMyAppVersion=1.0.0 installer.iss
 # 产出：Output\zhiban-setup-1.0.0.exe
-# 也可不传 /D，自动从 ZhiBanAI.exe 读取版本号
+# 也可不传 /D，自动从 ReadyAgent.exe 读取版本号
 # 缺少 Bridge、Local Agent、VC++ 或预览组件时 Inno Setup 直接失败。
 
 # 4. 生成 EdDSA 签名（在 macOS 签名机上，复用同一密钥对）

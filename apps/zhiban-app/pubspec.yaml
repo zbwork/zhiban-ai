@@ -1,6 +1,6 @@
 ---
 name: nexwork
-description: Zhiban desktop client.
+description: ReadyAgent — 装好就能用
 version: 1.0.4+10402
 publish_to: none
 environment:
@@ -17,6 +17,7 @@ dependencies:
   flutter_riverpod: "^3.3.1"
   flutter_svg: "^2.2.3"
   go_router: 17.2.0
+  path_provider_windows: ^2.3.0
   package_info_plus: "^9.0.1"
   qr_flutter: "^4.1.0"
   shared_preferences: 2.5.5
@@ -30,6 +31,7 @@ dependencies:
   zhiban_ui:
     path: "../../packages/zhiban-ui"
 dev_dependencies:
+  flutter_secure_storage: "^9.2.2"
   local_notifier: 0.1.6
   cached_network_image: 3.3.1
   integration_test:
@@ -47,7 +49,7 @@ dependency_overrides:
 flutter_launcher_icons:
   android: false
   ios: false
-  image_path: "../../packages/zhiban-client/assets/app_icon_2.png"
+  image_path: "../../packages/zhiban-client/assets/app_icon.png"
   min_sdk_android: 21
   windows:
     generate: true

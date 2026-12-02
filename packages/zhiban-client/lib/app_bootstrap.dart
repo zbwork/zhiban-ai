@@ -164,7 +164,7 @@ class _MyAppState extends State<MyApp> {
         Locale('zh', 'CN'), // 中文
         Locale('en', 'US'), // 英文
       ],
-      title: '知办AI',
+      title: 'ReadyAgent',
       themeMode: ThemeMode.light,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

@@ -714,7 +714,7 @@ void main() {
       // 2026-09-20:没能确认应用是否在运行,不能说成"请先退出"——用户会去找一个
       // 不存在的进程。
       'LCT-CLAUDE_DESKTOP-INSTALL-RUNNING_CHECK_FAILED':
-          '知办没能确认该应用是否正在运行（不是发现了占用），请稍后再试；反复出现请上传诊断',
+          'ReadyAgent 没能确认该应用是否正在运行（不是发现了占用），请稍后再试；反复出现请上传诊断',
       'LCT-CLAUDE_DESKTOP-INSTALL-NOT_INSTALLED': '未检测到该工具，请重新检测',
       'LCT-CODEX_DESKTOP-INSTALL-AUTHORIZATION_CANCELLED':
           '已取消 Windows 管理员授权，尚未下载安装。重新点击安装后，在系统提示中选择“是”',

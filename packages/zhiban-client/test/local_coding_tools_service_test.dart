@@ -396,7 +396,7 @@ void main() {
     final session = _FakeSession(events: events)
       ..supported = {
         ..._FakeSession(events: []).supported,
-        'network.proxy_status'
+        'network.proxy_status', 'workbuddy.models'
       };
     final service = LocalCodingToolsService(
       communityConfiguration: false,
@@ -426,8 +426,9 @@ void main() {
       'claude:detectDesktop',
       'claude:readConfig',
       'codex:network',
+      '-:workBuddy',
     ]);
-    expect(progress.map((p) => p.completed), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(progress.map((p) => p.completed), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     final codexRead =
         progress.firstWhere((p) => p.configRead(LocalCodingVendor.codex));
     expect(codexRead.snapshot?.hasTarget(LocalCodingTarget.codexCli), isTrue);
@@ -435,6 +436,10 @@ void main() {
     expect(codexRead.vendorDone(LocalCodingVendor.codex), isFalse);
     // Claude 的中间步骤沿用 Codex 读完时的快照,不会把已填好的卡片清空。
     expect(progress[5].snapshot?.hasTarget(LocalCodingTarget.codexCli), isTrue);
+    expect(progress[8].snapshot?.workBuddy, isNull);
+    expect(progress[8].current?.kind, LocalCodingInspectStepKind.workBuddy);
+    expect(snapshot.workBuddy?.connection, 'ok');
+    expect(events.where((event) => event == 'workbuddy:status'), hasLength(1));
     expect(progress.last.current, isNull);
     expect(progress.last.vendorDone(LocalCodingVendor.codex), isTrue);
     expect(snapshot.hasTarget(LocalCodingTarget.claudeDesktop), isTrue);
@@ -468,7 +473,7 @@ void main() {
     expect(codex.supportsEnable, isFalse);
     expect(codex.installationId, isEmpty);
     // 其余三个形态照常检测,四个配置状态照常读取。
-    for (final target in LocalCodingTarget.values) {
+    for (final target in LocalCodingTarget.profileTargets) {
       expect(snapshot.hasTarget(target), isTrue);
       if (target == LocalCodingTarget.codexCli) continue;
       expect(snapshot.stateFor(target).uiState,
@@ -500,7 +505,7 @@ void main() {
         isTrue);
     expect(snapshot.configurationFor(LocalCodingTarget.codexCli).currentService,
         LocalCodingCurrentService.unknown);
-    for (final target in LocalCodingTarget.values) {
+    for (final target in LocalCodingTarget.profileTargets) {
       expect(snapshot.hasTarget(target), isTrue);
       expect(snapshot.stateFor(target).uiState,
           LocalCodingToolUiState.installedUnmanaged);
@@ -714,7 +719,7 @@ void main() {
     // Bridge 验签拒绝:快照照常返回。
     session.nextCatalogApplyError = 'LCT-BRIDGE-CATALOG-UNTRUSTED_KEY';
     final snap = await service.inspect();
-    expect(snap.tools.length, LocalCodingTarget.values.length);
+    expect(snap.tools.length, LocalCodingTarget.profileTargets.length);
     session.nextCatalogApplyError = null;
 
     // 老 Bridge 不支持 catalog.apply:既不拉目录也不下发。
@@ -902,7 +907,7 @@ void main() {
     expect(events, ['operation.get', 'operation.get', 'close']);
   });
 
-  test('verify(global) · 配置仍是知办但设备授权没了(退出过知办 / 切过环境 / 重装)时先重新接入再换票', () async {
+  test('verify(global) · 配置仍是 ReadyAgent 但设备授权没了(退出过 ReadyAgent / 切过环境 / 重装)时先重新接入再换票', () async {
     final events = <String>[];
     final session = _FakeSession(events: events, authorizationPresent: false)
       ..verifyExecuteResponse = _op(
@@ -1187,7 +1192,7 @@ void main() {
     );
   });
 
-  test('restoreOfficial · NOT_SWITCHED 但文件仍指向知办(切换记录丢失)时报失败,不假报已恢复', () async {
+  test('restoreOfficial · NOT_SWITCHED 但文件仍指向 ReadyAgent(切换记录丢失)时报失败,不假报已恢复', () async {
     final events = <String>[];
     final session = _FakeSession(events: events);
     final service = LocalCodingToolsService(
@@ -1279,7 +1284,7 @@ void main() {
       expect(t.store.value, isNull);
     });
 
-    test('同一个人回来、授权没了、配置仍指向知办:静默重新接入,不读整份快照', () async {
+    test('同一个人回来、授权没了、配置仍指向 ReadyAgent:静默重新接入,不读整份快照', () async {
       final t = build(
         authorizationPresent: false,
         store: _MemoryReconnectStore()..value = sameIdentity,
@@ -1430,7 +1435,13 @@ class _FakeSessionFactory implements LocalCodingBridgeSessionFactory {
   }
 }
 
-class _FakeSession implements LocalCodingBridgeSession {
+class _FakeSession implements LocalCodingBridgeSession, WorkBuddyBridgeSession {
+  @override
+  Future<Map<String, dynamic>> workBuddyModels(Map<String, dynamic> request) async {
+    events.add("workbuddy:${request['action']}");
+    return {'installation': 'installed_unmanaged', 'version': '5.11.3', 'connection': 'ok'};
+  }
+
   _FakeSession({
     required this.events,
     this.failCommit = false,
@@ -1615,7 +1626,7 @@ class _FakeSession implements LocalCodingBridgeSession {
       aborted = true;
       throw LocalCodingBridgeDomainException(
         'LCT-${target.id.toUpperCase()}-CONFIG-NOT_SWITCHED',
-        '当前未切换到知办模型 API，无需恢复',
+        '当前未切换到 ReadyAgent 模型 API，无需恢复',
       );
     }
     return LocalCodingConfigurationPlan(

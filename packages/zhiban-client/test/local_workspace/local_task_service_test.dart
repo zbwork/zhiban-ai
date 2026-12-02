@@ -321,6 +321,8 @@ void main() {
     await old.addMessage('old', 'user', '旧消息');
     await old.db.execute('DROP TABLE local_task_runs');
     await old.db.execute('DROP TABLE local_tasks');
+    // The synthetic v6 database predates message blocks (v8).
+    await old.db.execute('ALTER TABLE messages DROP COLUMN blocks');
     await old.db.setVersion(6);
     await old.db.close();
     old =
@@ -328,7 +330,7 @@ void main() {
     expect((await old.employees()).single['name'], '旧员工');
     expect((await old.messages('old')).single['content'], '旧消息');
     expect(await old.db.query('local_tasks'), isEmpty);
-    expect(await old.db.getVersion(), 7);
+    expect(await old.db.getVersion(), 8);
     await old.db.close();
   });
 

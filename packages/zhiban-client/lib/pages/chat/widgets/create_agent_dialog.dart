@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:zhiban_client/config/app_config.dart';
 import 'package:zhiban_client/network/api_image_auth.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
+import '../../local_workspace/services/employee_cli.dart';
 import 'package:zhiban_client/pages/chat/providers/chat_providers.dart';
 import 'package:zhiban_core/knowledge/knowledge_models.dart';
 import 'package:zhiban_client/pages/knowledge/services/knowledge_service.dart';
@@ -166,8 +167,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   void initState() {
     super.initState();
     final initial = widget.initialDraft;
-    _localEngine = initial?.localEngine ??
-        (widget.localOptions != null ? 'codex_app_server' : 'dsh');
+    _localEngine = EmployeeCli.from(initial?.localEngine);
     _executionLocus = initial?.executionLocus ??
         (PlatformUtils.isDesktop
             ? 'local'
@@ -260,7 +260,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
     }
   }
 
-  /// 创建态预选顺序: 租户默认环境 → 第一个可用的 dsh 环境 → 列表第一项。
+  /// 优先使用默认环境，其次使用第一个可用环境。
   /// 不再依赖服务端返回顺序 (2026-09-07 新租户默认曾落到 ZAP 示例环境)。
   static RuntimeEnvironmentOption _preferredRuntimeEnvironment(
     List<RuntimeEnvironmentOption> options,
@@ -269,7 +269,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
       if (option.isDefault && option.isUsable) return option;
     }
     for (final option in options) {
-      if (option.framework.trim().toLowerCase() == 'dsh' && option.isUsable) {
+      if (option.isUsable) {
         return option;
       }
     }
@@ -287,7 +287,6 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
     }
     return switch (option.agentTypeLabel) {
       'OpenClaw' => CupertinoIcons.cube,
-      'DSH' => Icons.psychology_outlined,
       _ => Icons.smart_toy_outlined,
     };
   }
@@ -295,7 +294,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   List<UiSelectOption<String>> _agentTypeOptions() {
     final general =
         _runtimeEnvironments.where((option) => !option.isProfessional).toList();
-    const typeOrder = ['OpenClaw', 'Hermes', 'DSH'];
+    const typeOrder = ['OpenClaw', 'Hermes'];
     int rank(RuntimeEnvironmentOption option) {
       final index = typeOrder.indexOf(option.agentTypeLabel);
       return index < 0 ? typeOrder.length : index;
@@ -836,20 +835,21 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
           borderRadius: 10,
         ),
       ),
-      const SizedBox(height: 14),
-      // 人设写 metadata.system_prompt (与后台"人设"字段同源), 留空由 Bus 按名称/职责渲染兜底。
-      _FieldBlock(
-        label: '人设（系统提示词）',
-        child: UiInputField(
-          controller: _systemPromptController,
-          hintText: '例如：你是招聘助手，回答专业、简洁。留空则按名称和职责自动生成',
-          minLines: 3,
-          maxLines: 8,
-          maxLength: 4000,
-          showCounter: true,
-          borderRadius: 10,
+      if (widget.localOptions == null) ...[
+        const SizedBox(height: 14),
+        _FieldBlock(
+          label: '人设（系统提示词）',
+          child: UiInputField(
+            controller: _systemPromptController,
+            hintText: '例如：你是招聘助手，回答专业、简洁。留空则按名称和职责自动生成',
+            minLines: 3,
+            maxLines: 8,
+            maxLength: 4000,
+            showCounter: true,
+            borderRadius: 10,
+          ),
         ),
-      ),
+      ],
     ];
     final capabilityFields = <Widget>[
       if (widget.localOptions == null)
@@ -899,6 +899,17 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
         ),
       ],
     ];
+    final engineSelect = UiSelect<String>(
+      key: const ValueKey('local-engine-select'),
+      value: _localEngine,
+      enabled: (widget.localOptions != null ||
+              widget.initialDraft?.executionLocus != 'local') &&
+          PlatformUtils.isDesktop,
+      options: EmployeeCli.options,
+      onChanged: (value) {
+        if (value != null) setState(() => _localEngine = value);
+      },
+    );
     final welcomeFields = <Widget>[
       _FieldBlock(
         label: '欢迎语',
@@ -947,9 +958,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
               if (PlatformUtils.isDesktop || _executionLocus == 'local')
                 _ExecutionChoice(
                   label: '这台电脑',
-                  subtitle: widget.localOptions == null
-                      ? '处理本机文件、办公和编程'
-                      : '使用已配置模型在本机保存对话',
+                  subtitle: '处理本机文件、办公和编程',
                   badge: '默认',
                   icon: CupertinoIcons.desktopcomputer,
                   selected: _executionLocus == 'local',
@@ -960,21 +969,19 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
                           })
                       : null,
                 ),
-              if (widget.localOptions == null)
-                _ExecutionChoice(
-                  label: '云端',
-                  subtitle: '在云端持续运行',
-                  badge: AppConfig.cloudAgentCreationEnabled ? null : '暂未开放',
-                  icon: CupertinoIcons.cloud,
-                  selected: _executionLocus == 'cloud',
-                  onTap: widget.localOptions == null &&
-                          AppConfig.cloudAgentCreationEnabled
-                      ? () => setState(() {
-                            _executionLocus = 'cloud';
-                            _errorText = null;
-                          })
-                      : null,
-                ),
+              _ExecutionChoice(
+                label: '云端',
+                subtitle: '在云端持续运行',
+                badge: AppConfig.cloudAgentCreationEnabled ? null : '暂未开放',
+                icon: CupertinoIcons.cloud,
+                selected: _executionLocus == 'cloud',
+                onTap: AppConfig.cloudAgentCreationEnabled
+                    ? () => setState(() {
+                          _executionLocus = 'cloud';
+                          _errorText = null;
+                        })
+                    : null,
+              ),
             ];
             if (constraints.maxWidth < 400 ||
                 MediaQuery.textScalerOf(context).scale(14) > 21) {
@@ -1011,32 +1018,12 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
           const SizedBox(height: 14),
           const _FieldLabel('本地引擎'),
           const SizedBox(height: 8),
-          UiSelect<String>(
-            key: const ValueKey('local-engine-select'),
-            value: _localEngine,
-            enabled: (widget.localOptions != null ||
-                    widget.initialDraft?.executionLocus != 'local') &&
-                PlatformUtils.isDesktop,
-            options: [
-              const UiSelectOption(value: 'dsh', label: 'DeepSeek Harness'),
-              const UiSelectOption(
-                value: 'codex_app_server',
-                label: 'Codex App Server',
-              ),
-              if (!['dsh', 'codex_app_server'].contains(_localEngine))
-                UiSelectOption(value: _localEngine, label: '当前版本不支持的引擎'),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _localEngine = value);
-            },
-          ),
+          engineSelect,
           const SizedBox(height: 6),
           Text(
-            widget.localOptions != null
-                ? '使用自己的 API Key 在本机执行，模型在对话中选择。文件修改和命令执行沿用本机权限审批。'
-                : widget.initialDraft?.executionLocus == 'local'
-                    ? '创建后引擎固定，如需更换请创建新的数字员工。'
-                    : '由这台电脑运行，模型和工作目录在对话中选择。',
+            widget.initialDraft?.executionLocus == 'local'
+                ? '创建后引擎固定，如需更换请创建新的数字员工。'
+                : '由这台电脑运行，模型和工作目录在对话中选择。',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -1081,7 +1068,17 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
             onUseDefault: _useDefaultAvatar,
           ),
           const SizedBox(height: 16),
-          if (widget.compact) ...[
+          if (widget.localOptions != null) ...[
+            if (!widget.compact) ...[
+              const _SectionTitle('基础信息'),
+              const SizedBox(height: 14),
+            ],
+            ...basicFields,
+            const SizedBox(height: 12),
+            _FieldBlock(label: '本地引擎', child: engineSelect),
+            const SizedBox(height: 12),
+            ...notesFields,
+          ] else if (widget.compact) ...[
             UiFormSection(title: '基础信息', child: fields(basicFields)),
             const SizedBox(height: 16),
             if (capabilityFields.isNotEmpty)

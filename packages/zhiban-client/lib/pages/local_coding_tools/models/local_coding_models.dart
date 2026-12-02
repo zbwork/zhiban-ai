@@ -1,7 +1,10 @@
 /// 厂商 = 页面上的一张卡(F31 §1.2 / §3.1,2026-09-09 定案)。
 enum LocalCodingVendor {
   codex('Codex'),
-  claude('Claude');
+  claude('Claude'),
+  workBuddy('WorkBuddy');
+
+  static const profileVendors = [codex, claude];
 
   const LocalCodingVendor(this.displayName);
 
@@ -43,7 +46,11 @@ enum LocalCodingTarget {
   codexDesktop(
       'codex_desktop', LocalCodingVendor.codex, LocalCodingFormFactor.desktop),
   claudeDesktop('claude_desktop', LocalCodingVendor.claude,
+      LocalCodingFormFactor.desktop),
+  workBuddyDesktop('workbuddy_desktop', LocalCodingVendor.workBuddy,
       LocalCodingFormFactor.desktop);
+
+  static const profileTargets = [codexCli, claudeCli, codexDesktop, claudeDesktop];
 
   const LocalCodingTarget(this.id, this.vendor, this.formFactor);
 
@@ -56,7 +63,7 @@ enum LocalCodingTarget {
 
   /// 设备授权 / Profile 的归属 target:桌面端映射到同厂商 CLI(契约 §3.1,
   /// Bridge `credential.ScopeTarget`)。服务端只认 codex_cli / claude_cli。
-  LocalCodingTarget get scopeTarget => isDesktop ? vendor.cliTarget : this;
+  LocalCodingTarget get scopeTarget => isDesktop && this != workBuddyDesktop ? vendor.cliTarget : this;
 
   /// 服务端授权覆盖的两个 CLI target。
   static List<LocalCodingTarget> get cliTargets =>
@@ -718,6 +725,7 @@ enum LocalCodingInspectStepKind {
   detectDesktop('检查桌面端'),
   readConfig('读取配置'),
   network('检查网络与代理'),
+  workBuddy('WorkBuddy 检查桌面端与服务连接'),
 
   /// 卡片「重新检测」对已切换形态的验证:命令行发一次真实请求,桌面端校验配置
   /// 与凭证(由 App 在读完本机状态后追加,不在 [LocalCodingInspectStep.plan] 里)。
@@ -745,11 +753,13 @@ class LocalCodingInspectStep {
           ? '校验桌面端配置'
           : kind.label;
 
-  /// 检测顺序:准备 → 每个厂商 检查命令行 → 检查桌面端 → 读取配置 → 最后检查网络
-  /// 与代理。网络检查可能拖满超时让 Bridge 会话 fail closed,不能排在 Claude 之前。
-  static List<LocalCodingInspectStep> plan({required bool network}) => [
+  /// Codex 和 Claude 先读完本机配置，再检查代理。WorkBuddy 使用独立会话。
+  static List<LocalCodingInspectStep> plan({
+    required bool network,
+    bool workBuddy = false,
+  }) => [
         const LocalCodingInspectStep(LocalCodingInspectStepKind.prepare),
-        for (final vendor in LocalCodingVendor.values) ...[
+        for (final vendor in LocalCodingVendor.profileVendors) ...[
           LocalCodingInspectStep(LocalCodingInspectStepKind.detectCli, vendor),
           LocalCodingInspectStep(
               LocalCodingInspectStepKind.detectDesktop, vendor),
@@ -758,6 +768,8 @@ class LocalCodingInspectStep {
         if (network)
           const LocalCodingInspectStep(
               LocalCodingInspectStepKind.network, LocalCodingVendor.codex),
+        if (workBuddy)
+          const LocalCodingInspectStep(LocalCodingInspectStepKind.workBuddy),
       ];
 }
 
@@ -772,7 +784,7 @@ class LocalCodingInspectProgress {
 
   /// 还没打开 Bridge、不知道计划时的占位。
   factory LocalCodingInspectProgress.starting() => LocalCodingInspectProgress(
-        steps: LocalCodingInspectStep.plan(network: true),
+        steps: LocalCodingInspectStep.plan(network: true, workBuddy: true),
         completed: 0,
       );
 
@@ -802,6 +814,40 @@ class LocalCodingInspectProgress {
           s.vendor == vendor && s.kind == LocalCodingInspectStepKind.readConfig);
 }
 
+class WorkBuddyStatus {
+  WorkBuddyStatus.fromJson(Map<String, dynamic> json)
+      : error = null,
+        installation = json['installation'] as String,
+        version = json['version'] as String,
+        configError = json['config_error'] == true,
+        canInstall = json['can_install'] == true,
+        connection = json['connection'] as String?,
+        providerId = json['models']?['provider_id'] as String?,
+        name = json['models']?['name'] as String?,
+        otherModels = (json['models']?['other'] as int? ?? 0) > 0;
+
+  const WorkBuddyStatus.failed(this.error)
+      : installation = 'unknown',
+        version = '',
+        configError = false,
+        canInstall = false,
+        connection = null,
+        providerId = null,
+        name = null,
+        otherModels = false;
+
+  final String? error;
+  final String installation;
+  final String version;
+  final bool configError;
+  final String? connection;
+  final String? providerId;
+  final String? name;
+  final bool otherModels;
+  final bool canInstall;
+  bool get installed => installation == 'installed_unmanaged';
+}
+
 class LocalCodingToolsSnapshot {
   const LocalCodingToolsSnapshot({
     required this.deviceId,
@@ -814,6 +860,7 @@ class LocalCodingToolsSnapshot {
     this.remoteRevocationPending = false,
     this.supportedMethods = const {},
     this.proxyStatus,
+    this.workBuddy,
   });
 
   final String deviceId;
@@ -830,6 +877,8 @@ class LocalCodingToolsSnapshot {
   bool get canVerify => supportedMethods.contains('verify.execute');
   bool get canDiagnose => supportedMethods.contains('diagnostics.get_latest');
   bool get canRequirements => supportedMethods.contains('requirements.get');
+
+  final WorkBuddyStatus? workBuddy;
 
   /// 契约 §2.7 network.*;老 Bridge 为 null。
   final LocalCodingProxyStatus? proxyStatus;
@@ -1512,7 +1561,7 @@ String localCodingRelayFailureSummary(
     LocalCodingRelayFailure.proxyDiverted =>
       '请求你配置的模型服务失败，可能受代理软件的分流规则影响；在代理软件里把 airick.cn 设为直连，或暂时关闭 TUN / 增强模式后再检测',
     LocalCodingRelayFailure.insufficientCredit =>
-      '积分已用完，知办暂停了模型服务；在「设置 → 套餐与积分」充值（成员请联系企业管理员），到账后再检测即可，不需要重新接入',
+      '积分已用完，ReadyAgent 暂停了模型服务；在「设置 → 套餐与积分」充值（成员请联系企业管理员），到账后再检测即可，不需要重新接入',
     LocalCodingRelayFailure.memberKeyDisabled =>
       '你的模型服务已被停用，设备授权没有问题、重新接入没用；请联系企业管理员，恢复后再检测',
   };

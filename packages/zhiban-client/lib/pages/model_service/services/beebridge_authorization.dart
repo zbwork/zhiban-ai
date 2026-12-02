@@ -3,57 +3,74 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/ai_model_config.dart';
 import 'beebridge_oauth.dart';
 
-/// Service boundary for the BeeBridge-owned browser authorization flow.
-/// No endpoints are assumed until BeeBridge deploys the agreed contract.
 final beeBridgeAuthorizationProvider = Provider<BeeBridgeAuthorization>((ref) {
-  // Registration values are public. No secret belongs in an open-source app.
-  const enabled = bool.fromEnvironment('BEEBRIDGE_OAUTH_ENABLED');
-  const issuer = String.fromEnvironment('BEEBRIDGE_OAUTH_ISSUER');
-  const clientId = String.fromEnvironment('BEEBRIDGE_OAUTH_CLIENT_ID');
-  if (!enabled || issuer.isEmpty || clientId.isEmpty) {
-    return const UnavailableBeeBridgeAuthorization();
-  }
+  const enabled =
+      bool.fromEnvironment('BEEBRIDGE_OAUTH_ENABLED', defaultValue: true);
+  const issuer = String.fromEnvironment('BEEBRIDGE_OAUTH_ISSUER',
+      defaultValue: 'https://beeaicloud.com');
+  const clientId = String.fromEnvironment('BEEBRIDGE_OAUTH_CLIENT_ID',
+      defaultValue: 'zhiban-desktop');
+  const apiBase = String.fromEnvironment('BEEBRIDGE_OAUTH_API_BASE',
+      defaultValue: 'https://api.beeaicloud.com/v1');
+  if (!enabled) return const UnavailableBeeBridgeAuthorization();
   try {
-    return PkceBeeBridgeAuthorization(
-      BeeBridgeOAuthConfig(
+    final service = PkceBeeBridgeAuthorization(BeeBridgeOAuthConfig(
         issuer: Uri.parse(issuer),
         clientId: clientId,
-        // Same trusted inference origin as the built-in BeeBridge catalog.
-        apiBase: Uri.parse('https://api.airick.cn/v1'),
-      ),
-    );
+        apiBase: Uri.parse(apiBase)));
+    ref.onDispose(service.dispose);
+    return service;
   } on FormatException {
     return const UnavailableBeeBridgeAuthorization();
   }
 });
 
 abstract class BeeBridgeAuthorization {
-  Future<BeeBridgeAuthorizationAttempt> begin();
+  Future<BeeBridgeSession?> restore();
+  Future<BeeBridgeAuthorizationAttempt> begin({BeeBridgeSession? upgrade});
+  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession session);
+  Future<BeeBridgeAuthorizationResult> configure(
+      BeeBridgeSession session, int keyId);
 }
 
 abstract class BeeBridgeAuthorizationAttempt {
-  /// HTTPS consent URL validated by the adapter against the BeeBridge origin.
   Uri get authorizationUri;
-
-  /// Completes only after code/state/PKCE validation and model discovery.
-  Future<BeeBridgeAuthorizationResult> get result;
-
-  /// Idempotent: stop callback listening/polling and ignore late responses.
+  Uri get redirect;
+  Future<BeeBridgeSession> get result;
   void cancel();
+}
+
+class BeeBridgeSession {
+  const BeeBridgeSession(
+      this.accountId, this.name, this.pat, this.scopes, this.expiresAt);
+  final String accountId;
+  final String name;
+  final String pat;
+  final Set<String> scopes;
+  final DateTime expiresAt;
+}
+
+class BeeBridgeKey {
+  const BeeBridgeKey(this.id, this.name, this.group, this.quota);
+  final int id;
+  final String name;
+  final String group;
+  final String quota;
 }
 
 class BeeBridgeAuthorizationResult {
   const BeeBridgeAuthorizationResult({
     required this.accountId,
     required this.accountName,
+    required this.keyId,
+    required this.apiBase,
     required this.apiKey,
     required this.models,
   });
-
   final String accountId;
   final String accountName;
-
-  /// A dedicated inference credential, never a website session or password.
+  final int keyId;
+  final String apiBase;
   final String apiKey;
   final List<AiModelConfig> models;
 }
@@ -64,9 +81,17 @@ class BeeBridgeAuthorizationUnavailable implements Exception {
 
 class UnavailableBeeBridgeAuthorization implements BeeBridgeAuthorization {
   const UnavailableBeeBridgeAuthorization();
-
   @override
-  Future<BeeBridgeAuthorizationAttempt> begin() async {
-    throw const BeeBridgeAuthorizationUnavailable();
-  }
+  Future<BeeBridgeSession?> restore() async => null;
+  @override
+  Future<BeeBridgeAuthorizationAttempt> begin(
+          {BeeBridgeSession? upgrade}) async =>
+      throw const BeeBridgeAuthorizationUnavailable();
+  @override
+  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession session) async =>
+      throw const BeeBridgeAuthorizationUnavailable();
+  @override
+  Future<BeeBridgeAuthorizationResult> configure(
+          BeeBridgeSession session, int keyId) async =>
+      throw const BeeBridgeAuthorizationUnavailable();
 }

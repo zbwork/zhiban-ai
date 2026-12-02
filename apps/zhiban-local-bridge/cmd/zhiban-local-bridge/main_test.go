@@ -71,7 +71,11 @@ func TestConfigurationProfilesAreLockedAcrossEnvironments(t *testing.T) {
 		// The launch / configuration locks come from the same per-platform
 		// table the assets are built from; the desktop releases differ per
 		// platform, the CLIs do not.
-		if asset.Version != install.LockedVersions(asset.PlatformName())[asset.TargetID] {
+		want := install.LockedVersions(asset.PlatformName())[asset.TargetID]
+		if asset.TargetID == install.TargetWorkBuddyDesktop {
+			want = install.LockedWorkBuddyVersion
+		}
+		if asset.Version != want {
 			t.Fatalf("install asset %+v does not match the launch lock", asset)
 		}
 	}

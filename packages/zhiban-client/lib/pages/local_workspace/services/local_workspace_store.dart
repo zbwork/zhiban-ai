@@ -155,6 +155,11 @@ class LocalWorkspaceStore {
     await db.transaction((txn) async {
       await txn.insert('employees', BuiltinEmployee.row(),
           conflictAlgorithm: ConflictAlgorithm.ignore);
+      // Keep one existing employee row, its messages and all other preferences.
+      await txn.rawUpdate(r"""UPDATE employees SET metadata =
+        json_set(COALESCE(metadata, '{}'), '$.local_engine', 'codex')
+        WHERE json_extract(metadata, '$.local_engine') IS NULL
+        OR json_extract(metadata, '$.local_engine') IN ('dsh','codex_app_server')""");
       final rows = await txn.query('employees',
           where: 'id = ?', whereArgs: [BuiltinEmployee.id], limit: 1);
       final metadata = Map<String, dynamic>.from(
@@ -265,6 +270,14 @@ class LocalWorkspaceStore {
     final value = Map<String, Object?>.from(row)
       ..remove('last_message')
       ..remove('last_content');
+    final settings = jsonDecode(value['metadata'] as String? ?? '{}') as Map;
+    if (const ['dsh', 'codex_app_server'].contains(settings['local_engine'])) {
+      settings['local_engine'] = 'codex';
+      value['metadata'] = jsonEncode(settings);
+    }
+    if (settings.containsKey('local_engine') && !const ['codex', 'claude'].contains(settings['local_engine'])) {
+      throw StateError('请选择 Codex 或 Claude Code');
+    }
     await db.transaction((txn) async {
       if (value['id'] == BuiltinEmployee.id) {
         final existing = await txn.query('employees',
@@ -287,7 +300,8 @@ class LocalWorkspaceStore {
     final metadata = Map<String, dynamic>.from(
         jsonDecode(row['metadata'] as String? ?? '{}') as Map)
       ..remove('workspace')
-      ..remove('permission_mode');
+      ..remove('permission_mode')
+      ..remove('local_engine');
     return {
       'name': row['name'],
       'prompt': row['prompt'],

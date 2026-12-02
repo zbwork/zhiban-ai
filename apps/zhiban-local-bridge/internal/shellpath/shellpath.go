@@ -142,7 +142,7 @@ func (e *Ensurer) appendBlock(path, line string) error {
 		return err
 	}
 	block := "\n" + BlockStart + "\n" +
-		"# 知办接管的 AI 编程工具命令行在这里；删掉本段即可恢复原来的 PATH。\n" +
+		"# ReadyAgent 接管的 AI 编程工具命令行在这里；删掉本段即可恢复原来的 PATH。\n" +
 		line + "\n" + blockEnd + "\n"
 	content := string(existing)
 	if content != "" && !strings.HasSuffix(content, "\n") {

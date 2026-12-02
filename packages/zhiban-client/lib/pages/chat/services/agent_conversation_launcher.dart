@@ -6,7 +6,8 @@ import 'package:zhiban_core/contacts/contact_models.dart';
 import 'package:zhiban_client/pages/contacts/contact_service.dart';
 
 const zhibanSupportAgentKey = 'zhiban-support';
-const zhibanSupportAgentName = '知办客服';
+const zhibanSupportAgentName = 'ReadyAgent 客服';
+const _legacySupportName = '知办客服';
 const localAgentCallUnavailableMessage = '本地数字员工暂不支持语音和视频通话，请使用文字对话';
 
 typedef ZhibanSupportCatalogLoader = Future<List<ContactAgent>> Function();
@@ -17,7 +18,8 @@ final zhibanSupportCatalogLoaderProvider =
   return () async {
     final snapshot =
         await const ContactsService().agents(keyword: zhibanSupportAgentName);
-    return snapshot.all;
+    if (findZhibanSupportAgentFromContacts(snapshot.all) != null) return snapshot.all;
+    return (await const ContactsService().agents(keyword: _legacySupportName)).all;
   };
 });
 
@@ -171,7 +173,7 @@ Future<AgentConversationLaunchResult> openZhibanSupportConversation(
   final contacts = await ref.read(zhibanSupportCatalogLoaderProvider)();
   final support = findZhibanSupportAgentFromContacts(contacts);
   if (support == null) {
-    throw StateError('当前企业暂未配置知办客服');
+    throw StateError('当前企业暂未配置 ReadyAgent 客服');
   }
   return openAgentDirectConversation(ref, agent: support);
 }
@@ -216,17 +218,16 @@ Future<AgentConversationLaunchResult> openAgentConversationByName(
 AgentItem? findZhibanSupportAgentFromConversations(
   Iterable<ConversationItem> conversations,
 ) {
-  return findAgentByNameFromConversations(
-    conversations,
-    zhibanSupportAgentName,
-  )?.copyWith(agentKey: zhibanSupportAgentKey);
+  return (findAgentByNameFromConversations(conversations, zhibanSupportAgentName) ??
+      findAgentByNameFromConversations(conversations, _legacySupportName))?.copyWith(agentKey: zhibanSupportAgentKey);
 }
 
 @visibleForTesting
 AgentItem? findZhibanSupportAgentFromContacts(
   Iterable<ContactAgent> contacts
 ) {
-  return findAgentByNameFromContacts(contacts, zhibanSupportAgentName)
+  return (findAgentByNameFromContacts(contacts, zhibanSupportAgentName) ??
+      findAgentByNameFromContacts(contacts, _legacySupportName))
       ?.copyWith(agentKey: zhibanSupportAgentKey);
 }
 

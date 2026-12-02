@@ -85,6 +85,38 @@ Future<void> _select(WidgetTester tester, String label, String option) async {
 
 void main() {
   for (final compact in [true, false]) {
+    testWidgets(
+        'local form places only the engine between duties and notes ($compact)',
+        (tester) async {
+      await _mount(
+        tester,
+        CreateAgentEditor(
+          compact: compact,
+          localOptions: LocalAgentEditorOptions(
+            skills: const [],
+            saveAvatar: (path) async => path,
+          ),
+        ),
+        compact,
+      );
+      expect(find.text('运行位置'), findsNothing);
+      expect(find.text('这台电脑'), findsNothing);
+      final engine = find.byKey(const ValueKey('local-engine-select'));
+      expect(
+          tester.widget<UiSelect<String>>(engine).options.map((o) => o.label),
+          ['Codex', 'Claude Code']);
+      expect(find.text('欢迎语'), findsNothing);
+      expect(find.text('标签'), findsNothing);
+      final duty = find.byWidgetPredicate(
+          (w) => w is UiInputField && w.hintText == '例如：帮助处理招聘流程与候选人答疑');
+      expect(
+          tester.getTopLeft(find.text('本地引擎')).dy -
+              tester.getBottomLeft(duty).dy,
+          closeTo(12, 0.5));
+      expect(tester.getTopLeft(engine).dy,
+          lessThan(tester.getTopLeft(find.text('备注（可选）')).dy));
+    });
+
     testWidgets('task required errors persist at fields ($compact)',
         (tester) async {
       var submits = 0;

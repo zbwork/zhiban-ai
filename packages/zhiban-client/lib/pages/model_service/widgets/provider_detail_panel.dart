@@ -320,6 +320,13 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     final id = await _ensureLocalId();
     final current = _findLocalProvider(id);
     if (current == null) return;
+    if (current.authorizedKeyId != null) {
+      // A custom origin requires an explicitly supplied credential.
+      await ref.read(modelServiceStoreProvider).setApiKey(id, '');
+      if (!mounted || _localId != id) return;
+      _apiKeyController.clear();
+      _lastSavedApiKey = '';
+    }
     await ref
         .read(modelProvidersProvider.notifier)
         .updateProvider(current.copyWith(baseUrl: next,
@@ -334,6 +341,8 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     if (!mounted || selection != _selectionIdentity) return;
     setState(() {
       _localId = id;
+      _keyLoadRevision++;
+      _baseUrlController.text = result.apiBase;
       _apiKeyController.text = result.apiKey;
       _lastSavedApiKey = result.apiKey.trim();
       _loadingKey = false;

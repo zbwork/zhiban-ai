@@ -16,10 +16,10 @@
 -->
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>知办AI Windows Updates</title>
+    <title>ReadyAgent Windows Updates</title>
     <language>zh-CN</language>
     <item>
-      <title>知办AI {VERSION}</title>
+      <title>ReadyAgent {VERSION}</title>
       <pubDate>{PUBDATE}</pubDate>
       <sparkle:version>{BUILD_NUMBER}</sparkle:version>
       <sparkle:shortVersionString>{VERSION}</sparkle:shortVersionString>

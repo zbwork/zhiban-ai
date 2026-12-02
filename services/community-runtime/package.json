@@ -1,0 +1,39 @@
+{
+  "name": "@zhiban/community-runtime",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "dependencies": {
+    "@deepseek-ai/libreoffice-kit": "0.2.3",
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@napi-rs/canvas": "1.0.9",
+    "@vscode/ripgrep": "1.18.0",
+    "docx": "9.7.1",
+    "exceljs": "4.4.0",
+    "fastify": "5.12.1",
+    "fflate": "0.8.3",
+    "image-size": "1.2.1",
+    "ipaddr.js": "2.5.0",
+    "officeparser": "7.8.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.1.200",
+    "playwright": "1.63.0-alpha-2026-08-31",
+    "pptxgenjs": "4.0.1",
+    "saxes": "5.0.1",
+    "smol-toml": "1.5.2",
+    "yaml": "2.9.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "esbuild": "0.28.2",
+    "typescript": "5.6.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "desktop": "node dist/desktop/community.js"
+  }
+}

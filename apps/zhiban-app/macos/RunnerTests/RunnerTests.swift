@@ -1,7 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import XCTest
-@testable import 知办AI
+@testable import ReadyAgent
 
 class RunnerTests: XCTestCase {
 

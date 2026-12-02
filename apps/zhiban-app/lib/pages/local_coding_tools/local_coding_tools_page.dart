@@ -1,11 +1,12 @@
+import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_model_provider.dart';
 import 'package:zhiban_ui/themes/night_style.dart';
 import 'package:zhiban_client/config/appearance_colors.dart';
 import '../../onboarding/usage_guide_button.dart';
 import 'package:zhiban_client/onboarding/task_guide_target.dart';
 import 'package:zhiban_client/config/app_config.dart';
 import 'local_coding_service_selection.dart';
+import 'package:zhiban_client/pages/local_coding_tools/services/workbuddy_service.dart';
 import 'package:zhiban_client/pages/model_service/providers/model_service_providers.dart';
-import 'package:zhiban_client/pages/model_service/models/ai_endpoint_type.dart';
 import 'package:zhiban_client/pages/model_service/widgets/add_provider_dialog.dart';
 import 'package:zhiban_ui/widgets/ui_select.dart';
 import 'package:zhiban_client/network/user_refresh.dart';
@@ -31,6 +32,8 @@ import 'package:zhiban_ui/widgets/ui_dialog.dart';
 import 'package:zhiban_ui/widgets/ui_dialog_shell.dart';
 import 'package:zhiban_client/widgets/ui/ui_page_bar.dart';
 import 'package:zhiban_ui/widgets/ui_sheet_header.dart';
+
+part 'workbuddy_tool_row.dart';
 
 /// 每个厂商一张桌面应用卡。页面操作仅作用于桌面端；底层保留命令行
 /// 检测与共享配置兼容性检查，不从这里安装或管理命令行工具。
@@ -75,7 +78,6 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(localCodingToolsProvider);
     final progress = ref.watch(localCodingInspectProgressProvider);
-    final switchingService = ref.watch(_serviceSwitchesProvider).isNotEmpty;
     final Widget body;
     if (state.hasError && !state.isLoading) {
       body = _ErrorState(
@@ -90,14 +92,16 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
         data: null,
         progress: progress ?? LocalCodingInspectProgress.starting(),
       );
-    } else if (state.isLoading && progress == null) {
-      // 授权等其它整页操作仍用整页转圈。
-      body = const Center(child: CupertinoActivityIndicator());
     } else {
-      body = _ToolsContent(
-          data: state.value!,
-          progress: progress,
-          apiSettingsSessionFactory: widget.apiSettingsSessionFactory);
+      final busy = state.isLoading && progress == null;
+      body = ExcludeFocus(
+        excluding: busy,
+        child: AbsorbPointer(
+          absorbing: busy,
+          child: _ToolsContent(data: state.value!, progress: progress,
+              apiSettingsSessionFactory: widget.apiSettingsSessionFactory),
+        ),
+      );
     }
     return NightBackdrop(child: Scaffold(
       backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.transparent : ColorConfig.pageBackground,
@@ -111,18 +115,10 @@ class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
       body: SafeArea(
         child: Stack(
           children: [
-            Positioned.fill(child: Opacity(opacity: switchingService ? 0 : 1,
-              child: ExcludeFocus(excluding: switchingService,
-                child: AbsorbPointer(absorbing: switchingService, child: body)))),
-            if (switchingService) ...[
-              Positioned.fill(child: ModalBarrier(dismissible: false,
-                color: Theme.of(context).colorScheme.surface.withValues(alpha: .9))),
-              const Positioned.fill(child: Center(child: CupertinoActivityIndicator(
-                key: ValueKey('local-tools-switch-loading'), radius: 14))),
-            ],
+            Positioned.fill(child: body),
             // 操作完成提示浮在内容上方,不推动卡片(2026-09-15)。
             const Positioned(
-              top: 8,
+              bottom: 12,
               left: 0,
               right: 0,
               child: Align(
@@ -150,6 +146,11 @@ class _ToolsContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = this.data;
+    final progress = this.progress;
+    final snapshot = progress?.snapshot ?? data?.snapshot;
+    final workBuddyPending = progress != null &&
+        progress.steps.skip(progress.completed).any(
+            (step) => step.kind == LocalCodingInspectStepKind.workBuddy);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
       child: Align(
@@ -184,13 +185,21 @@ class _ToolsContent extends ConsumerWidget {
                   ),
                 );
               }),
-              for (final vendor in LocalCodingVendor.values) ...[
-                if (vendor != LocalCodingVendor.values.first)
+              for (final vendor in LocalCodingVendor.profileVendors) ...[
+                if (vendor != LocalCodingVendor.profileVendors.first)
                   Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5))),
                 _VendorCard(
                   vendor: vendor, data: data, progress: progress,
                   apiSettingsSessionFactory: apiSettingsSessionFactory),
+              ],
+              if (snapshot?.supportedMethods.contains('workbuddy.models') ?? workBuddyPending) ...[
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5))),
+                _WorkBuddyToolRow(
+                  status: snapshot?.workBuddy ?? data?.snapshot.workBuddy,
+                  inspecting: workBuddyPending,
+                  sessionFactory: apiSettingsSessionFactory),
               ],
             ]),
           ),
@@ -198,6 +207,47 @@ class _ToolsContent extends ConsumerWidget {
       ),
     );
   }
+}
+
+Widget _toolIdentity(BuildContext context, _ToolBrand meta, _Fact software,
+    {double opticalScale = 1, List<Widget> actions = const []}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+    _BrandTile(brand: meta, size: 44, markSize: 26,
+      opticalScale: opticalScale),
+    const SizedBox(width: 12),
+    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(meta.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface)),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: _dotColor(software.tone, scheme).withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(5)),
+          child: Text(software.value, style: TextStyle(fontSize: 14,
+            color: _dotColor(software.tone, scheme))),
+        ),
+      ]),
+      const SizedBox(height: 5),
+      Text(meta.subtitle, style: TextStyle(fontSize: 14, height: 1.4, color: scheme.onSurfaceVariant.withValues(alpha: .85))),
+      ...actions,
+    ])),
+  ]);
+}
+
+class _PendingDesktopAction extends StatelessWidget {
+  const _PendingDesktopAction();
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: FilledButton(
+      onPressed: null,
+      style: FilledButton.styleFrom(shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6))),
+      child: const Text('打开桌面端'),
+    ),
+  );
 }
 
 /// Header and tool rows share column widths; compact windows use labelled rows.
@@ -389,14 +439,35 @@ class _VendorCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (source == null) ...[
-            _ToolCardHeader(vendor: vendor),
-            _SkeletonCardBody(vendor: vendor, progress: progress!),
-          ] else
+          if (source == null)
+            LayoutBuilder(builder: (context, box) {
+              if (box.maxWidth < 800) {
+                return Column(children: [
+                  _ToolCardHeader(vendor: vendor),
+                  _SkeletonCardBody(vendor: vendor, progress: progress!),
+                ]);
+              }
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 84),
+                child: _ToolColumns(
+                  identity: _toolIdentity(context, _brand(vendor),
+                      const _Fact('检测中', _DotColor.muted),
+                      opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1),
+                  version: const Text('—'),
+                  service: _ToolCardHeader(vendor: vendor, selectorOnly: true),
+                  connection: const _ConnectionValue(
+                      fact: _Fact('检测中', _DotColor.info),
+                      onRecheck: null, checking: true),
+                  actions: const _PendingDesktopAction(),
+                ),
+              );
+            })
+          else
             _CardBody(
               vendor: vendor,
               rows: rows,
               cardState: cardState,
+              switchingService: ref.watch(_serviceSwitchesProvider.select((active) => active.contains(vendor))),
               apiSettingsSessionFactory: apiSettingsSessionFactory,
               snapshot: source.snapshot,
               data: source,
@@ -522,19 +593,9 @@ class _ToolCardHeader extends ConsumerWidget {
               (vendor: vendor, revision: revision, factory: sessionFactory)))
           .value;
       final catalog = ref.watch(modelCatalogProvider).value;
-      if (info != null &&
-          revision.isNotEmpty &&
-          info['profile_version'] == revision &&
-          catalog != null) {
-        final protocol = vendor == LocalCodingVendor.codex
-            ? AiEndpointType.openaiCompatible
-            : AiEndpointType.anthropicMessages;
-        final matches = enabledProviders.where((p) =>
-            catalog.localToolBaseUrlFor(p, protocol)?.replaceFirst(RegExp(r'/+$'), '') ==
-                (info['base_url'] as String?)?.replaceFirst(RegExp(r'/+$'), '') &&
-            p.models.any((m) => m.modelId == info['model']));
-        // Equal endpoints can belong to separate accounts. Do not guess.
-        if (matches.length == 1) value = 'provider:${matches.single.id}';
+      if (info != null && catalog != null) {
+        final match = matchLocalCodingModelProvider(vendor, revision, info, catalog, enabledProviders);
+        if (match != null) value = 'provider:${match.id}';
       }
     }
     if (enabled && value != null) {
@@ -574,7 +635,7 @@ class _ToolCardHeader extends ConsumerWidget {
                     size: 16, color: scheme.onSurfaceVariant) : null,
             borderRadius: selectorOnly ? 6 : null,
             height: selectorOnly ? 40 : 32,
-            placeholder: switching ? '切换中…' : serviceLabel,
+            placeholder: switching ? '切换中…' : selectorOnly && serviceLabel == '检测中' ? '—' : serviceLabel,
             menuWrapper: guideScope == null ? null : (child) => TaskGuideTarget(
                 id: 'tool.${vendor.name}.service.menu', scope: guideScope, child: child),
             optionWrapper: guideScope == null ? null : (value, child) =>
@@ -864,6 +925,7 @@ class _CardBody extends ConsumerStatefulWidget {
     required this.rows,
     required this.cardState,
     required this.snapshot,
+    required this.switchingService,
     required this.data,
     this.progress,
     this.apiSettingsSessionFactory,
@@ -873,6 +935,7 @@ class _CardBody extends ConsumerStatefulWidget {
   final LocalCodingVendor vendor;
   final List<_RowView> rows;
   final _RowState cardState;
+  final bool switchingService;
   final LocalCodingToolsSnapshot snapshot;
   final LocalCodingToolsPageData data;
 
@@ -884,7 +947,7 @@ class _CardBody extends ConsumerStatefulWidget {
 }
 
 class _CardBodyState extends ConsumerState<_CardBody> {
-  bool _switchingService = false;
+  bool get _switchingService => widget.switchingService;
   LocalCodingVendor get vendor => widget.vendor;
   List<_RowView> get rows => widget.rows;
   LocalCodingToolsSnapshot get snapshot => widget.snapshot;
@@ -987,27 +1050,9 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 84),
               child: _ToolColumns(
-                identity: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                  _BrandTile(brand: meta, size: 44, markSize: 26,
-                    opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text(meta.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface)),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: _dotColor(software.tone, scheme).withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(5)),
-                        child: Text(software.value, style: TextStyle(fontSize: 14,
-                          color: _dotColor(software.tone, scheme))),
-                      ),
-                    ]),
-                    const SizedBox(height: 5),
-                    Text(meta.subtitle, style: TextStyle(fontSize: 14, height: 1.4, color: scheme.onSurfaceVariant.withValues(alpha: .85))),
-                    ..._softwareActions(context),
-                  ])),
-                ]),
+                identity: _toolIdentity(context, meta, software,
+                  opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1,
+                  actions: _softwareActions(context)),
                 version: Opacity(opacity: _configStale ? .5 : 1,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     if (versions.isEmpty) const Text('—'),
@@ -1030,7 +1075,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
                   onSelected: _selectService,
                 ),
                 connection: _connectionStatus(context, facts),
-                actions: _inspecting ? const SizedBox.shrink() : FilledButtonTheme(
+                actions: (_inspecting || _switchingService) ? const _PendingDesktopAction() : FilledButtonTheme(
                   data: FilledButtonThemeData(style: FilledButton.styleFrom(
                     backgroundColor: _toolActionColor(scheme),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -1043,7 +1088,6 @@ class _CardBodyState extends ConsumerState<_CardBody> {
               ),
             ),
             if (note != null) Padding(padding: const EdgeInsets.only(top: 12), child: _NoticeStrip(text: note)),
-            if (_inspecting) _CardInspectPanel(vendor: vendor, progress: widget.progress!),
           ]);
         }
         final wide = constraints.maxWidth >= 560;
@@ -1152,7 +1196,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       case _RowState.componentMissing:
         return _rowHint(_attentionRows.first) ?? '有形态需要处理，可点「修复配置」。';
       case _RowState.unsupported:
-        return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持知办接入。';
+        return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持 ReadyAgent 接入。';
       case _RowState.notInstalled:
         return null;
       case _RowState.switched:
@@ -1175,7 +1219,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             '桌面端暂不支持自定义模型 API。';
       case _RowState.installedOfficial:
         if (_unsupportedRows.isNotEmpty) {
-          return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持知办接入。';
+          return _rowHint(_unsupportedRows.first) ?? '当前安装暂不支持 ReadyAgent 接入。';
         }
         // 版本 / 能力不够又没有升级或接管路径的形态:说明怎么办;有路径的由接入链
         // 在确认框中列出升级计划。
@@ -1516,7 +1560,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     final ok = await showUiConfirmDialog(
       context,
       title: '恢复官方配置',
-      description: '将按切换时的备份恢复 $names 原有配置，之后使用官方服务。知办不再自动更新版本，已安装的版本保留。',
+      description: '将按切换时的备份恢复 $names 原有配置，之后使用官方服务。ReadyAgent 不再自动更新版本，已安装的版本保留。',
       confirmLabel: '恢复',
     );
     if (!ok || !context.mounted) return;
@@ -1537,13 +1581,13 @@ class _CardBodyState extends ConsumerState<_CardBody> {
 
   Future<void> _duringServiceSwitch(Future<void> Function() action) async {
     final loading = ref.read(_serviceSwitchesProvider.notifier);
-    loading.state = {...loading.state, vendor};
-    setState(() => _switchingService = true);
+    final switchingVendor = vendor;
+    if (loading.state.contains(switchingVendor)) return;
+    loading.state = {...loading.state, switchingVendor};
     try {
       await action();
     } finally {
-      if (loading.mounted) loading.state = {...loading.state}..remove(vendor);
-      if (mounted) setState(() => _switchingService = false);
+      if (loading.mounted) loading.state = {...loading.state}..remove(switchingVendor);
     }
   }
 
@@ -1599,19 +1643,8 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     );
   }
 
-  Future<void> _installDesktop(BuildContext context) async {
-    final targets = _missingRows.map((r) => r.target).toList();
-    if (targets.isEmpty) return;
-    if (!await _checkInstallation(context, targets) || !context.mounted) return;
-    final run =
-        ref.read(localCodingToolsProvider.notifier).installTargets(targets);
-    final dialog = _showBatchDialog(context, vendor);
-    final error = await run;
-    if (error != null && context.mounted) {
-      BotToast.showText(text: _userMessage(error));
-    }
-    await dialog;
-  }
+  Future<void> _installDesktop(BuildContext context) => _installDesktopTargets(
+      context, ref, _missingRows.map((r) => r.target).toList());
 
   Future<void> _selectService(String? value) async {
     if (value == null || _processing || _inspecting) return;
@@ -1628,7 +1661,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
                   .value !=
               '官方服务' &&
           _installedRows.isNotEmpty) {
-        BotToast.showText(text: '当前配置未由知办管理，无法自动恢复；请在桌面应用中切换官方服务');
+        BotToast.showText(text: '当前配置未由 ReadyAgent 管理，无法自动恢复；请在桌面应用中切换官方服务');
       }
     } else if (value.startsWith('provider:')) {
       final configurable = rows.where((r) => r.installed &&
@@ -1690,6 +1723,16 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   }
 }
 
+Future<void> _installDesktopTargets(BuildContext context, WidgetRef ref,
+    List<LocalCodingTarget> targets) async {
+  if (targets.isEmpty || !await _checkInstallation(context, targets) || !context.mounted) return;
+  final run = ref.read(localCodingToolsProvider.notifier).installTargets(targets);
+  final dialog = _showBatchDialog(context, targets.first.vendor);
+  final error = await run;
+  if (error != null && context.mounted) BotToast.showText(text: _userMessage(error));
+  await dialog;
+}
+
 Future<void> _showBatchDialog(
   BuildContext context,
   LocalCodingVendor vendor, {
@@ -1710,7 +1753,7 @@ String? _rowHint(_RowView row) {
   switch (row.state) {
     case _RowState.needsAttention:
       if (row.config.pathUnsafe) {
-        return '$name 的配置目录权限或链接不满足安全要求，知办暂时无法访问配置；请检查后重新检测';
+        return '$name 的配置目录权限或链接不满足安全要求，ReadyAgent 暂时无法访问配置；请检查后重新检测';
       }
       final compound = row.compound;
       if (compound != null &&
@@ -1719,7 +1762,7 @@ String? _rowHint(_RowView row) {
         return '切换未完成，$name 原有配置已保留，可重试';
       }
       if (row.authorizationLost) {
-        return '$name 的设备授权已失效（可能退出过知办、切换过环境或重装过），点「修复配置」重新接入';
+        return '$name 的设备授权已失效（可能退出过 ReadyAgent、切换过环境或重装过），点「修复配置」重新接入';
       }
       if (row.proxyRepairSuggested) {
         final via =
@@ -1728,8 +1771,8 @@ String? _rowHint(_RowView row) {
       }
       if (row.config.switchedToZhiban && row.config.globalDrifted) {
         return row.config.globalSwitched
-            ? '$name 的自定义模型 API 配置被修改，点「修复配置」重写知办线路'
-            : '$name 的自定义模型 API 配置缺少本机切换记录（可能重装或清理过知办），点「修复配置」重新接入';
+            ? '$name 的自定义模型 API 配置被修改，点「修复配置」重写 ReadyAgent 线路'
+            : '$name 的自定义模型 API 配置缺少本机切换记录（可能重装或清理过 ReadyAgent），点「修复配置」重新接入';
       }
       final relay = row.relayFailure;
       if (relay == LocalCodingRelayFailure.proxyDiverted) {
@@ -1752,9 +1795,9 @@ String? _rowHint(_RowView row) {
       return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「修复配置」即可下载安装。';
     case _RowState.unsupported:
       if (row.tool.resultUnreadable) {
-        return '$name 检测异常：知办没能读懂这一项的检测结果，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';
+        return '$name 检测异常：ReadyAgent 没能读懂这一项的检测结果，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';
       }
-      return '$name 当前的安装暂不支持知办接入，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';
+      return '$name 当前的安装暂不支持 ReadyAgent 接入，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';
     case _RowState.enableUnsupported:
       if (row.tool.versionTooOld) {
         final minimum = row.tool.minimumVersion.isEmpty
@@ -1877,7 +1920,7 @@ class _ConnectConfirmDialog extends StatelessWidget {
           changes.add('重新安装 $targetName（安装已损坏，按锁定版本）');
         case LocalCodingProgramAction.adopt:
           changes.add(
-              '$targetName ${plan.fromVersion} → ${plan.toVersion}（由知办接管，你原来的版本会保留）');
+              '$targetName ${plan.fromVersion} → ${plan.toVersion}（由 ReadyAgent 接管，你原来的版本会保留）');
           upgrades = true;
         case LocalCodingProgramAction.upgrade:
           changes
@@ -1904,7 +1947,7 @@ class _ConnectConfirmDialog extends StatelessWidget {
           children: [
             UiSheetHeader(
               title: '重新配置',
-              subtitle: '知办将把 $name 接入自定义模型 API，使用你填写的模型服务。',
+              subtitle: 'ReadyAgent 将把 $name 接入自定义模型 API，使用你填写的模型服务。',
               onClose: () => Navigator.of(context).pop(false),
             ),
             const SizedBox(height: 20),
@@ -1916,7 +1959,7 @@ class _ConnectConfirmDialog extends StatelessWidget {
                     style: TextStyle(color: scheme.onSurface, fontSize: 14)),
               if (upgrades) ...[
                 const SizedBox(height: 4),
-                Text('升级会直接更新本机现有的这份安装，不改动你的配置；以后有新版知办会自动更新。', style: small),
+                Text('升级会直接更新本机现有的这份安装，不改动你的配置；以后有新版 ReadyAgent 会自动更新。', style: small),
               ],
               const SizedBox(height: 16),
             ],
@@ -2189,25 +2232,25 @@ class _BatchProgressDialogState extends ConsumerState<_BatchProgressDialog> {
     switch (kind) {
       case LocalCodingBatchKind.install:
         title = '正在安装 $name';
-        subtitle = '请保持知办运行，安装完成后将自动检测';
+        subtitle = '请保持 ReadyAgent 运行，安装完成后将自动检测';
         footer = '安装过程通常需要 1–3 分钟';
         cancelLabel = '取消安装';
         break;
       case LocalCodingBatchKind.connect:
         title = '正在接入 $name';
-        subtitle = '请保持知办运行，完成后将自动检测服务连接';
+        subtitle = '请保持 ReadyAgent 运行，完成后将自动检测服务连接';
         footer = '要下载新版本时通常需要 1–3 分钟，否则半分钟内完成';
         cancelLabel = '取消';
         break;
       case LocalCodingBatchKind.switchToZhiban:
         title = '正在切换 $name';
-        subtitle = '请保持知办运行，完成后将自动检测服务连接';
+        subtitle = '请保持 ReadyAgent 运行，完成后将自动检测服务连接';
         footer = '检测通常在半分钟内完成';
         cancelLabel = '取消检测';
         break;
       case LocalCodingBatchKind.repairSwitch:
         title = '正在修复 $name';
-        subtitle = '请保持知办运行，完成后将自动检测服务连接';
+        subtitle = '请保持 ReadyAgent 运行，完成后将自动检测服务连接';
         footer = '检测通常在半分钟内完成';
         cancelLabel = '取消检测';
         break;
@@ -2219,7 +2262,7 @@ class _BatchProgressDialogState extends ConsumerState<_BatchProgressDialog> {
         break;
       case LocalCodingBatchKind.upgrade:
         title = '正在升级 $name';
-        subtitle = '请保持知办运行，升级不改动你的配置；已切换的形态完成后将自动检测连接';
+        subtitle = '请保持 ReadyAgent 运行，升级不改动你的配置；已切换的形态完成后将自动检测连接';
         footer = '升级通常需要 1–3 分钟';
         cancelLabel = '取消升级';
         break;
@@ -2564,8 +2607,8 @@ _ItemProgress _itemProgress({
     case LocalCodingBatchKind.switchToZhiban:
     case LocalCodingBatchKind.repairSwitch:
       steps = target.isDesktop
-          ? const ['备份原有配置', '写入知办配置', '校验配置与凭证']
-          : const ['备份原有配置', '写入知办配置', '检测服务连接'];
+          ? const ['备份原有配置', '写入 ReadyAgent 配置', '校验配置与凭证']
+          : const ['备份原有配置', '写入 ReadyAgent 配置', '检测服务连接'];
       final phase =
           shownCompound?.phase ?? LocalCodingCompoundPhase.switchWrite;
       activeIndex = phase == LocalCodingCompoundPhase.switchWrite ? 0 : 2;
@@ -2637,7 +2680,7 @@ _ItemProgress _itemProgress({
       final verifyLabel = target.isDesktop ? '正在校验配置与凭证...' : '正在检测服务连接...';
       steps = [
         ...programSteps,
-        if (plan.writeConfig) '写入知办配置',
+        if (plan.writeConfig) '写入 ReadyAgent 配置',
         target.isDesktop ? '校验配置与凭证' : '检测服务连接',
       ];
       final configIndex = plan.writeConfig ? programSteps.length : -1;
@@ -3079,6 +3122,8 @@ class _ToolBrand {
 
 _ToolBrand _brand(LocalCodingVendor vendor) {
   switch (vendor) {
+    case LocalCodingVendor.workBuddy:
+      return _workBuddyBrand;
     case LocalCodingVendor.codex:
       return const _ToolBrand(
         name: 'Codex',
@@ -3954,7 +3999,7 @@ class _DiagnosticsDialogState extends ConsumerState<_DiagnosticsDialog> {
               _dgRow(
                   '阶段',
                   diagnostics.stage == 'app'
-                      ? '知办本地校验 · ${_appKindLabel(diagnostics.kind)}'
+                      ? 'ReadyAgent 本地校验 · ${_appKindLabel(diagnostics.kind)}'
                       : '${diagnostics.kind.isEmpty ? '-' : diagnostics.kind} / ${diagnostics.stage.isEmpty ? '-' : diagnostics.stage}'),
               _dgRow('错误码', diagnostics.errorCode),
               if (diagnostics.errorDetail.isNotEmpty)
@@ -4500,7 +4545,7 @@ class _UnsupportedReasonDialog extends StatelessWidget {
               title: '查看原因',
               subtitle: reasonCode == 'DETECT-RESULT_UNREADABLE'
                   ? '$subject 检测异常'
-                  : '$subject 当前的安装暂不支持知办接入',
+                  : '$subject 当前的安装暂不支持 ReadyAgent 接入',
               onClose: () => Navigator.of(context).pop(),
             ),
             const SizedBox(height: 16),
@@ -4532,17 +4577,17 @@ class _UnsupportedReasonDialog extends StatelessWidget {
   static String _explanationFor(String code, String openLabel) {
     switch (code) {
       case 'DETECT-UNTRUSTED_PATH':
-        return '知办只接入来自官方发布渠道的安装。当前安装所在位置或签名无法通过来源校验，为了不覆盖你可能自行编译或替换过的程序，知办不做任何改动。';
+        return 'ReadyAgent 只接入来自官方发布渠道的安装。当前安装所在位置或签名无法通过来源校验，为了不覆盖你可能自行编译或替换过的程序，ReadyAgent 不做任何改动。';
       case 'DETECT-VERSION_UNKNOWN':
-        return '知办无法识别当前工具的版本号（可能是未发行版本、被裁剪或本地改造过）。为避免推送不兼容的配置，知办不做任何改动。';
+        return 'ReadyAgent 无法识别当前工具的版本号（可能是未发行版本、被裁剪或本地改造过）。为避免推送不兼容的配置，ReadyAgent 不做任何改动。';
       case 'DETECT-DAMAGED':
         return '当前安装的签名校验未通过（文件可能损坏或被改动）。可以点击「修复配置」按锁定版本重新安装。';
       case 'DETECT-LAYOUT_INCOMPLETE':
         return '当前安装缺少官方安装包里的配套组件（Codex 的 Code Mode 运行组件），每次启动都会提示 Code Mode 不可用。可以点击「修复配置」按官方完整安装包重新安装。';
       case 'DETECT-RESULT_UNREADABLE':
-        return '知办没能读懂本地连接组件返回的检测结果，通常是知办与本地连接组件版本不一致。为避免误操作，这一项暂不提供打开、切换和升级；不影响你在终端或应用里照常使用。可以重新检测，或把知办更新到最新版本后再试。';
+        return 'ReadyAgent 没能读懂本地连接组件返回的检测结果，通常是 ReadyAgent 与本地连接组件版本不一致。为避免误操作，这一项暂不提供打开、切换和升级；不影响你在终端或应用里照常使用。可以重新检测，或把 ReadyAgent 更新到最新版本后再试。';
       case 'CONFIG-POLICY_CONFLICT':
-        return '你所在的组织已通过 Claude Code 的 managed-settings 固定了网关或凭据设置。知办不会绕过企业策略；如需通过知办使用，请联系管理员。此期间你仍然可以通过「$openLabel」以官方设置继续使用。';
+        return '你所在的组织已通过 Claude Code 的 managed-settings 固定了网关或凭据设置。ReadyAgent 不会绕过企业策略；如需通过 ReadyAgent 使用，请联系管理员。此期间你仍然可以通过「$openLabel」以官方设置继续使用。';
       default:
         return '当前安装的来源或版本未通过兼容检查。不影响你在终端或应用里照常使用；也可以重新检测。';
     }

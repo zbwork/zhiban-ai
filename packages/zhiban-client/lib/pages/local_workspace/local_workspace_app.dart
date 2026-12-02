@@ -91,7 +91,7 @@ class _LocalWorkspaceAppState extends State<LocalWorkspaceApp> {
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
       valueListenable: AppearanceController.instance,
       builder: (context, mode, _) => MaterialApp.router(
-        title: '知办AI · 社区版',
+        title: 'ReadyAgent',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
