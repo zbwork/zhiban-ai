@@ -20,9 +20,9 @@ class FakeChat extends OpenClawChatService {
   Future<List<RuntimeEnvironmentOption>> listRuntimeEnvironments() async =>
       const [
         RuntimeEnvironmentOption(
-            uuid: 'dsh',
-            name: 'DSH',
-            framework: 'dsh',
+            uuid: 'hermes',
+            name: 'Hermes',
+            framework: 'hermes',
             hostingKind: 'external_endpoint',
             status: 'active',
             enabled: true),

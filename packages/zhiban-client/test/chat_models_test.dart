@@ -5,7 +5,7 @@ import 'package:zhiban_core/chat/chat_models.dart';
 
 void main() {
   test(
-      'local engine survives catalog parsing and edit copies; legacy defaults to DSH',
+      'local engine survives catalog parsing and edit copies; legacy selects Codex CLI',
       () {
     final codex = AgentItem.fromJson({
       'uuid': 'local-codex',
@@ -13,14 +13,14 @@ void main() {
       'execution_locus': 'local',
       'local_engine': 'codex_app_server'
     });
-    expect(codex.localEngine, 'codex_app_server');
-    expect(codex.copyWith(name: 'Renamed').localEngine, 'codex_app_server');
+    expect(codex.localEngine, 'codex');
+    expect(codex.copyWith(name: 'Renamed').localEngine, 'codex');
     expect(
-        CreateAgentDraft.fromAgentItem(codex).localEngine, 'codex_app_server');
+        CreateAgentDraft.fromAgentItem(codex).localEngine, 'codex');
     expect(
         AgentItem.fromJson({'uuid': 'old', 'execution_locus': 'local'})
             .localEngine,
-        'dsh');
+        'codex');
   });
   group('AgentItem skill management capabilities', () {
     test('parses Bus semantic fields for creator-managed skills', () {

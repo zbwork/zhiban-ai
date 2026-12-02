@@ -69,10 +69,10 @@ void main() {
     final agent = contact.toAgentItem();
     expect(agent.departmentName, 'Legal');
     expect(agent.positionLabel, 'Adviser');
-    expect(agent.localEngine, 'codex_app_server');
+    expect(agent.localEngine, 'codex');
     final restored = ContactAgent.fromAgentItem(agent);
     expect(restored.departmentName, 'Legal');
-    expect(restored.localEngine, 'codex_app_server');
+    expect(restored.localEngine, 'codex');
   });
 
   test('legacy contact skill summary without installed flag stays bound', () {

@@ -62,7 +62,7 @@ void main() {
     await container.read(agentsProvider.notifier).ensureAgent('new-local');
     final employee = container.read(agentsProvider).requireValue.single;
     expect(employee.executionLocus, 'local');
-    expect(employee.localEngine, 'codex_app_server');
+    expect(employee.localEngine, 'codex');
     expect(employee.hasConversationModels, isTrue);
     expect(managementService.managementDetailRequests, 0);
   });

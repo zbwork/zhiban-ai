@@ -19,14 +19,13 @@ void main() {
     for (final metadata in <Map<String, dynamic>>[
       {},
       {'vendor': 'agent-example/zhiban'},
-      {'vendor': 'zhiban/dsh'},
       {'agent_category': 'general'},
       {'runtime_card': 'bad'}
     ]) {
       expect(option(' ZAP ', metadata).agentGroup, '职业模板');
       expect(option('zap', metadata).agentTypeLabel, '示例助手');
     }
-    for (final framework in ['openclaw', 'hermes', 'dsh']) {
+    for (final framework in ['openclaw', 'hermes']) {
       expect(
           option(framework, {'vendor': 'fia', 'agent_category': 'professional'})
               .agentGroup,
@@ -66,11 +65,6 @@ void main() {
                                     label: 'Hermes',
                                     group: '通用智能体',
                                     icon: CupertinoIcons.person_crop_square),
-                                const UiSelectOption(
-                                    value: 'dsh',
-                                    label: 'DSH',
-                                    group: '通用智能体',
-                                    icon: CupertinoIcons.sparkles),
                                 for (var i = 0; i < 12; i++)
                                   UiSelectOption(
                                       value: 'role$i',

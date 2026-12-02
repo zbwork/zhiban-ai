@@ -45,7 +45,7 @@ class DesignChat extends OpenClawChatService {
     if (fail) throw StateError('offline');
     if (empty) return [];
     return [
-      for (final framework in ['openclaw', 'hermes', 'dsh'])
+      for (final framework in ['openclaw', 'hermes'])
         RuntimeEnvironmentOption(
             uuid: framework,
             name: framework,
@@ -377,14 +377,14 @@ void main() {
             .ensureVisible(find.byKey(const ValueKey('local-engine-select')));
         await tester.tap(find.byKey(const ValueKey('local-engine-select')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Codex App Server'));
+        await tester.tap(find.text('Claude Code'));
         await tester.pumpAndSettle();
       }
       await tester.tap(find.text('创建数字员工').last);
       await tester.pumpAndSettle();
       expect(result?.runtimeEnvironmentUuid, locus == 'cloud' ? 'hermes' : '');
       expect(result?.executionLocus, locus);
-      if (locus == 'local') expect(result?.localEngine, 'codex_app_server');
+      if (locus == 'local') expect(result?.localEngine, 'claude');
       expect(result, isNotNull);
       expect(result!.skillSlugs, isEmpty);
       expect(result?.internalDescription, '原备注');
@@ -744,16 +744,16 @@ void main() {
     if (!AppConfig.cloudAgentCreationEnabled) {
       expect(find.text('暂未开放'), findsOneWidget);
       expect(find.byKey(const ValueKey('local-engine-select')), findsOneWidget);
-      expect(find.text('DSH'), findsNothing);
       expect(tester.takeException(), isNull);
       return;
     }
     await tester.ensureVisible(find.byType(UiSelect<String>));
     await tester.pumpAndSettle();
-    expect(find.text('DSH'), findsOneWidget);
+    expect(tester.widget<UiSelect<String>>(find.byType(UiSelect<String>)).value,
+        'openclaw');
     await tester.tap(find.byType(UiSelect<String>));
     await tester.pumpAndSettle();
-    expect(find.text('OpenClaw'), findsOneWidget);
+    expect(find.text('OpenClaw'), findsWidgets);
     expect(find.text('Hermes'), findsOneWidget);
     await tester.tap(find.text('Hermes'));
     await tester.pumpAndSettle();
@@ -822,12 +822,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('local-engine-select')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Codex App Server'));
+      await tester.tap(find.text('Claude Code'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('创建数字员工').last);
       await tester.pumpAndSettle();
       expect(result?.executionLocus, 'local');
-      expect(result?.localEngine, 'codex_app_server');
+      expect(result?.localEngine, 'claude');
       expect(result?.runtimeEnvironmentUuid, isEmpty);
       expect(tester.takeException(), isNull);
     }, skip: AppConfig.cloudAgentCreationEnabled);

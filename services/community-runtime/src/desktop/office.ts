@@ -3,8 +3,7 @@ import { declareDeliverables, existingDeliveryIssues } from './deliverables.js';
 import { pptxQualityFeedback } from './deck-quality.js';
 import { basename, dirname, extname, join, posix } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { z } from 'zod';
 import type { DesktopTool } from './broker.js';
 import type { ActiveLocalRun } from './supervisor.js';
@@ -16,7 +15,6 @@ import { runOwnedCommand } from './process.js';
 import { localTools, type LocalToolOptions } from './tools.js';
 
 import { withOfficeConversion } from './office-render.js';
-import { officeRenderer } from './office-renderer.js';
 
 const legacyFormats = new Map<string, 'docx' | 'pptx' | 'xlsx'>([['.doc', 'docx'], ['.ppt', 'pptx'], ['.xls', 'xlsx']]);
 const mime = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
@@ -53,40 +51,25 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
   const invoke = async (run: ActiveLocalRun, operation: 'read' | 'create', args: Record<string, unknown>, signal: AbortSignal, directory = run.config.workspace) => {
     const workspace = await realpath(directory);
     const ext = extname(String(args['path'])).toLowerCase();
-    const legacy = operation === 'read' && ['.doc', '.xls', '.ppt'].includes(ext);
-    const scratch = legacy ? await mkdtemp(join(await realpath(tmpdir()), 'zhiban-office-')) : undefined;
-    try {
-      const input = JSON.stringify({ operation, args, scratch });
-      if (input.length > 4 * 1024 * 1024) throw new LocalError('local.office_input_limit');
-      const dependencies = operation === 'read' && process.platform === 'win32'
-        ? windowsReadDependencies(opts.packageRoot, ['zod', ...(['.txt', '.md', '.markdown'].includes(ext) ? [] : ext === '.pdf' ? ['pdfjs-dist'] : ['officeparser']), ...(legacy ? ['@deepseek-ai/libreoffice-kit'] : [])])
-        : [join(opts.packageRoot, 'node_modules')];
-      const argv = confineDesktop([process.execPath, '--max-old-space-size=256', join(opts.packageRoot, 'dist/desktop/office-worker.js')], {
-        // The bundled LibreOffice WASM instance exceeds the standard 1 GiB
-        // job limit during initialization, even for a small legacy document.
-        limits: legacy && process.platform === 'win32' ? { maxRssMb: 2048, maxProcesses: 32, cpuSeconds: 120 } : undefined,
-        directoryMetadata: operation === 'read' && process.platform === 'win32' ? [join(opts.packageRoot, 'node_modules'), ...dependencies.map(path => dirname(path))] : [],
-        readOnly: [workspace, join(opts.packageRoot, 'dist'), ...dependencies], readWrite: scratch ? [scratch] : operation === 'create' ? [workspace] : [], brokerPort: opts.brokerPort, deny: [opts.privateRoot],
-      });
-      // On Windows the deadline includes AppContainer ACL setup and cleanup
-      // across the parser's dependencies, not just document parsing.
-      const timeoutMs = operation === 'read' && process.platform === 'win32' ? 180000 : legacy ? 120000 : 60000;
-      const env = desktopEnvironment(scratch ?? workspace);
-      if (legacy && process.platform === 'win32') {
-        // The converter starts a Node Worker with empty execArgv. Give it the
-        // same confined path resolver as the main worker.
-        const preload = join(opts.packageRoot, 'assets/bridge/windows-broker.cjs').replaceAll('\\', '/');
-        env['NODE_OPTIONS'] = '--preserve-symlinks --preserve-symlinks-main --require ' + JSON.stringify(preload);
-      }
-      const result = await runOwnedCommand(argv, { cwd: workspace, env, signal, input, timeoutMs, maxOutputBytes: 256000 });
-      if (result.code !== 0) {
-        const safe = result.stderr.trim().split('\n').at(-1) ?? '';
-        throw new LocalError(['local.office_file_exists', 'local.office_file_missing', 'local.office_access_denied', 'local.office_invalid_format'].includes(safe) ? safe : 'local.office_operation_failed');
-      }
-      return JSON.parse(result.stdout) as Record<string, unknown>;
-    } finally {
-      if (scratch) await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
+    const input = JSON.stringify({ operation, args });
+    if (input.length > 4 * 1024 * 1024) throw new LocalError('local.office_input_limit');
+    const dependencies = operation === 'read' && process.platform === 'win32'
+      ? windowsReadDependencies(opts.packageRoot, ['zod', ...(['.txt', '.md', '.markdown'].includes(ext) ? [] : ext === '.pdf' ? ['pdfjs-dist'] : ['officeparser'])])
+      : [join(opts.packageRoot, 'node_modules')];
+    const argv = confineDesktop([process.execPath, '--max-old-space-size=256', join(opts.packageRoot, 'dist/desktop/office-worker.js')], {
+      directoryMetadata: operation === 'read' && process.platform === 'win32' ? [join(opts.packageRoot, 'node_modules'), ...dependencies.map(path => dirname(path))] : [],
+      readOnly: [workspace, join(opts.packageRoot, 'dist'), ...dependencies], readWrite: operation === 'create' ? [workspace] : [], brokerPort: opts.brokerPort, deny: [opts.privateRoot],
+    });
+    // On Windows the deadline includes AppContainer ACL setup and cleanup
+    // across the parser's dependencies, not just document parsing.
+    const timeoutMs = operation === 'read' && process.platform === 'win32' ? 180000 : 60000;
+    const env = desktopEnvironment(workspace);
+    const result = await runOwnedCommand(argv, { cwd: workspace, env, signal, input, timeoutMs, maxOutputBytes: 256000 });
+    if (result.code !== 0) {
+      const safe = result.stderr.trim().split('\n').at(-1) ?? '';
+      throw new LocalError(['local.office_file_exists', 'local.office_file_missing', 'local.office_access_denied', 'local.office_invalid_format'].includes(safe) ? safe : 'local.office_operation_failed');
     }
+    return JSON.parse(result.stdout) as Record<string, unknown>;
   };
   const publish = localTools(opts).find((tool) => tool.name === 'publish_artifact')!;
   const feedback = async (run: ActiveLocalRun, result: Record<string, unknown>, path: string) => {
@@ -103,7 +86,7 @@ export function officeTools(opts: LocalToolOptions & { packageRoot: string }): D
         const path = String(args['path']);
         const ext = extname(path).toLowerCase();
         const modern = legacyFormats.get(ext);
-        if (modern && process.platform === 'darwin' && officeRenderer()) {
+        if (modern) {
           return withOfficeConversion(run.config.workspace, path, modern, opts, signal, async (dir, name) => ({
             ...await invoke(run, 'read', { ...args, path: name }, signal, dir), format: ext.slice(1),
           }));

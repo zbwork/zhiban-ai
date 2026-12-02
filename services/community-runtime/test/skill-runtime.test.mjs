@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 const windows = process.platform === 'win32';
 const root = process.env.COMMUNITY_RUNTIME_TEST_ROOT;
-const { materializeSkills } = await import(pathToFileURL(join(root,'dist/desktop/skill-runtime.js')));
+const { materializeSkills, skillRuntime } = await import(pathToFileURL(join(root,'dist/desktop/skill-runtime.js')));
 const { localTools } = await import(pathToFileURL(join(root,'dist/desktop/tools.js')));
 const { historyGuide } = await import(pathToFileURL(join(root,'dist/desktop/history.js')));
 
@@ -36,13 +36,13 @@ test('published files report contract mismatches before finalization and accept 
   }finally{await rm(temp,{recursive:true,force:true});}
 });
 
-test('fixed Office renderer produces PDF through confinement and rejects unsafe paths and overwrite', {timeout:240000, skip:!['darwin', 'win32'].includes(process.platform)}, async()=>{
+test('fixed Office renderer produces PDF through confinement and rejects unsafe paths and overwrite', {timeout:240000, skip:!['darwin', 'win32'].includes(process.platform) || !skillRuntime(root).pythonRoot}, async()=>{
   const {officeRenderTool}=await import(pathToFileURL(join(root,'dist/desktop/office-render.js')));
   const {execFileSync}=await import('node:child_process');
   const temp=await realpath(await mkdtemp(join(tmpdir(),'zhiban-render-test-')));
   try{
     const workspace=join(temp,'workspace'),state=join(temp,'private');await mkdir(workspace);await mkdir(state);
-    execFileSync(join(root,`native/python-${process.platform}-${process.arch}`,process.platform==='win32'?'python.exe':'bin/python3'),['-c','from pptx import Presentation; import sys; p=Presentation(); s=p.slides.add_slide(p.slide_layouts[5]); s.shapes.title.text="Editable rendering test"; p.save(sys.argv[1])',join(workspace,'input.pptx')]);
+    execFileSync(join(skillRuntime(root).pythonRoot,process.platform==='win32'?'python.exe':'bin/python3'),['-c','from pptx import Presentation; import sys; p=Presentation(); s=p.slides.add_slide(p.slide_layouts[5]); s.shapes.title.text="Editable rendering test"; p.save(sys.argv[1])',join(workspace,'input.pptx')]);
     const tool=officeRenderTool({privateRoot:state,brokerPort:34567});const run={config:{workspace},policy:{mode:'assist'}};
     const result=await tool.call(run,{path:'input.pptx',output_path:'review/output.pdf'},new AbortController().signal);
     assert.ok(result.bytes>1000);assert.equal((await readFile(join(workspace,'review/output.pdf'))).subarray(0,5).toString(),'%PDF-');
@@ -63,7 +63,7 @@ test('community JSON history survives bootstrap', () => {
   assert.match(historyGuide(history), /做一份可编辑 PPT/);
 });
 
-test('Windows workspace runs cmd, lists attachments and reads workbook cells with bundled Python', { skip: !windows }, async () => {
+test('Windows workspace runs cmd, lists attachments and reads workbook cells with on-demand Python', { skip: !windows }, async () => {
   const temp = await mkdtemp(join(tmpdir(), 'zhiban-workbook-'));
   const workspace = join(temp, 'workspace');
   const privateRoot = join(temp, 'private');

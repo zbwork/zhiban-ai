@@ -1,4 +1,5 @@
 {
+  "local.component_unavailable": "本次工具所需组件未能下载或校验，请检查网络、磁盘空间后重试。",
   "local.command_timeout": "命令超过执行时限，已请求停止。可能已有部分文件写入，请检查实际结果；这不是用户拒绝批准，不要原样反复重试。",
   "local.process_stop_partial": "命令停止后仍检测到残留进程，工作目录已锁定。请检查残留进程，不要重试或声称已经全部停止。",
   "local.command_start_failed": "本机命令进程启动失败，请检查运行环境；这不是用户拒绝批准。",

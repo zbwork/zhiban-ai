@@ -79,7 +79,7 @@ class PrewarmController extends Notifier<PrewarmState> {
   bool _started =
       false; // once-per-session guard (provider 随 sessionScope 重建即复位)
 
-  // 快启动 + 指数退避: dsh 运行时的员工注册是亚秒级完成(NOTIFY 唤醒), 固定 3s 首查
+  // 快启动 + 指数退避: 员工注册是亚秒级完成(NOTIFY 唤醒), 固定 3s 首查
   // 会让浮层白等一轮; 300ms 起查、逐次翻倍、封顶 3s——快环境秒级变绿, 慢环境不打爆后端。
   static const Duration _pollInitialInterval = Duration(milliseconds: 300);
   static const Duration _pollMaxInterval = Duration(seconds: 3);

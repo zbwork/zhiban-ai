@@ -1,5 +1,5 @@
 # Build-machine dependency preparation; never run this installer on the builder.
-param([string]$Output = (Join-Path $PSScriptRoot '../build/windows-dependencies/MicrosoftEdgeWebView2RuntimeInstallerX64.exe'))
+param([string]$Output = (Join-Path $PSScriptRoot '../build/windows-dependencies/MicrosoftEdgeWebview2Setup.exe'))
 $ErrorActionPreference = 'Stop'
 $destination = [IO.Path]::GetFullPath($Output)
 function Assert-MicrosoftInstaller([string]$Path) {
@@ -14,7 +14,7 @@ if (!(Test-Path -LiteralPath $destination)) {
   [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
   $temporary = $destination + '.' + [guid]::NewGuid() + '.download.exe'
   try {
-    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $temporary
+    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $temporary
     Assert-MicrosoftInstaller $temporary
     Move-Item -LiteralPath $temporary -Destination $destination
   } finally {

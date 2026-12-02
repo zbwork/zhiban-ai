@@ -18,6 +18,7 @@ def compile_community(node, dependencies, source, output, env):
 
 def copy_community_assets(assets, target):
     shutil.copytree(assets / 'desktop-skills', target / 'desktop-skills')
+    shutil.copytree(assets / 'optional', target / 'optional')
     bridge = target / 'bridge'
     bridge.mkdir()
     for name in ('esm-module-root.mjs', 'local-tool-errors.json', 'local-vision.cjs',
@@ -25,10 +26,18 @@ def copy_community_assets(assets, target):
         shutil.copy2(assets / 'bridge' / name, bridge / name)
 
 
+def omit_optional_payload(directory, names):
+    directory = str(directory)
+    if directory.replace('\\', '/').endswith('/node_modules'):
+        # office_read disables OCR. officeparser imports Tesseract only for OCR.
+        return [name for name in names if name in ('tesseract.js', 'tesseract.js-core')]
+    return []
+
+
 def reject_bundled_engines(helper):
     lock = json.loads((helper / 'package-lock.json').read_text(encoding='utf-8'))
     for path in lock['packages']:
-        if '/@deepseek-ai/dsh' in path or '/@openai/codex' in path:
+        if any(blocked in path for blocked in ('/@deepseek-ai/dsh', '/@deepseek-ai/libreoffice-kit', '/@openai/codex')):
             raise RuntimeError(f'Unexpected bundled engine dependency: {path}')
     for pattern in ('node_modules/@deepseek-ai/dsh*', 'node_modules/@openai/codex*',
                     'native/codex', 'assets/bridge/codex-*.mjs', 'assets/bridge/dsh-*.mjs'):
@@ -38,6 +47,10 @@ def reject_bundled_engines(helper):
 
 def check_community_bundle(node, helper, env, timeout):
     reject_bundled_engines(helper)
+    for pattern in ('native/python-*', 'native/ms-playwright-*', 'node_modules/@deepseek-ai/libreoffice-kit*',
+                    'node_modules/tesseract.js', 'node_modules/tesseract.js-core'):
+        if any(helper.glob(pattern)):
+            raise RuntimeError(f'Optional component included in the installer: {pattern}')
     report = json.loads(subprocess.check_output(
         [str(node), str(helper / 'dist/desktop/community.js'), '--self-check'],
         cwd=helper, env=env, stdin=subprocess.DEVNULL, timeout=timeout))

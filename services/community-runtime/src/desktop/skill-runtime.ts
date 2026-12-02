@@ -1,3 +1,4 @@
+import { optionalDirectory } from './optional-runtime.js';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -8,7 +9,7 @@ import { officeRenderer } from './office-renderer.js';
 
 /** Only runtime dependencies, never the user's shell environment or credentials. */
 export function skillRuntime(packageRoot: string) {
-  const pythonRoot = join(packageRoot, 'native', `python-${process.platform}-${process.arch}`);
+  const pythonRoot = join(optionalDirectory('python'), 'python');
   const pythonBin = process.platform === 'win32' ? pythonRoot : join(pythonRoot, 'bin');
   const python = join(pythonBin, process.platform === 'win32' ? 'python.exe' : 'python3');
   // Use the platform ripgrep binary from the runtime lockfile.
@@ -18,8 +19,8 @@ export function skillRuntime(packageRoot: string) {
   const office = '/Applications/LibreOffice.app';
   const windowsOffice = process.platform === 'win32' ? officeRenderer() : undefined;
   // Playwright browser shared by the Node and Python Playwright packages (same pinned revision).
-  const browsers = join(packageRoot, 'native', `ms-playwright-${process.platform}-${process.arch}`);
-  const hasBrowser = existsSync(browsers);
+  const browsers = optionalDirectory('browser');
+  const hasBrowser = existsSync(join(browsers, 'chromium_headless_shell-1243', 'INSTALLATION_COMPLETE'));
   const moduleRoot = join(packageRoot, 'node_modules');
   const npmRoot = process.platform === 'win32' ? join(dirname(process.execPath), 'node_modules/npm')
     : join(dirname(process.execPath), '../lib/node_modules/npm');
@@ -35,7 +36,7 @@ export function skillRuntime(packageRoot: string) {
       // On Windows, match confineWindows: skip ancestor lstat of the (AppContainer-unreadable) volume root.
       ...(existsSync(esmHook) && existsSync(moduleRoot) ? { ZHIBAN_MODULE_ROOT: moduleRoot, NODE_OPTIONS: `${process.platform === 'win32' ? '--preserve-symlinks --preserve-symlinks-main ' : ''}--import="${pathToFileURL(esmHook).href}"` } : {}),
     }),
-    description: existsSync(python) ? `技能执行环境：${process.platform === 'win32' ? 'python（兼容 python3）' : 'python3'} 为随包 Python 3.12，含 openpyxl、python-pptx、lxml、Pillow、PyMuPDF、fontTools、uharfbuzz、skia-pathops、PyYAML、Flask${hasBrowser ? '、playwright' : ''}。node 可直接 require/import 随包 pptxgenjs、pdf-lib${hasBrowser ? '、playwright' : ''} 等依赖（含技能自带 .mjs 脚本），不需要 npm install 或 pip install。${hasBrowser ? 'Node 与 Python 的 Playwright 共用随包 Chromium headless shell，chromium.launch() 无头模式直接可用（仅随包 headless shell，无完整版 Chromium，检测 chromium.executable_path 的脚本会误报缺少 playwright，以实际运行结果为准），不要下载浏览器或借用系统 Chrome。' : ''}技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。${fonts.filter(existsSync).length ? '可读字体目录：' + fonts.filter(existsSync).join('、') + '。' : ''}${windowsOffice ? 'PPTX 转 PDF 使用 office_render_pdf（已检测到 Windows LibreOffice）；随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。' : ''}${existsSync(office) ? 'PPTX 转 PDF 使用 office_render_pdf，直接在 local_shell 调用 macOS soffice 会缺少 AppKit IPC。随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。该渲染器为 LibreOffice，与 PowerPoint 的字体和文本自适应可能不同。' : ''}` : '未安装随包 Python；需要 Python 的技能应报告缺失，不能用其他流程冒充执行。',
+    description: existsSync(python) ? `技能执行环境：${process.platform === 'win32' ? 'python（兼容 python3）' : 'python3'} 为技能专用 Python 3.12，含 openpyxl、python-pptx、lxml、Pillow、PyMuPDF、fontTools、uharfbuzz、skia-pathops、PyYAML、Flask${hasBrowser ? '、playwright' : ''}。node 可直接 require/import 随包 pptxgenjs、pdf-lib${hasBrowser ? '、playwright' : ''} 等依赖（含技能自带 .mjs 脚本），不需要 npm install 或 pip install。${hasBrowser ? 'Node 与 Python 的 Playwright 共用缓存的 Chromium headless shell，chromium.launch() 无头模式直接可用（仅提供 headless shell，无完整版 Chromium，检测 chromium.executable_path 的脚本会误报缺少 playwright，以实际运行结果为准），不要下载浏览器或借用系统 Chrome。' : ''}技能脚本通过 local_shell 按原命令运行，不必复制单个脚本。${fonts.filter(existsSync).length ? '可读字体目录：' + fonts.filter(existsSync).join('、') + '。' : ''}${windowsOffice ? 'PPTX 转 PDF 使用 office_render_pdf（已检测到 Windows LibreOffice）；随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。' : ''}${existsSync(office) ? 'PPTX 转 PDF 使用 office_render_pdf，直接在 local_shell 调用 macOS soffice 会缺少 AppKit IPC。随后使用 PyMuPDF 渲染 PDF，再用 view_local_image 检查。该渲染器为 LibreOffice，与 PowerPoint 的字体和文本自适应可能不同。' : ''}` : 'Python 和 Chromium 首次使用时由宿主准备。执行依赖这些组件的脚本时在 local_shell 的 skill_components 中传 python 或 browser。',
   };
 }
 

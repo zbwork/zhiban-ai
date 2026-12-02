@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from community_agent_bundle import check_community_bundle, compile_community, copy_community_assets
+from community_agent_bundle import check_community_bundle, compile_community, copy_community_assets, omit_optional_payload
 
 SELF_CHECK_TIMEOUT_SECONDS = int(os.environ.get("LOCAL_AGENT_SELF_CHECK_TIMEOUT_SECONDS", "120"))
 
@@ -104,16 +104,7 @@ def bundle_arch(arch, destination, package=PACKAGE):
             shutil.copy2(package / "package-lock.json", helper / "package-lock.json")
             shutil.copytree(work / "dist", helper / "dist")
             copy_community_assets(package / "assets", helper / "assets")
-            skill_python = PACKAGE / "native" / f"python-darwin-{arch}"
-            if not skill_python.is_dir():
-                raise RuntimeError(f"Missing {arch} skill Python. Run services/community-runtime/scripts/prepare-skill-python.py on that architecture first.")
-            shutil.copytree(skill_python, helper / "native" / skill_python.name, symlinks=True)
-            # Skill rendering (HTML decks, screenshots, PDF) uses Playwright's pinned headless shell.
-            skill_browser = PACKAGE / "native" / f"ms-playwright-darwin-{arch}"
-            if not (skill_browser / "chromium_headless_shell-1243" / "INSTALLATION_COMPLETE").is_file():
-                raise RuntimeError(f"Missing {arch} skill browser. Run services/community-runtime/scripts/prepare-skill-browser.py --platform darwin --arch {arch} first.")
-            shutil.copytree(skill_browser, helper / "native" / skill_browser.name, symlinks=True)
-            shutil.copytree(production / "node_modules", helper / "node_modules", symlinks=True)
+            shutil.copytree(production / "node_modules", helper / "node_modules", symlinks=True, ignore=omit_optional_payload)
             # Source maps are development diagnostics, not runtime dependencies. Preserve all package licenses.
             for source_map in helper.rglob("*.map"):
                 source_map.unlink()

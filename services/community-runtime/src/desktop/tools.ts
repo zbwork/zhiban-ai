@@ -13,6 +13,7 @@ import { CommandTimeoutError, PartialStopError, runOwnedCommand } from './proces
 import type { ActiveLocalRun } from './supervisor.js';
 import { LocalError } from './ledger.js';
 import { writeWorkspaceBytes } from './workspace-files.js';
+import { ensureComponent, shellComponents, componentStaging } from './optional-runtime.js';
 import { skillRuntime } from './skill-runtime.js';
 import { pptxQualityFeedback } from './deck-quality.js';
 
@@ -177,10 +178,10 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
       },
     },
     {
-      name: 'local_shell', description: '在已授权工作目录执行命令；可用 node 执行代码，并通过 require 加载随包 docx、exceljs、pptxgenjs、officeparser 库处理或修改文件。ask/assist 逐次批准且禁止直接联网与工作目录外访问；full 按本机确认范围执行。' + (windows ? ' 在工作目录执行时请传 workspace_runtime：普通 PowerShell/cmd 选 system，Python 脚本或 Excel 统计选 python，Node 或混合工具选 bundled。完整访问模式下需要用户主目录时省略此参数。' : ''), operation: 'shell',
+      name: 'local_shell', description: '脚本需要 Python 或 Chromium 时用 skill_components 指定 python 或 browser；首次使用自动下载。在已授权工作目录执行命令；可用 node 执行代码，并通过 require 加载随包 docx、exceljs、pptxgenjs、officeparser 库处理或修改文件。ask/assist 逐次批准且禁止直接联网与工作目录外访问；full 按本机确认范围执行。' + (windows ? ' 在工作目录执行时请传 workspace_runtime：普通 PowerShell/cmd 选 system，Python 脚本或 Excel 统计选 python，Node 或混合工具选 bundled。完整访问模式下需要用户主目录时省略此参数。' : ''), operation: 'shell',
       isError: (result) => (result as { code: number }).code !== 0,
-      schema: z.object({ command: z.string().min(1).max(32_000), timeout_ms: z.number().int().min(100).max(300_000).optional(), ...(windows ? { workspace_runtime: shellEnvironment.optional() } : {}) }).strict(),
-      inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout_ms: { type: 'integer', minimum: 100, maximum: 300000 }, ...(windows ? { workspace_runtime: { type: 'string', enum: shellEnvironment.options } } : {}) }, required: ['command'] },
+      schema: z.object({ command: z.string().min(1).max(32_000), skill_components: z.array(z.enum(['python', 'browser'])).max(2).optional(), timeout_ms: z.number().int().min(100).max(300_000).optional(), ...(windows ? { workspace_runtime: shellEnvironment.optional() } : {}) }).strict(),
+      inputSchema: { type: 'object', properties: { command: { type: 'string' }, skill_components: {type: 'array', items: {type: 'string', enum: ['python','browser']}, maxItems: 2}, timeout_ms: { type: 'integer', minimum: 100, maximum: 300000 }, ...(windows ? { workspace_runtime: { type: 'string', enum: shellEnvironment.options } } : {}) }, required: ['command'] },
       call: async (run, args, signal) => {
         const workspace = await realpath(run.config.workspace);
         const full = run.policy.mode === 'full';
@@ -190,7 +191,11 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
         const simple = /^(?:cmd(?:\.exe)? \/c echo [\w -]+|(?:dir|Get-ChildItem)(?: [\w-]+)?)$/i.test(command.trim());
         const scope = windows ? args['workspace_runtime'] ?? (simple ? 'system' : undefined) : undefined;
         const timeoutMs = Number(args['timeout_ms'] ?? (scope === 'bundled' ? 180_000 : 60_000));
-        const standalone = scope === 'system' || scope === 'python';
+        const requested = shellComponents(command, (args['skill_components'] as string[] | undefined) ?? [], scope === 'python');
+        if (opts.packageRoot) {
+          for (const component of requested) await ensureComponent(component, signal);
+        }
+        const standalone = (scope === 'system' && !requested.length) || (scope === 'python' && !requested.includes('browser'));
         const home = full ? await realpath(homedir()) : undefined;
         const roots = home && !scope ? [workspace, home] : [workspace];
         const runtime = opts.packageRoot ? skillRuntime(opts.packageRoot) : undefined;
@@ -207,7 +212,7 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
           windowsStandaloneShell: standalone,
           readOnly: [...dependencies, ...(run.config.skillsDir ? [run.config.skillsDir] : []), ...(opts.bundledSkillsRoot ? [opts.bundledSkillsRoot] : [])], readWrite: roots,
           brokerPort: opts.brokerPort, network: full, localPreview: full, skillBrowser: runtime?.browser === true,
-          deny: [opts.privateRoot, ...protectedPaths],
+          deny: [opts.privateRoot, ...(existsSync(componentStaging) || home ? [componentStaging] : []), ...protectedPaths],
         });
         try {
           const base = { ...desktopEnvironment(workspace), ...(opts.moduleRoot ? { NODE_PATH: opts.moduleRoot } : {}) };

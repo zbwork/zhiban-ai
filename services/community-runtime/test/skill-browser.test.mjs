@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Native acceptance on each desktop platform: the confined skill shell renders with the bundled
-// headless shell from Node (ESM import of bundled packages) and from the bundled Python Playwright.
+// Verify both Playwright clients against the same cached headless browser.
 const runtime = process.env.COMMUNITY_RUNTIME_TEST_ROOT;
 assert.ok(runtime, 'COMMUNITY_RUNTIME_TEST_ROOT must name a built runtime');
 const { confineDesktop } = await import(pathToFileURL(join(runtime, 'dist/desktop/confinement.js')));
@@ -15,9 +13,8 @@ const { skillRuntime } = await import(pathToFileURL(join(runtime, 'dist/desktop/
 const { desktopEnvironment, desktopShell } = await import(pathToFileURL(join(runtime, 'dist/desktop/platform.js')));
 const { runOwnedCommand } = await import(pathToFileURL(join(runtime, 'dist/desktop/process.js')));
 
-const browserDir = join(runtime, 'native', `ms-playwright-${process.platform}-${process.arch}`);
-const pythonDir = join(runtime, 'native', `python-${process.platform}-${process.arch}`);
-const ready = ['darwin', 'win32'].includes(process.platform) && existsSync(browserDir);
+const components = skillRuntime(runtime);
+const ready = ['darwin', 'win32'].includes(process.platform) && components.browser;
 
 async function shell(workspace, command) {
   const rt = skillRuntime(runtime);
@@ -28,7 +25,7 @@ async function shell(workspace, command) {
   return runOwnedCommand(argv, { cwd: workspace, env: rt.environment({ ...desktopEnvironment(workspace), NODE_PATH: join(runtime, 'node_modules') }), timeoutMs: 120_000, signal: AbortSignal.timeout(130_000) });
 }
 
-test('confined skill shell renders with the bundled browser from Node ESM and Python', { skip: !ready && 'bundled browser not prepared for this platform', timeout: 300_000 }, async () => {
+test('confined skill shell renders with the cached browser from Node ESM and Python', { skip: !ready && 'optional browser not installed for this platform', timeout: 300_000 }, async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'community-skill-browser-')));
   const workspace = join(root, 'workspace');
   await mkdir(workspace);
@@ -51,7 +48,7 @@ test('confined skill shell renders with the bundled browser from Node ESM and Py
     assert.deepEqual(JSON.parse(node.stdout.trim().split('\n').at(-1)), { pptx: 'function', pages: 1 });
     assert.equal((await readFile(join(workspace, 'shot.png'))).subarray(1, 4).toString(), 'PNG');
 
-    if (existsSync(pythonDir)) {
+    if (components.pythonRoot) {
       await writeFile(join(workspace, 'render.py'), [
         'from playwright.sync_api import sync_playwright',
         'with sync_playwright() as p:',

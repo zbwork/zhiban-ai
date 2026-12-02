@@ -23,7 +23,7 @@ class CreateAgentDraft {
     this.status = 'published',
     this.runtimeEnvironmentUuid = '',
     this.executionLocus = 'cloud',
-    this.localEngine = 'dsh',
+    this.localEngine = 'codex',
     this.agentKey = 'default',
     this.allowInternetAccess = true,
     this.contactEnabled = true,
@@ -108,7 +108,7 @@ class CreateAgentDraft {
         status = 'draft',
         runtimeEnvironmentUuid = '',
         executionLocus = 'cloud',
-        localEngine = 'dsh',
+        localEngine = 'codex',
         agentKey = '',
         allowInternetAccess = false,
         contactEnabled = false,
@@ -1300,7 +1300,7 @@ class AgentItem {
     this.visibility = 'tenant',
     this.runtimeEnvironmentUuid = '',
     this.executionLocus = 'cloud',
-    this.localEngine = 'dsh',
+    this.localEngine = 'codex',
     this.agentKey = '',
     this.contactEnabled = true,
     this.allowInviteToGroup = true,
@@ -1452,7 +1452,7 @@ class AgentItem {
       visibility:
           (json['visibility'] ?? json['Visibility'] ?? 'tenant').toString(),
       localEngine:
-          (json['local_engine'] ?? json['LocalEngine'] ?? 'dsh').toString(),
+          (json['local_engine'] ?? json['LocalEngine']) == 'claude' ? 'claude' : 'codex',
       executionLocus: (json['execution_locus'] ??
               json['executionLocus'] ??
               json['ExecutionLocus'] ??
@@ -1691,11 +1691,9 @@ class RuntimeEnvironmentOption {
   String get agentTypeLabel {
     if (agentLabel.trim().isNotEmpty) return agentLabel.trim();
     if (isProfessional) return name;
-    if (vendor.toLowerCase() == 'zhiban/dsh') return 'DSH';
     return switch (framework.toLowerCase()) {
       'openclaw' => 'OpenClaw',
       'hermes' => 'Hermes',
-      'dsh' => 'DSH',
       _ => name.trim().isEmpty ? displayName : name.trim(),
     };
   }

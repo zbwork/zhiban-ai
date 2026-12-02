@@ -39,10 +39,10 @@
 #endif
 
 #ifndef MyWebView2Installer
-  #define MyWebView2Installer "..\..\build\windows-dependencies\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+  #define MyWebView2Installer "..\..\build\windows-dependencies\MicrosoftEdgeWebview2Setup.exe"
 #endif
 #if !FileExists(MyWebView2Installer)
-  #error 缺少 WebView2 离线安装器，请先运行 scripts/prepare_webview2_windows.ps1
+  #error 缺少 WebView2 在线安装引导程序，请先运行 scripts/prepare_webview2_windows.ps1
 #endif
 
 #ifndef MyAppVersion
@@ -96,6 +96,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [InstallDelete]
+Type: filesandordirs; Name: "{app}\local-agent\community-runtime\node_modules\tesseract.js"
+Type: filesandordirs; Name: "{app}\local-agent\community-runtime\node_modules\tesseract.js-core"
+Type: filesandordirs; Name: "{app}\local-agent\community-runtime\native\python-win32-x64"
+Type: filesandordirs; Name: "{app}\local-agent\community-runtime\native\ms-playwright-win32-x64"
+Type: filesandordirs; Name: "{app}\local-agent\community-runtime\node_modules\@deepseek-ai"
 Type: files; Name: "{app}\ZhiBanAI.exe"
 Type: files; Name: "{autodesktop}\知办AI社区版.lnk"
 Type: files; Name: "{group}\知办AI社区版.lnk"
@@ -104,7 +109,7 @@ Type: filesandordirs; Name: "{app}\local-agent\dsh-runtime"
 
 [Files]
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "\local-agent\dsh-runtime\*,\.local-agent-*,\ZhiBanAI.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#MyWebView2Installer}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy
+Source: "{#MyWebView2Installer}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -154,12 +159,12 @@ var
 begin
   Result := '';
   if HasWebView2 then Exit;
-  ExtractTemporaryFile('MicrosoftEdgeWebView2RuntimeInstallerX64.exe');
-  if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe'),
+  ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
+  if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'),
       '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
     Result := '无法启动 Microsoft Edge WebView2 安装程序，请重试。'
   else if (ExitCode <> 0) and (ExitCode <> 3010) then
-    Result := 'Microsoft Edge WebView2 安装失败（' + IntToStr(ExitCode) + '），请重试。'
+    Result := 'Microsoft Edge WebView2 安装失败（' + IntToStr(ExitCode) + '），请检查网络或先安装 WebView2 Runtime 后重试。'
   else begin
     NeedsRestart := ExitCode = 3010;
     if not HasWebView2 then

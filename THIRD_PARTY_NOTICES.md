@@ -17,15 +17,15 @@
 
 ## 本地运行时技能渲染组件（2026-11-29 新增，macOS arm64 已验证）
 
-本地 Agent 运行时为 HTML 幻灯片导出、截图和 PDF 合并新增以下组件，随 `local-agent/<arch>/community-runtime` 分发。版本由 `services/community-runtime/package-lock.json`、`scripts/skill-python-requirements.txt` 与 `scripts/prepare-skill-browser.py`（固定 SHA-256）确定。
+本地 Agent 运行时为 HTML 幻灯片导出、截图和 PDF 合并新增以下组件，按需安装在当前用户的技能组件缓存中。版本由 `services/community-runtime/package-lock.json`、`assets/optional/python-requirements.lock` 与 `assets/optional/components.json`（固定 SHA-256）确定。
 
 | 组件及版本 | 公开来源 | 许可证 | 分发位置 | 须保留的声明 |
 |---|---|---|---|---|
 | pdf-lib 1.17.1（含 @pdf-lib/standard-fonts、@pdf-lib/upng） | https://github.com/Hopding/pdf-lib | MIT | `node_modules/pdf-lib` | 包内 LICENSE.md |
 | Chrome Headless Shell 153.0.8010.12（Playwright chromium-headless-shell r1243） | https://cdn.playwright.dev/builds/cft/ | BSD-3-Clause（Chromium）及其第三方组件许可 | `native/ms-playwright-<platform>-<arch>/` | 包内 `LICENSE.headless_shell`、`ABOUT` |
-| playwright（Python）1.63.0 | https://pypi.org/project/playwright/ | Apache-2.0 | 随包 Python `site-packages/playwright` | 包内 LICENSE 与 NOTICE |
-| greenlet 3.5.6 | https://pypi.org/project/greenlet/ | MIT 与 PSF-2.0 | 随包 Python `site-packages` | 包内 LICENSE、LICENSE.PSF |
-| pyee 13.0.1 | https://pypi.org/project/pyee/ | MIT | 随包 Python `site-packages` | 包内 LICENSE |
+| playwright（Python）1.63.0 | https://pypi.org/project/playwright/ | Apache-2.0 | 按需安装的 Python `site-packages/playwright` | 包内 LICENSE 与 NOTICE |
+| greenlet 3.5.6 | https://pypi.org/project/greenlet/ | MIT 与 PSF-2.0 | 按需安装的 Python `site-packages` | 包内 LICENSE、LICENSE.PSF |
+| pyee 13.0.1 | https://pypi.org/project/pyee/ | MIT | 按需安装的 Python `site-packages` | 包内 LICENSE |
 
 ## 管理台锁文件依赖清单（2026-10-16）
 
@@ -48787,6 +48787,6 @@ SOFTWARE.
 
 ## 本地技能 Python 运行时（2026-11-29）
 
-构建脚本 `services/community-runtime/scripts/prepare-skill-python.py` 使用 uv 安装 CPython 3.12.12 standalone 发行版，并按 `skill-python-requirements.txt` 锁定 Python 依赖。解释器自带许可证和各包的 `.dist-info/licenses` 随完整目录保留，禁止在打包时丢弃。PyMuPDF / MuPDF 使用其上游 AGPL / 商业双许可条款；其他依赖以各包自带许可证为准。该目录不提交源码仓库。
+首次使用 Python 技能时安装 CPython 3.12.12 standalone 发行版，并使用 python-requirements.lock 校验依赖。解释器自带许可证和各包的 `.dist-info/licenses` 随完整目录保留，禁止在打包时丢弃。PyMuPDF / MuPDF 使用其上游 AGPL / 商业双许可条款；其他依赖以各包自带许可证为准。该目录不提交源码仓库。
 
 本机 Microsoft Office 字体与 LibreOffice 仅在已安装时被调用，不随技能运行时复制或分发。当前实际验证平台是 macOS arm64；其他平台须单独构建并验证其依赖制品。

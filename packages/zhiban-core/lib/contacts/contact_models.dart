@@ -195,7 +195,7 @@ class ContactAgent {
     required this.canChat,
     this.canInviteToRoom = false,
     this.executionLocus = 'cloud',
-    this.localEngine = 'dsh',
+    this.localEngine = 'codex',
     this.supportsModelSelection = false,
     this.modelSource = 'platform_whitelist',
     this.modelServiceModelId = '',
@@ -263,7 +263,7 @@ class ContactAgent {
     return ContactAgent(
       id: (json['id'] ?? '').toString(),
       localEngine:
-          (json['local_engine'] ?? json['LocalEngine'] ?? 'dsh').toString(),
+          (json['local_engine'] ?? json['LocalEngine']) == 'claude' ? 'claude' : 'codex',
       executionLocus: (json['execution_locus'] ?? 'cloud').toString(),
       supportsModelSelection: json['supports_model_selection'] == true,
       modelSource: (json['model_source'] ?? 'platform_whitelist').toString(),

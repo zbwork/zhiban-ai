@@ -22,18 +22,13 @@ macOS 和 Windows 均使用 `services/community-runtime/package-lock.json` 打�
 
 桌面使用 Flutter、Xcode、CocoaPods 与原生 DingRTC SDK。DingRTC 二进制不随源码分发；进入 `apps/zhiban-app` 后先执行 `flutter pub get`，再执行 `./scripts/install_dingrtc_macos_sdk.sh`，脚本从阿里云官方地址下载 3.9.0 SDK 并执行 pod install，最后执行 `flutter build macos --debug` （无需 Bus 地址参数）。SDK 使用受阿里云原授权约束。跳过安装步骤会在 DingRtcBridge.swift 报找不到 DingRTC 模块。详细 SDK 说明位于 `apps/zhiban-app/macos/Frameworks/DingRTC/README.md`。
 
-### 准备 macOS 双架构技能运行环境
+Windows 安装器复用系统级 WebView2。缺少时由微软 Evergreen 引导程序联网安装，供内嵌授权页和文件预览使用。
 
-在仓库根目录分别执行以下命令。Apple Silicon 构建机交叉打 Intel 包时需要 Rosetta 2，以运行 Intel 版解释器和成品自检。
+### 首次使用技能组件
 
-```sh
-for arch in arm64 x64; do
-  python3 services/community-runtime/scripts/prepare-skill-python.py --arch "$arch"
-  python3 services/community-runtime/scripts/prepare-skill-browser.py --platform darwin --arch "$arch"
-done
-```
+桌面包携带 Node 工具宿主、MCP、本地文件隔离及现代 Office/PDF 读写依赖。Codex CLI 或 Claude Code CLI 使用本机安装。聊天、普通文件处理、DOCX/XLSX/PPTX 生成无需下载技能组件。
 
-两个 DMG 分别使用 Xcode 的 `ARCHS=arm64` 和 `ARCHS=x86_64` 归档、签名和公证。Intel 版使用 PyMuPDF 1.28.2 提供 PDF 读写和渲染，未包含 PyMuPDF 2.2 的机器学习版面分析模块。图片式 PPTX 的生成、保存和重新打开均使用同一套流程。
+技能调用 Python 时下载 CPython 3.12.12 与锁定的 wheel；Playwright 截图或网页导出时下载匹配的 Chromium headless shell。旧版 DOC/XLS/PPT 使用电脑上已安装的 LibreOffice 转换。没有安装时，可另存为现代格式后读取。脚本依赖无法从命令名识别时，可通过 local_shell 的 skill_components 指明 python 或 browser。首次使用需要联网，校验并安装后按平台与版本复用。缓存位置为 macOS 的 `~/Library/Caches/ReadyAgent/skill-components` 或 Windows 的 `%LOCALAPPDATA%/ReadyAgent/skill-components`。客户端退出后可删除该目录以释放空间。
 
 ## 平台发布验收清单
 

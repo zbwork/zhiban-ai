@@ -291,9 +291,9 @@ flutter build windows --release
 # Bridge 构建或 Windows x64 stdio initialize 校验失败时，整个构建中止。
 # Release VC++ 运行库也由 CMake 从 VS 再分发目录复制到主程序旁。
 
-# 2. 准备 Microsoft 签名的 WebView2 x64 离线安装器（PowerShell）
+# 2. 准备 Microsoft 签名的 WebView2 Evergreen 在线安装引导程序（PowerShell）
 pwsh -File scripts/prepare_webview2_windows.ps1
-# 安装器会检查现有 Runtime，仅缺失时安装；终端用户无需联网补装。
+# 安装器检测系统级 WebView2 Runtime。缺少时，引导程序从微软下载并安装对应架构的 Runtime。
 
 # 3. 打安装包（在 windows/packaging/ 目录下）
 iscc /DMyAppVersion=1.0.0 installer.iss

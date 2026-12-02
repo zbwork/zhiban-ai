@@ -11,7 +11,7 @@ import tempfile
 import time
 import urllib.request
 import zipfile
-from community_agent_bundle import check_community_bundle, compile_community, copy_community_assets
+from community_agent_bundle import check_community_bundle, compile_community, copy_community_assets, omit_optional_payload
 from bundle_local_agent_macos import APP, PACKAGE, NODE_VERSION, digest, run
 
 NODE_SHA256 = '57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73'
@@ -31,28 +31,8 @@ def filesystem_path(path):
     return '\\\\?\\' + path
 
 
-def copy_tree(source, destination):
-    shutil.copytree(filesystem_path(source), filesystem_path(destination), symlinks=False)
-
-
-def copy_skill_runtime(helper, package=PACKAGE):
-    """Skill Python and the pinned Playwright headless shell, prepared on the Windows builder.
-
-    Both are required so Windows skills get the same rendering/export tools as macOS.
-    """
-    python = package / 'native/python-win32-x64'
-    browser = package / 'native/ms-playwright-win32-x64'
-    if not (python / 'python.exe').is_file():
-        raise RuntimeError('Missing Windows skill Python. Run services/community-runtime/scripts/prepare-skill-python.py on the Windows x64 builder first.')
-    shell = browser / 'chromium_headless_shell-1243'
-    if not (shell / 'INSTALLATION_COMPLETE').is_file() or not (shell / 'chrome-headless-shell-win64/chrome-headless-shell.exe').is_file():
-        raise RuntimeError('Missing Windows skill browser. Run services/community-runtime/scripts/prepare-skill-browser.py on the Windows x64 builder first.')
-    copy_tree(python, helper / 'native' / python.name)
-    # Skills commonly invoke python3. Use the same relocatable interpreter/DLLs,
-    # without depending on Windows Store aliases or a system Python install.
-    bundled_python = helper / 'native' / python.name
-    shutil.copy2(bundled_python / 'python.exe', bundled_python / 'python3.exe')
-    copy_tree(browser, helper / 'native' / browser.name)
+def copy_tree(source, destination, ignore=None):
+    shutil.copytree(filesystem_path(source), filesystem_path(destination), symlinks=False, ignore=ignore)
 
 
 def promote_stage(stage, destination):
@@ -161,12 +141,10 @@ def main():
                 shutil.copy2(PACKAGE / filename, helper / filename)
             copy_tree(assembly / 'dist', helper / 'dist')
             copy_community_assets(PACKAGE / 'assets', helper / 'assets')
-            copy_tree(production / 'node_modules', helper / 'node_modules')
+            copy_tree(production / 'node_modules', helper / 'node_modules', ignore=omit_optional_payload)
             (helper / 'native').mkdir()
             shutil.copy2(args.sandbox, helper / 'native/zhiban-local-sandbox.exe')
             shutil.copy2(args.path_addon, helper / 'native/zhiban-windows-path.node')
-            copy_skill_runtime(helper)
-            run([helper / 'native/python-win32-x64/python.exe', '-I', '-B', '-c', 'import openpyxl'])
             checks = check_community_bundle(stage / 'node/node.exe', helper, env, 120)
             (stage / 'manifest.json').write_text(json.dumps({'version': 1, 'platform': 'win32', 'arch': 'x64', 'node': NODE_VERSION, 'lock_sha256': lock, 'checks': checks}, indent=2) + '\n')
             publish_runtime(stage, destination)

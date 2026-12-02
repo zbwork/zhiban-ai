@@ -1,0 +1,38 @@
+{
+  "darwin-arm64": {
+    "python": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260114/cpython-3.12.12%2B20260114-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "hash": "ed1f300bd3b45aa481d887b2dd8e12f989b583f67755c219a6092756a09b609f",
+      "entry": "python/bin/python3"
+    },
+    "browser": {
+      "url": "https://cdn.playwright.dev/builds/cft/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+      "hash": "89d80a6d26ccd0ccfd51e22d9e1297283862af2b0cd91dce07459b35ca0059f2",
+      "entry": "chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+    }
+  },
+  "darwin-x64": {
+    "python": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260114/cpython-3.12.12%2B20260114-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "hash": "bcd4bc53a5f7d6baa2976a62fd95c6907f86c4ad7ae220c2ee1f49deba8c6d1c",
+      "entry": "python/bin/python3"
+    },
+    "browser": {
+      "url": "https://cdn.playwright.dev/builds/cft/153.0.8010.12/mac-x64/chrome-headless-shell-mac-x64.zip",
+      "hash": "5c2eaa1aad62111bb5a70dd0889dd3093f3142277b8f78957a238257ee85f009",
+      "entry": "chromium_headless_shell-1243/chrome-headless-shell-mac-x64/chrome-headless-shell"
+    }
+  },
+  "win32-x64": {
+    "python": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260114/cpython-3.12.12%2B20260114-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "hash": "65544affdc45a3755db3a08fd0b36c5b590bb49337b99a19b8840c33189fe75e",
+      "entry": "python/python.exe"
+    },
+    "browser": {
+      "url": "https://cdn.playwright.dev/builds/cft/153.0.8010.12/win64/chrome-headless-shell-win64.zip",
+      "hash": "7aec872f3090e639c4237467624ea863c20fe2878914c93a6556bdbb52aa6c4c",
+      "entry": "chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe"
+    }
+  }
+}

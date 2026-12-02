@@ -1,9 +1,8 @@
+import { createRequire } from 'node:module';
 /** One confined process per Office operation. No model loop, shell interpolation or macros. */
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
-import { dirname, extname, join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createRequire } from 'node:module';
+import { mkdir, open, writeFile } from 'node:fs/promises';
+import { dirname, extname } from 'node:path';
 import type PptxModule from 'pptxgenjs';
 import { officeCreate, officeRead } from './office-schema.js';
 import { authorizedPath, readRegularFile, validateRelativePath } from './artifacts.js';
@@ -24,40 +23,18 @@ async function run(): Promise<void> {
     chunks.push(bytes);
   }
   const raw = Buffer.concat(chunks, size).toString('utf8');
-  const command = JSON.parse(raw) as { operation: string; args: unknown; scratch?: string };
+  const command = JSON.parse(raw) as { operation: string; args: unknown };
   if (command.operation === 'read') {
     const args = officeRead.parse(command.args);
     validateRelativePath(args.path);
     const ext = extname(args.path).toLowerCase();
-    if (!['.doc', '.xls', '.ppt', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf', '.md', '.markdown', '.txt'].includes(ext)) throw Error('unsupported_format');
+    if (!['.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.pdf', '.rtf', '.md', '.markdown', '.txt'].includes(ext)) throw Error('unsupported_format');
     const fd = await open(args.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = await fd.stat();
       if (!stat.isFile() || stat.nlink !== 1 || stat.size > 32 * 1024 * 1024) throw Error('size_limit');
-      let bytes = await fd.readFile();
+      const bytes = await fd.readFile();
       if (bytes.length !== stat.size) throw Error('file_changed');
-      if (command.scratch) {
-        // Windows redirects the converter's temp directory inside the new
-        // AppContainer profile. Its parent is owned by this read operation.
-        if (process.platform === 'win32') await mkdir(tmpdir(), { recursive: true });
-        const inputPath = join(command.scratch, 'input' + ext);
-        const outputPath = inputPath + 'x';
-        await writeFile(inputPath, bytes, { flag: 'wx' });
-        const { createConverter } = await import('@deepseek-ai/libreoffice-kit');
-        const converter = await createConverter({
-          // Native Windows conversion requires anonymous pipes, which the
-          // AppContainer denies. Use the kit's bundled, in-process WASM engine.
-          resolveEnginePackage: process.platform === 'win32' ? (name) => {
-            if (name === '@deepseek-ai/libreoffice-kit-wasm') return createRequire(import.meta.url).resolve(name + '/package.json');
-            throw Object.assign(new Error('Use the bundled WASM engine'), { code: 'MODULE_NOT_FOUND' });
-          } : undefined,
-          timeoutMs: 60000, maxOutputBytes: 32 * 1024 * 1024, fontMetadataCacheDirectory: false,
-        });
-        try {
-          await converter.convert({ inputPath, outputPath });
-          bytes = await readFile(outputPath);
-        } finally { await converter.dispose(); }
-      }
       let text: string;
       let pagesWithoutText: number[] = [];
       if (['.md', '.markdown', '.txt'].includes(ext)) {
