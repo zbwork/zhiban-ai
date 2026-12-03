@@ -16,7 +16,8 @@ import 'new_user_tasks_state.dart';
 /// Desktop local-workspace task UI only. Business dialogs and actions are owned
 /// by their existing pages; touching a target yields the mask to those controls.
 class NewUserTasksLayer extends ConsumerStatefulWidget {
-  const NewUserTasksLayer({super.key, required this.child});
+  const NewUserTasksLayer({super.key, required this.child, this.autoStart = false});
+  final bool autoStart;
   final Widget child;
   @override
   ConsumerState<NewUserTasksLayer> createState() => _NewUserTasksLayerState();
@@ -49,6 +50,13 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      if (widget.autoStart) {
+        try {
+          await ref.read(newUserTasksProvider.future);
+          if (!mounted) return;
+          _start(0);
+        } catch (_) { /* Keep the tools page usable if progress is unavailable. */ }
+      }
       try {
         final providers = await ref.read(modelProvidersProvider.future);
         if (mounted) await _observeProviders(providers);
@@ -105,7 +113,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
       _scrolledTarget = null;
       _beeSelected = false;
     });
-    if (_replaying) {
+    if (_replaying || widget.autoStart) {
       final route = next == 1 ? RoutePaths.modelService : RoutePaths.localCodingTools;
       if (_path != route) context.go(route);
     }

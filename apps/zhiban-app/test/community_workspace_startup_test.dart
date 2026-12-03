@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexwork/community_workspace_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zhiban_client/config/app_config.dart';
 import 'package:zhiban_client/network/network.dart';
@@ -15,7 +16,36 @@ import 'package:zhiban_client/pages/local_workspace/services/local_workspace_sto
 import 'package:zhiban_client/services/session_service.dart';
 import 'package:zhiban_core/network/request_interceptor.dart';
 
+class _SupportFolder extends PathProviderPlatform {
+  _SupportFolder(this.directory);
+  final Directory directory;
+
+  @override
+  Future<String> getApplicationSupportPath() async => directory.path;
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('only a fresh profile opens the guide, once', () async {
+    final original = PathProviderPlatform.instance;
+    final directory = await Directory.systemTemp.createTemp('readyagent-launch-');
+    PathProviderPlatform.instance = _SupportFolder(directory);
+    addTearDown(() async {
+      PathProviderPlatform.instance = original;
+      await directory.delete(recursive: true);
+    });
+    SharedPreferences.setMockInitialValues({});
+    expect(await claimFirstWorkspaceLaunch(), isTrue);
+    expect(await claimFirstWorkspaceLaunch(), isFalse);
+
+    SharedPreferences.setMockInitialValues({'community_server_address_v1': 'old'});
+    expect(await claimFirstWorkspaceLaunch(), isFalse);
+
+    SharedPreferences.setMockInitialValues({});
+    await File(await LocalWorkspaceStore.databasePath()).create();
+    expect(await claimFirstWorkspaceLaunch(), isFalse);
+  });
+
   testWidgets(
       'remembered team server opens the local workspace and retains employees',
       (tester) async {

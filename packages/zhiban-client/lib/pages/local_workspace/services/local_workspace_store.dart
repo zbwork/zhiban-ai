@@ -17,6 +17,9 @@ class LocalWorkspaceStore {
   final Database db;
   static const uuid = Uuid();
 
+  static Future<String> databasePath() async =>
+      '${(await getApplicationSupportDirectory()).path}/community_workspace_v1.db';
+
   static Future<LocalWorkspaceStore> open({
     DatabaseFactory? factory,
     String? path,
@@ -26,8 +29,7 @@ class LocalWorkspaceStore {
       ffi.sqfliteFfiInit();
       factory = ffi.databaseFactoryFfi;
     }
-    final location = path ??
-        '${(await getApplicationSupportDirectory()).path}/community_workspace_v1.db';
+    final location = path ?? await databasePath();
     final database = await (factory ?? databaseFactory).openDatabase(location,
         options: OpenDatabaseOptions(
           version: 8,

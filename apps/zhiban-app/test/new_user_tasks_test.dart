@@ -107,16 +107,18 @@ void main() {
 
   Future<({ProviderContainer container, GoRouter router})> mount(
       WidgetTester tester,
-      {VoidCallback? onInstall,
+      {bool firstLaunch = false,
+      VoidCallback? onInstall,
       VoidCallback? onClaude,
       ValueChanged<String?>? onSelect,
       VoidCallback? onOther}) async {
     await tester.binding.setSurfaceSize(const Size(1100, 760));
     final container = ProviderContainer(
         overrides: [modelServiceStoreProvider.overrideWithValue(EmptyStore())]);
-    final router = GoRouter(initialLocation: RoutePaths.chat, routes: [
+    final router = GoRouter(initialLocation: firstLaunch ? RoutePaths.localCodingTools : RoutePaths.chat, routes: [
       ShellRoute(
           builder: (context, state, child) => NewUserTasksLayer(
+                  autoStart: firstLaunch,
                   child: Scaffold(
                       body: Row(children: [
                 SizedBox(
@@ -203,6 +205,20 @@ void main() {
     });
     return (container: container, router: router);
   }
+
+  testWidgets('首次进入工具页即开始实际安装引导，完成后可进入模型服务', (tester) async {
+    final setup = await mount(tester, firstLaunch: true);
+    expect(find.text('先安装 Codex，再安装 Claude'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '下一步')).onPressed, isNull);
+    final progress = setup.container.read(newUserTasksProvider.notifier);
+    await progress.record('install.codex', true);
+    await progress.record('install.claude', true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下一步'));
+    await tester.pumpAndSettle();
+    expect(setup.router.routeInformationProvider.value.uri.path, RoutePaths.modelService);
+    expect(find.text('2/4'), findsWidgets);
+  });
 
   for (final completed in [false, true]) {
     testWidgets('使用引导可重看四步，保留记录，已完成=$completed', (tester) async {

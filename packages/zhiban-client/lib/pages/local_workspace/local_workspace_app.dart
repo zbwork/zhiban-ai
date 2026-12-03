@@ -30,9 +30,11 @@ Future<void> startLocalWorkspace(
 class LocalWorkspaceApp extends StatefulWidget {
   const LocalWorkspaceApp(
       {super.key,
+      this.initialLocation = RoutePaths.chat,
       this.shellBuilder,
       this.localCodingToolsBuilder,
       this.localTaskBuilder});
+  final String initialLocation;
   final Widget Function(Widget child)? shellBuilder;
   final WidgetBuilder? localCodingToolsBuilder;
   final LocalTaskPageBuilder? localTaskBuilder;
@@ -41,7 +43,7 @@ class LocalWorkspaceApp extends StatefulWidget {
 }
 
 class _LocalWorkspaceAppState extends State<LocalWorkspaceApp> {
-  late final _router = GoRouter(initialLocation: RoutePaths.chat, observers: [BotToastNavigatorObserver()], routes: [
+  late final _router = GoRouter(initialLocation: widget.initialLocation, observers: [BotToastNavigatorObserver()], routes: [
     ShellRoute(
         builder: (context, state, child) {
           final content = Material(
