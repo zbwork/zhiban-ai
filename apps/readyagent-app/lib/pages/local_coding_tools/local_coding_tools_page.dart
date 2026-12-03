@@ -70,16 +70,22 @@ Future<void> _restoreDetectedTools(WidgetRef ref, LocalCodingToolsPageData data,
     if (!ref.context.mounted) return;
     final desktop = data.snapshot.tools[vendor.desktopTarget];
     final cli = data.snapshot.tools[vendor.cliTarget];
-    if (desktop == null || cli == null || desktop.resultUnreadable || cli.resultUnreadable) continue;
-    final cliMissing = cli.uiState == LocalCodingToolUiState.notInstalled ||
-        cli.uiState == LocalCodingToolUiState.repairable;
+    if (desktop == null || desktop.resultUnreadable || data.hasRunningBatch(vendor)) continue;
+    final cliMissing = cli?.uiState == LocalCodingToolUiState.notInstalled ||
+        cli?.uiState == LocalCodingToolUiState.repairable;
     final desktopMissing = desktop.uiState == LocalCodingToolUiState.notInstalled ||
         desktop.uiState == LocalCodingToolUiState.repairable;
-    final restore = (desktop.installedVersion.isNotEmpty && cliMissing) ||
-        ((managed.contains(vendor) || desktopPreviouslyInstalled) && (desktopMissing || cliMissing));
-    if (!restore || data.hasRunningBatch(vendor)) continue;
+    final restore = (desktop.installedVersion.isNotEmpty || managed.contains(vendor) ||
+        desktopPreviouslyInstalled) && (desktopMissing || cliMissing);
     try {
-      await ref.read(ensureEmployeeToolsProvider)(vendor.name);
+      if (restore && cli != null && !cli.resultUnreadable) {
+        await ref.read(ensureEmployeeToolsProvider)(vendor.name);
+      }
+      if (!ref.context.mounted) return;
+      if (vendor == LocalCodingVendor.claude) {
+        final error = await ref.read(localCodingToolsProvider.notifier).restoreDetectedHost();
+        if (error != null && ref.context.mounted) BotToast.showText(text: _userMessage(error));
+      }
     } catch (error) {
       if (ref.context.mounted) BotToast.showText(text: error.toString());
     }
@@ -1923,8 +1929,7 @@ String? _rowHint(_RowView row) {
       return '$name 安装已损坏，点「修复配置」按锁定版本重新安装';
     case _RowState.componentMissing:
       final version = row.tool.hostComponent?.version ?? '';
-      final action = row.repairHostOnly ? '修复组件' : '修复配置';
-      return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「$action」即可下载安装。';
+      return '$name 需要补装 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}。';
     case _RowState.unsupported:
       if (row.tool.resultUnreadable) {
         return '$name 检测异常：ReadyAgent 没能读懂这一项的检测结果，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';

@@ -85,10 +85,6 @@ class LocalWorkspaceController extends ChangeNotifier {
       : _client = modelClient ?? LocalModelClient(),
         _runtime = modelClient == null ? CommunityRuntime() : null;
   final Future<void> Function(String)? ensureTools;
-  Future<EmployeeModelCatalog> loadEmployeeModels(String engine) async {
-    await ensureTools?.call(engine);
-    return EmployeeModelCatalog.load(engine);
-  }
   final LocalWorkspaceStore store;
   LocalTaskService? _tasks;
   CommunityApproval? taskApproval;
@@ -468,6 +464,7 @@ class LocalWorkspaceController extends ChangeNotifier {
     try {
       if (cancel.isCancelled) throw cancel.cancelError!;
       String? cliModel;
+      var officialCodex = false;
       ({String baseUrl, String apiKey})? claudeRoute;
       if (_runtime != null) {
         final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
@@ -475,6 +472,13 @@ class LocalWorkspaceController extends ChangeNotifier {
         await ensureTools?.call(engine);
         if (cancel.isCancelled) throw cancel.cancelError!;
         final catalog = await EmployeeModelCatalog.managedCatalog(engine);
+        officialCodex = engine == 'codex' && catalog == null;
+        if (officialCodex) {
+          final command = await CommunityRuntime.checkEngine(engine, official: true);
+          if (command != null) {
+            throw LocalModelException('当前 Codex CLI 未登录。请在终端运行以下命令，完成登录后重新发送。\n$command');
+          }
+        }
         if (catalog != null) {
           if (modelChoice != null && !catalog.contains(modelChoice)) {
             throw const LocalModelException('模型服务或可用模型已变更，请重新选择聊天模型');
@@ -625,6 +629,7 @@ class LocalWorkspaceController extends ChangeNotifier {
           name: employee['name'] as String,
           messageId: replyId,
           engine: EmployeeCli.from(meta['local_engine']),
+          officialCodex: officialCodex,
           cliModel: cliModel,
           claudeRoute: claudeRoute,
           workspace: meta['workspace'] as String?,

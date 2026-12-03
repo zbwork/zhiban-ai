@@ -68,6 +68,64 @@ void main() {
     expect((await skills.fetch())['items'].single['name'], '来自仓库');
   });
 
+  test('published and cached catalogs use bundled icons only for identical artwork', () async {
+    SharedPreferences.setMockInitialValues({});
+    const base = 'https://catalog.example/skills/';
+    const digest = 'a55f3c4330fbe4a1c37e436fc528bc5d23be728b6990c6dd7ef7e2a37c0c3939';
+    final urls = [
+      'assets/skills/$digest/skill-baoyu-slide-deck.png',
+      'assets/skills/${'0' * 64}/skill-baoyu-slide-deck.png',
+      'assets/skills/$digest/skill-new.png',
+    ];
+    final dio = Dio(BaseOptions(baseUrl: base));
+    var online = true;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (!online) return handler.reject(DioException(requestOptions: options));
+      handler.resolve(Response(requestOptions: options, data: {
+        'format_version': 1, 'collection_version': 2, 'success': true,
+        'data': {'total': urls.length, 'categories': [], 'items': [
+          for (var i = 0; i < urls.length; i++)
+            {'code': 's$i', 'skill_uuid': 's$i', 'name': 's$i', 'icon_url': urls[i]},
+        ]},
+      }));
+    }));
+    final client = CommunitySkillCatalog(dio: dio, offlineFallback: true);
+    for (final connected in [true, false]) {
+      online = connected;
+      final items = (await client.fetch())['items'] as List;
+      expect(items.map((item) => item['icon_url']), [
+        'asset://assets/images/skill-baoyu-slide-deck.png', '$base${urls[1]}', '$base${urls[2]}',
+      ]);
+    }
+  });
+
+  test('an offline cached skill uses the version and digest of its available bundle', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dio = Dio(BaseOptions(baseUrl: 'https://catalog.example/skills/'));
+    var offline = false;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (offline) return handler.reject(DioException(requestOptions: options));
+      handler.resolve(Response(requestOptions: options, data: {
+        'format_version': 1, 'collection_version': 2, 'success': true,
+        'data': {'total': 1, 'categories': [], 'items': [{
+          'code': 'dashi-ppt', 'skill_uuid': 'curated-dashi-ppt', 'name': 'dashi-ppt',
+          'latest_version': 'cached-version', 'bundle_url': 'packages/missing.zip',
+          'bundle_sha256': '0' * 64,
+        }]},
+      }));
+    }));
+    final client = CommunitySkillCatalog(dio: dio, offlineFallback: true);
+    expect((await client.fetch())['items'].single['latest_version'], 'cached-version');
+    offline = true;
+    final item = (await client.fetch())['items'].single;
+    final archive = await client.downloadBundle(item['skill_uuid']);
+    final parsed = parseCommunitySkillBundle({
+      'bytes': archive.bytes, 'sha256': archive.sha256,
+      'code': item['code'] as String, 'version': item['latest_version'] as String,
+    });
+    expect((parsed['files'] as Map).containsKey('SKILL.md'), isTrue);
+  });
+
   test('Xiaozhi seed is idempotent and preserves conversations and settings', () async {
     final dir = await Directory.systemTemp.createTemp('xiaozhi-');
     addTearDown(() => dir.delete(recursive: true));

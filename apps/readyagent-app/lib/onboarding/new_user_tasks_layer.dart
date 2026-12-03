@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
   bool _completionVisible = false;
   int? _step;
   bool _expanded = false;
+  Offset _taskPosition = const Offset(0, .88);
   bool _replaying = false;
   bool _interacting = false;
   bool _manual = false;
@@ -321,7 +323,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
           child: Stack(key: _stackKey, children: [
             Positioned.fill(child: widget.child),
             if (show && !guiding)
-              Positioned(right: 16, bottom: 16, child: _taskCard(progress)),
+              Positioned.fill(child: _floatingTaskCard(progress)),
             if (guiding)
               Positioned.fill(child: LayoutBuilder(builder: (context, bounds) {
                 final complete = !_replaying && progress.steps[_step!];
@@ -517,14 +519,43 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                   ]))),
           radius: 24);
 
+  Widget _floatingTaskCard(NewUserTasksState progress) => Padding(
+      padding: const EdgeInsets.all(12),
+      child: LayoutBuilder(builder: (context, bounds) {
+        return Align(
+          alignment: FractionalOffset(_taskPosition.dx, _taskPosition.dy),
+          child: Builder(builder: (cardContext) {
+            return MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: GestureDetector(
+                key: const ValueKey('floating-new-user-tasks'),
+                dragStartBehavior: DragStartBehavior.down,
+                onPanUpdate: (drag) {
+                  final size = cardContext.size!;
+                  final dx = bounds.maxWidth - size.width;
+                  final dy = bounds.maxHeight - size.height;
+                  setState(() => _taskPosition = Offset(
+                    dx > 0 ? (_taskPosition.dx + drag.delta.dx / dx).clamp(0.0, 1.0) : _taskPosition.dx,
+                    dy > 0 ? (_taskPosition.dy + drag.delta.dy / dy).clamp(0.0, 1.0) : _taskPosition.dy,
+                  ));
+                },
+                child: _taskCard(progress),
+              ),
+            );
+          }),
+        );
+      }));
+
   Widget _taskCard(NewUserTasksState progress) {
     final done = progress.completed == 4;
-    final width = math.min(410.0, MediaQuery.sizeOf(context).width - 32);
+    const width = 310.0;
     if (_expanded && !done) {
       return SizedBox(
           width: width,
-          child: _surface(Padding(
-              padding: const EdgeInsets.all(18),
+          child: _surface(SingleChildScrollView(
+            primary: false,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
               child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -561,69 +592,35 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                           padding: EdgeInsets.only(top: 12),
                           child: Text('进度暂未保存，本次会话仍可继续',
                               style: TextStyle(fontSize: 12, color: _muted))),
-                  ]))));
+                  ])))));
     }
     final scheme = Theme.of(context).colorScheme;
-    final nextStep = progress.nextStep;
-    final description = done
-        ? '开发工具与模型服务已就绪'
-        : '${nextStep == 3 ? '最后一步' : '下一步'}：${_titles[nextStep]}';
-    return SizedBox(
-        width: width,
-        child: _surface(Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              if (done)
-                const Icon(CupertinoIcons.checkmark_circle_fill,
-                    color: _green, size: 42)
-              else
-                _progressRing(progress.completed),
-              const SizedBox(width: 14),
-              Expanded(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text(done ? '新手任务已完成' : '新手任务',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Text(description,
-                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-                    if (ref.read(newUserTasksProvider.notifier).persistenceFailed)
-                      const Text('进度暂未保存到本机', style: TextStyle(fontSize: 12)),
-                  ])),
-              if (!done) ...[
-                const SizedBox(width: 12),
-                Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Tooltip(
-                          message: _step != null ? '退出引导' : '查看任务',
-                          child: TextButton(
-                              onPressed: _step != null
-                                  ? _exit
-                                  : () => setState(() => _expanded = true),
-                              style: TextButton.styleFrom(
-                                  foregroundColor: scheme.onSurfaceVariant.withValues(alpha: .75),
-                                  minimumSize: const Size(0, 22),
-                                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                Text(_step != null ? '退出引导' : '详情',
-                                    style: const TextStyle(fontSize: 12)),
-                                const SizedBox(width: 4),
-                                const Icon(CupertinoIcons.chevron_up, size: 12),
-                              ]))),
-                      const SizedBox(height: 8),
-                      FilledButton(
-                          style: _buttonStyle().copyWith(
-                              backgroundColor: WidgetStatePropertyAll(scheme.primary)),
-                          onPressed: () => _start(),
-                          child: const Text('继续')),
-                    ]),
-              ],
-            ]))));
+    final exit = _step != null;
+    return _surface(
+        Tooltip(
+          message: done ? '已完成全部任务' : exit ? '退出引导' : '查看任务，拖动可移动',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            mouseCursor: SystemMouseCursors.grab,
+            onTap: done ? null : exit ? _exit : () => setState(() => _expanded = true),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(done ? CupertinoIcons.check_mark_circled_solid : Icons.checklist_rounded,
+                    size: 16, color: done ? _green : scheme.primary),
+                const SizedBox(width: 6),
+                Text(done ? '新手任务已完成' : '新手任务',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                if (!done) ...[
+                  const SizedBox(width: 6),
+                  Text('${progress.completed}/4',
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+        radius: 20);
   }
 
   Widget _taskRow(NewUserTasksState progress, int index) {

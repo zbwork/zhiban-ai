@@ -26,37 +26,38 @@ import 'package:readyagent_client/pages/model_service/providers/model_service_pr
 import 'local_coding_api_settings_test.dart' show FakeFactory, FakeSession;
 
 void main() {
-  testWidgets('Claude 官方账号缺少宿主时只修复运行组件', (tester) async {
-    var hostMissing = true;
-    final service = _FakeOperations(inspect: () async => _snapshot(
-      authorized: false, registrationAvailable: false,
-      supportedMethods: const {'install.execute', 'operation.get'}, missingClaudeHost: hostMissing,
-    ));
-    service.startInstallResponse = _operation(
-      target: LocalCodingTarget.claudeDesktop,
-      kind: LocalCodingOperationKind.install,
-      state: LocalCodingOperationState.running, stage: 'downloading',
-    );
-    service.pollResponse = _operation(
-      target: LocalCodingTarget.claudeDesktop,
-      kind: LocalCodingOperationKind.install,
-      state: LocalCodingOperationState.succeeded, stage: 'detecting',
-    );
-    await _pumpPage(tester, service);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('修复组件'));
-    await tester.pump();
-    await tester.pump();
-    hostMissing = false;
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    expect(find.text('修复组件'), findsNothing);
-    expect(service.installedComponents, ['claude_desktop:claude_code_host']);
-    expect(service.registerCalls, 0);
-    expect(service.switchedTargets, isEmpty);
-    expect(service.verifiedTargets, isEmpty);
-    expect(find.text('写入 ReadyAgent 配置'), findsNothing);
-  });
+  for (final host in [LocalCodingComponentState.missing, LocalCodingComponentState.stale]) {
+    testWidgets('进页检测到 Claude 宿主 ${host.name} 时自动补装且不切换账号', (tester) async {
+      late final _FakeOperations service;
+      service = _FakeOperations(inspect: () async => _snapshot(
+        authorized: false, registrationAvailable: false,
+        supportedMethods: const {'install.execute', 'operation.get'},
+        claudeHost: service.installedComponents.isEmpty ? host : null,
+      ));
+      service.startInstallResponse = _operation(
+        target: LocalCodingTarget.claudeDesktop,
+        kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.running, stage: 'downloading',
+      );
+      service.pollResponse = _operation(
+        target: LocalCodingTarget.claudeDesktop,
+        kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.succeeded, stage: 'detecting',
+      );
+      await _pumpPage(tester, service);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('修复组件'), findsNothing);
+      expect(service.installedComponents, ['claude_desktop:claude_code_host']);
+      expect(service.registerCalls, 0);
+      expect(service.switchedTargets, isEmpty);
+      expect(service.verifiedTargets, isEmpty);
+      expect(find.text('写入 ReadyAgent 配置'), findsNothing);
+    });
+  }
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final missing in [LocalCodingTarget.codexDesktop, LocalCodingTarget.claudeCli]) {
     test('员工使用时自动恢复 ${missing.id}，并发操作等待一次安装', () async {
@@ -2492,7 +2493,7 @@ Future<void> _pumpPage(
 LocalCodingToolsSnapshot _snapshot({
   required bool authorized,
   bool registrationAvailable = true,
-  bool missingClaudeHost = false,
+  LocalCodingComponentState? claudeHost,
   WorkBuddyStatus? workBuddy,
   LocalCodingTarget? policyConflictTarget,
   LocalCodingToolUiState toolUiState =
@@ -2558,9 +2559,9 @@ LocalCodingToolsSnapshot _snapshot({
           target: target,
           generation: 1,
           uiState: stateOf(target),
-          components: target == LocalCodingTarget.claudeDesktop && missingClaudeHost
-              ? const [LocalCodingComponent(id: LocalCodingComponent.claudeCodeHost,
-                  state: LocalCodingComponentState.missing)]
+          components: target == LocalCodingTarget.claudeDesktop && claudeHost != null
+              ? [LocalCodingComponent(id: LocalCodingComponent.claudeCodeHost,
+                  state: claudeHost, version: '2.1.260')]
               : const [],
           installedVersion: stateOf(target) ==
                   LocalCodingToolUiState.notInstalled

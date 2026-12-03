@@ -10,6 +10,7 @@ export type TurnOutcome =
   | { kind: 'died'; detail: string; reason?: string };
 
 export interface DesktopTurn {
+  officialCodex?: boolean;
   cliModel?: string;
   claudeRoute?: { baseURL: string; apiKey: string };
   task: LocalTask;

@@ -4,12 +4,21 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:readyagent_client/pages/local_workspace/services/desktop_skill_handoff.dart';
 import 'package:readyagent_client/pages/local_workspace/services/community_skill_catalog.dart';
 import 'package:readyagent_client/pages/local_workspace/services/community_skill_installer.dart';
 import 'package:readyagent_client/pages/skills/widgets/skill_card.dart';
 
 import 'skill_gallery_actions_test.dart' show exampleSkill;
+
+class _TestDocuments extends PathProviderPlatform {
+  _TestDocuments(this.path);
+  final String path;
+
+  @override
+  Future<String> getApplicationDocumentsPath() async => path;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +27,12 @@ void main() {
       () async {
     final root = await Directory.systemTemp.createTemp('codex-handoff-test-');
     addTearDown(() => root.delete(recursive: true));
+    final previousProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestDocuments(root.path);
+    addTearDown(() => PathProviderPlatform.instance = previousProvider);
+    final oldOutput = File('${root.path}/zhiban/generated.pptx');
+    oldOutput.parent.createSync();
+    oldOutput.writeAsStringSync('old project');
     final catalog = CommunitySkillCatalog.bundled();
     final data = await catalog.fetch();
     final skill = Map<String, dynamic>.from((data['items'] as List)
@@ -31,7 +46,6 @@ void main() {
     })['files'] as Map<String, Uint8List>;
     final launched = <Uri>[];
     final service = DesktopSkillHandoff(
-        root: root.path,
         catalog: catalog,
         launcher: (uri) async {
           // No launch until the entire package has been written.
@@ -50,7 +64,8 @@ void main() {
     File('$first/generated.pptx').writeAsStringSync('keep output');
     final second = await service.open(skill, prompt);
     expect(first, second);
-    expect(first, root.resolveSymbolicLinksSync());
+    expect(first,
+        Directory('${root.path}/ReadyAgent').resolveSymbolicLinksSync());
     expect(File('$first/generated.pptx').readAsStringSync(), 'keep output');
     expect(File('$first/prompt.txt').readAsStringSync(), prompt);
     for (final uri in launched) {
@@ -67,12 +82,12 @@ void main() {
     await expectLater(service.open({...skill, 'code': '../escape'}, prompt),
         throwsStateError);
     expect(launched, hasLength(2));
-    expect(root.listSync().whereType<Directory>(), hasLength(1));
+    expect(Directory(first).listSync().whereType<Directory>(), hasLength(1));
 
     final another = Map<String, dynamic>.from((data['items'] as List)
         .firstWhere((s) => s['code'] == 'ppt-master') as Map);
     final otherService = DesktopSkillHandoff(
-        root: root.path, catalog: catalog, launcher: (_) async => true);
+        catalog: catalog, launcher: (_) async => true);
     expect(await otherService.open(another, '新提示词'), first);
     expect(
         File('$first/.agents/skills/ppt-master/SKILL.md').existsSync(), isTrue);
@@ -91,7 +106,6 @@ void main() {
     expect(File('$first/generated.pptx').readAsStringSync(), 'keep output');
     expect(Directory('$first/.agents/skills').listSync(), hasLength(2));
     final claude = DesktopSkillHandoff(
-        root: root.path,
         catalog: catalog,
         target: SkillHandoffTarget.claudeCode,
         launcher: (uri) async {
@@ -101,10 +115,11 @@ void main() {
     expect(await claude.open(skill, prompt), first);
     expect(File('$first/.claude/skills/huashu-design/SKILL.md').existsSync(),
         isTrue);
+    expect(oldOutput.readAsStringSync(), 'old project');
     expect(File('$first/.agents/skills/huashu-design/SKILL.md').existsSync(),
         isTrue);
     expect(File('$first/generated.pptx').readAsStringSync(), 'keep output');
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
       'missing Codex reports failure and retains a recoverable skill and prompt',

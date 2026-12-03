@@ -1,3 +1,4 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:nexwork/onboarding/usage_guide_button.dart';
 import 'package:flutter/material.dart';
@@ -111,7 +112,7 @@ void main() {
       VoidCallback? onInstall,
       VoidCallback? onClaude,
       ValueChanged<String?>? onSelect,
-      VoidCallback? onOther}) async {
+      VoidCallback? onOther, Widget? chat}) async {
     await tester.binding.setSurfaceSize(const Size(1100, 760));
     final container = ProviderContainer(
         overrides: [modelServiceStoreProvider.overrideWithValue(EmptyStore())]);
@@ -142,7 +143,7 @@ void main() {
                 id: 'bee.login', child: Text('使用蜂桥账号登录'))),
             GoRoute(
                 path: RoutePaths.chat,
-                builder: (context, state) => const Text('聊天页')),
+                builder: (context, state) => chat ?? const Text('聊天页')),
             GoRoute(
                 path: RoutePaths.localCodingTools,
                 builder: (context, state) => Align(
@@ -220,6 +221,53 @@ void main() {
     expect(find.text('2/4'), findsWidgets);
   });
 
+  Future<void> openGuide(WidgetTester tester) async {
+    await tester.tap(find.text('新手任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('去配置'));
+  }
+
+  testWidgets('任务入口可拖动，默认避开聊天输入和工具按钮，缩窗后仍可展开',
+      (tester) async {
+    var actions = 0;
+    await mount(tester, chat: Align(
+      alignment: Alignment.bottomRight,
+      child: Row(children: [
+        IconButton(icon: const Icon(Icons.attach_file), onPressed: () => actions++),
+        const Expanded(child: TextField()),
+        IconButton(icon: const Icon(Icons.send), onPressed: () => actions++),
+      ]),
+    ));
+    final card = find.byKey(const ValueKey('floating-new-user-tasks'));
+    final initial = tester.getRect(card);
+    expect(initial.width, lessThan(160));
+    expect(initial.right, lessThan(180));
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '输入测试');
+    await tester.tap(find.byIcon(Icons.attach_file));
+    await tester.tap(find.byIcon(Icons.send));
+    expect(actions, 2);
+    final mouse = await tester.startGesture(tester.getCenter(card), kind: PointerDeviceKind.mouse);
+    await mouse.moveBy(const Offset(340, -180));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    final moved = tester.getRect(card);
+    expect(moved.left, greaterThan(initial.left + 250));
+    expect(moved.top, lessThan(initial.top - 100));
+    expect(find.text('去配置'), findsNothing);
+    await tester.binding.setSurfaceSize(const Size(900, 620));
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(card);
+    expect(panel.right, lessThanOrEqualTo(900));
+    expect(panel.bottom, lessThanOrEqualTo(620));
+    expect(find.text('去配置'), findsOneWidget);
+    await tester.tap(find.text('收起'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(card).width, lessThan(160));
+  });
+
   for (final completed in [false, true]) {
     testWidgets('使用引导可重看四步，保留记录，已完成=$completed', (tester) async {
       if (completed) { SharedPreferences.setMockInitialValues({newUserTasksStorageKey: [
@@ -270,7 +318,7 @@ void main() {
     var others = 0;
     final setup = await mount(tester, onOther: () => others++);
     expect(find.text('新手任务'), findsOneWidget);
-    await tester.tap(find.text('继续'));
+    await openGuide(tester);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('退出引导'), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(900, 620));
@@ -302,21 +350,20 @@ void main() {
         .read(newUserTasksProvider.notifier)
         .record('install.codex', true);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继续'));
+    await openGuide(tester);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('退出引导'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('查看任务'));
+    await tester.tap(find.text('新手任务'));
     await tester.pumpAndSettle();
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('进度自动保存，可随时收起'), findsNothing);
     await tester.tap(find.text('收起'));
     await tester.pumpAndSettle();
-    expect(find.text('继续'), findsOneWidget);
+    expect(find.text('新手任务'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('详情'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byTooltip('收起新手任务'), findsNothing);
     expect(setup.container.read(newUserTasksProvider).value!.evidence['install.codex'], isTrue);
 
@@ -327,7 +374,7 @@ void main() {
     final setup = await mount(tester, onClaude: () => claudeClicks++);
     setup.router.go(RoutePaths.localCodingTools);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继续'));
+    await openGuide(tester);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('待安装'), findsNWidgets(2));
     await tester.tap(find.text('安装 Claude'));
@@ -349,7 +396,7 @@ void main() {
       }
       setup.router.go(RoutePaths.localCodingTools);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('继续'));
+      await openGuide(tester);
       await tester.pump(const Duration(milliseconds: 400));
       await tester
           .tap(find.text('${vendor == 'codex' ? 'Codex' : 'Claude'} 官方账号'));
@@ -402,7 +449,7 @@ void main() {
       setup.router.go(RoutePaths.localCodingTools);
       await tester.pumpAndSettle();
       expect(find.text('新手任务已完成'), findsNothing);
-      expect(find.text('继续'), findsNothing);
+      expect(find.text('新手任务'), findsNothing);
     });
   }
 }

@@ -1216,7 +1216,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                 ),
                                 runtimeControls: LocalChatModelControl(
                                   modelPicker: EmployeeChatModelPicker(
-                                    load: c.loadEmployeeModels,
+                                    prepareOnOpen: c.ensureTools,
                                     key: ValueKey(_modelKey(e)),
                                     engine: _modelKey(e).$2,
                                     choice: _chatModels[_modelKey(e)],

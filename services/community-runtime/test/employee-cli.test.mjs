@@ -137,6 +137,56 @@ test('bridge-installed Windows CLIs resolve to their retained executables', () =
   assert.equal(managedWindowsExecutable(bin, 'claude', shim(claude) + 'extra command'), undefined);
 });
 
+test('a missing Codex transcript recovers from local history only before the turn starts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'employee-resume-'));
+  const saved = Object.fromEntries(['PATH', 'APPDATA', 'HOME', 'USERPROFILE', 'READYAGENT_LOCAL_BRIDGE']
+    .map(key => [key, process.env[key]]));
+  const old = 'aaaaaaaa-0000-4000-8000-000000000000';
+  const next = 'bbbbbbbb-0000-4000-8000-000000000000';
+  try {
+    Object.assign(process.env, { PATH: dir, HOME: dir, USERPROFILE: dir, APPDATA: dir,
+      READYAGENT_LOCAL_BRIDGE: join(dir, 'absent.exe') });
+    const pkg = join(dir, 'npm/node_modules/@openai/codex');
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, 'package.json'), '{"bin":{"codex":"codex.cjs"}}');
+    const fixture = `#!${process.execPath}
+const fs = require('node:fs');
+if (process.argv.includes('--version')) { console.log('codex-cli 1.0'); process.exit(0); }
+const emit = e => console.log(JSON.stringify(e));
+const text = fs.readFileSync(0, 'utf8');
+fs.appendFileSync('attempts', JSON.stringify(text)+'\\n');
+if (process.argv.includes('resume')) {
+  if (text.includes('already started')) emit({type:'turn.started'});
+  console.error('thread/resume failed: no rollout found for thread id ${old}'); process.exit(1);
+}
+emit({type:'thread.started',thread_id:'${next}'});
+emit({type:'item.completed',item:{type:'agent_message',text:'ok'}});
+emit({type:'turn.completed'});`;
+    await writeFile(process.platform === 'win32' ? join(pkg, 'codex.cjs') : join(dir, 'codex'),
+      fixture, { mode: 0o700 });
+    for (const started of [false, true]) {
+      const root = join(dir, started ? 'started' : 'rejected');
+      await mkdir(root);
+      const binding = join(root, 'session.json');
+      await writeFile(binding, JSON.stringify({ vendor: 'codex', id: old }));
+      const engine = new EmployeeCliEngine(root, 'http://127.0.0.1:12345');
+      const outcome = await engine.run({ task: { run: 'run', messageId: 'msg', engine: 'codex',
+        message: started ? 'already started' : 'resume' }, history: 'previous conversation',
+        persona: '', credential: 'fixture-token', signal: new AbortController().signal });
+      const attempts = (await readFile(join(root, 'cwd/attempts'), 'utf8')).trim().split('\n');
+      assert.equal(attempts.length, started ? 1 : 2);
+      if (!started) assert.match(attempts[1], /previous conversation/);
+      assert.equal(outcome.kind, started ? 'died' : 'completed');
+      assert.equal(JSON.parse(await readFile(binding)).id, started ? old : next);
+    }
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('official checks guide signed-out users and managed checks need only a runnable CLI', {
   skip: process.platform === 'win32',
 }, async () => {

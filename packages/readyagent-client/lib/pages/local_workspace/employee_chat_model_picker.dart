@@ -10,11 +10,13 @@ class EmployeeChatModelPicker extends StatefulWidget {
       required this.choice,
       required this.enabled,
       required this.onChanged,
+      this.prepareOnOpen,
       this.load = EmployeeModelCatalog.load});
   final String engine;
   final EmployeeModelChoice? choice;
   final bool enabled;
   final ValueChanged<EmployeeModelChoice?> onChanged;
+  final Future<void> Function(String)? prepareOnOpen;
   final Future<EmployeeModelCatalog> Function(String) load;
 
   @override
@@ -25,7 +27,7 @@ class EmployeeChatModelPicker extends StatefulWidget {
 class _EmployeeChatModelPickerState extends State<EmployeeChatModelPicker> {
   EmployeeModelCatalog? _catalog;
   String? _error;
-  bool _loading = false;
+  int _request = 0;
 
   @override
   void initState() {
@@ -33,29 +35,28 @@ class _EmployeeChatModelPickerState extends State<EmployeeChatModelPicker> {
     _load();
   }
 
-  Future<void> _load() async {
-    if (_loading) return;
-    _loading = true;
+  Future<void> _load({bool opened = false}) async {
+    final request = ++_request;
     setState(() {
       _error = null;
     });
     try {
+      if (opened) await widget.prepareOnOpen?.call(widget.engine);
+      if (!mounted || request != _request) return;
       final catalog = await widget.load(widget.engine);
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() => _catalog = catalog);
         final choice = widget.choice;
         if (choice != null && !catalog.contains(choice)) widget.onChanged(null);
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _catalog = null;
           _error =
               error is LocalModelException ? error.message : '读取模型失败，重新打开可重试';
         });
       }
-    } finally {
-      _loading = false;
     }
   }
 
@@ -71,7 +72,7 @@ class _EmployeeChatModelPickerState extends State<EmployeeChatModelPicker> {
             : null;
     final defaultLabel = catalog?.models[defaultId] ?? defaultId ?? '默认模型';
     return MenuAnchor(
-      onOpen: _load,
+      onOpen: () => _load(opened: true),
       menuChildren: [
         if (defaultId == null || !catalog!.models.containsKey(defaultId))
           MenuItemButton(

@@ -119,6 +119,7 @@ class CommunityRuntime {
     required String messageId,
     required String engine,
     String? cliModel,
+    bool officialCodex = false,
     ({String baseUrl, String apiKey})? claudeRoute,
     String? workspace,
     String permissionMode = 'full',
@@ -278,6 +279,7 @@ class CommunityRuntime {
             }
         ],
         'model': cliModel ?? engine,
+        if (officialCodex) 'officialCodex': true,
         if (cliModel != null) 'cliModel': cliModel,
         if (claudeRoute != null) 'claudeRoute': {'baseURL': claudeRoute.baseUrl, 'apiKey': claudeRoute.apiKey},
         'message': message,

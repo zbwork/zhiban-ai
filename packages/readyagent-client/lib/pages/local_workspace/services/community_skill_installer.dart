@@ -116,7 +116,7 @@ Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
     throw StateError('本地技能包缺失，请重新安装');
   }
   final canonical = Directory(root).resolveSymbolicLinksSync();
-  if (canonical != Directory(root).absolute.path) {
+  if (canonical != _nativeAbsolutePath(Directory(root))) {
     throw StateError('技能目录不能包含链接');
   }
   final out = <String, Uint8List>{};
@@ -131,7 +131,7 @@ Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
     final file = File('$root/$name');
     if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
             FileSystemEntityType.file ||
-        file.resolveSymbolicLinksSync() != file.absolute.path ||
+        !isDirectSkillFile(file) ||
         file.lengthSync() > 100 * 1024 * 1024 - total) {
       throw StateError('本地技能文件异常');
     }
@@ -144,6 +144,15 @@ Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
   }
   return out;
 }
+
+// Dart preserves forward slashes in absolute.path on Windows, whereas
+// resolveSymbolicLinksSync returns native separators. Still reject link targets.
+String _nativeAbsolutePath(FileSystemEntity entity) => Platform.isWindows
+    ? entity.absolute.path.replaceAll('/', Platform.pathSeparator)
+    : entity.absolute.path;
+
+bool isDirectSkillFile(File file) =>
+    file.resolveSymbolicLinksSync() == _nativeAbsolutePath(file);
 
 void _prepareSkillFiles(Map<String, dynamic> input) {
   final target = input['target'] as String;

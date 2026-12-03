@@ -1031,7 +1031,23 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   bool _switchedToReadyAgent(LocalCodingTarget target) =>
       state.value?.snapshot.configurations[target]?.switchedToReadyAgent ?? false;
 
-  /// 行级「一键修复 · 缺少运行组件」:只预置 Claude 桌面端的运行组件。
+  /// An independent CLI can be healthy while Desktop's version-pinned host is missing.
+  Future<Object?> restoreDetectedHost() async {
+    const target = LocalCodingTarget.claudeDesktop;
+    final snapshot = state.value?.snapshot;
+    final tool = snapshot?.tools[target];
+    final config = snapshot?.configurations[target];
+    if (snapshot == null || !snapshot.canInstall || tool == null ||
+        tool.installedVersion.isEmpty || !tool.componentNeedsProvisioning ||
+        !const {LocalCodingToolUiState.installedUnmanaged, LocalCodingToolUiState.ready,
+          LocalCodingToolUiState.configuredUnverified}.contains(tool.uiState) ||
+        config == null || config.pathUnsafe || config.policyConflict) {
+      return null;
+    }
+    return installComponent(target);
+  }
+
+  /// 仅预置桌面端要求的运行组件，进页自动修复与手动重试共用。
   Future<Object?> installComponent(LocalCodingTarget target) {
     return _runBatch(
       LocalCodingBatchKind.install,

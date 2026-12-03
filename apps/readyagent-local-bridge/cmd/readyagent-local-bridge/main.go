@@ -106,6 +106,22 @@ func main() {
 		_, _ = fmt.Fprintln(os.Stderr, "bridge initialization failed")
 		os.Exit(1)
 	}
+	if len(arguments) == 1 && arguments[0] == "resolve-codex-model-catalog-cli" {
+		desktop, err := detector.ResolveCurrentInstallation(context.Background(), detect.TargetCodexDesktop)
+		if err != nil || runtime.GOOS != "windows" {
+			os.Exit(1)
+		}
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			os.Exit(1)
+		}
+		path, ok := detect.CodexCatalogRuntime(desktop.RealPath, cache)
+		if !ok {
+			os.Exit(1)
+		}
+		fmt.Println(path)
+		return
+	}
 	platformCredentials, err := credential.NewManager(credential.ManagerConfig{
 		Store:     credential.NewSystemCredentialStore(),
 		Endpoints: credentialEndpoints(testClientAPIBaseURL, prodClientAPIBaseURL),

@@ -3,7 +3,7 @@ import { desktopEnvironment, desktopShell, persistenceDenyPaths } from './platfo
 import { declareDeliverables, deliveryDeclaration, existingDeliveryIssues, inspectArtifact, writtenDeliveryIssues } from './deliverables.js';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
-import { open, realpath } from 'node:fs/promises';
+import { mkdir, open, realpath } from 'node:fs/promises';
 import { existsSync, constants } from 'node:fs';
 import { z } from 'zod';
 import { type ArtifactStore, type ArtifactOwner, validateRelativePath } from './artifacts.js';
@@ -208,6 +208,9 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
           const child = relative(workspace, path);
           return !isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep);
         }) : [];
+        // AppContainer needs an existing object to deny outside the writable
+        // workspace. On first use no optional component has created it yet.
+        if (windows && home) await mkdir(componentStaging, { recursive: true, mode: 0o700 });
         const argv = confineDesktop(desktopShell(command), {
           windowsStandaloneShell: standalone,
           readOnly: [...dependencies, ...(run.config.skillsDir ? [run.config.skillsDir] : []), ...(opts.bundledSkillsRoot ? [opts.bundledSkillsRoot] : [])], readWrite: roots,

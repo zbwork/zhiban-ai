@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:readyagent_client/config/client_assets.dart';
@@ -121,7 +123,21 @@ class CommunitySkillCatalog {
       if (!_offlineFallback) rethrow;
       try {
         final raw = (await SharedPreferences.getInstance()).getString(_key);
-        if (raw != null) return _parse(jsonDecode(raw));
+        if (raw != null) {
+          final cached = await _parse(jsonDecode(raw));
+          // The remote catalogue and its download links can disappear together.
+          // Prefer the complete shipped release of a known skill offline; keep
+          // cache-only entries and their original download metadata.
+          final shipped = await CommunitySkillCatalog.bundled().fetch();
+          final byId = {for (final item in shipped['items']) item['skill_uuid']: item};
+          for (final item in cached['items']) {
+            final local = byId[item['skill_uuid']];
+            if (local == null || local['code'] != item['code']) continue;
+            item.addAll(local);
+            _bundles[item['skill_uuid'] as String] = Map<String, dynamic>.from(item);
+          }
+          return cached;
+        }
       } catch (_) {}
       return _bundled();
     }
@@ -131,7 +147,7 @@ class CommunitySkillCatalog {
     final response = await _dio.get(CommunityResources.resolve(
         _dio.options.baseUrl, 'catalog/v1/skills.json'));
     final envelope = response.data;
-    final data = _parse(envelope);
+    final data = await _parse(envelope);
     try {
       await (await SharedPreferences.getInstance())
           .setString(_key, jsonEncode(envelope));
@@ -139,7 +155,27 @@ class CommunitySkillCatalog {
     return data;
   }
 
-  Map<String, dynamic> _parse(dynamic envelope) {
+  Future<String> _iconUrl(String icon) async {
+    final base = CommunityResources.origin(_dio.options.baseUrl);
+    final url = CommunityResources.resolve(_dio.options.baseUrl, icon);
+    final uri = Uri.parse(url);
+    final prefix = '${base.path}assets/skills/';
+    if (uri.origin != base.origin || !uri.path.startsWith(prefix)) return url;
+    final match = RegExp(r'^([a-f0-9]{64})/(skill-[a-z0-9-]+\.png)$')
+        .firstMatch(uri.path.substring(prefix.length));
+    if (match == null) return url;
+    final asset = 'assets/images/${match[2]}';
+    try {
+      final data = await rootBundle.load(ClientAssets.path(asset));
+      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      if (sha256.convert(bytes).toString() == match[1]) return 'asset://$asset';
+    } on FlutterError {
+      // New icons may only be available from the published catalogue.
+    }
+    return url;
+  }
+
+  Future<Map<String, dynamic>> _parse(dynamic envelope) async {
     if (envelope is! Map ||
         envelope['format_version'] != 1 ||
         envelope['collection_version'] != 2 ||
@@ -154,6 +190,7 @@ class CommunitySkillCatalog {
       throw const FormatException('技能目录不完整');
     }
     final codes = <String>{};
+    final items = <Map<String, dynamic>>[];
     for (final raw in data['items'] as List) {
       if (raw is! Map ||
           raw['code'] is! String ||
@@ -175,11 +212,11 @@ class CommunitySkillCatalog {
           throw const FormatException('技能目录字段无效');
         }
       }
-      final icon = raw['icon_url'] as String? ?? '';
-      if (icon.isNotEmpty) {
-        raw['icon_url'] =
-            CommunityResources.resolve(_dio.options.baseUrl, icon);
-      }
+      // Keep the cached publication intact so future builds can resolve it again.
+      final item = Map<String, dynamic>.from(raw);
+      final icon = item['icon_url'] as String? ?? '';
+      if (icon.isNotEmpty) item['icon_url'] = await _iconUrl(icon);
+      items.add(item);
       for (final field in ['category_id', 'sort_order', 'install_count']) {
         if (raw[field] != null && raw[field] is! int) {
           throw const FormatException('技能目录数字字段无效');
@@ -195,6 +232,7 @@ class CommunitySkillCatalog {
         throw const FormatException('技能分类无效');
       }
     }
+    data['items'] = items;
     _bundles.clear();
     for (final raw in data['items'] as List) {
       _bundles[raw['skill_uuid'] as String] =

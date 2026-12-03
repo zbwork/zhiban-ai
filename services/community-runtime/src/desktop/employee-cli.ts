@@ -14,6 +14,10 @@ type Vendor = 'codex' | 'claude';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const runFile = promisify(execFile);
+function windowsBridge() {
+  return process.env.READYAGENT_LOCAL_BRIDGE ||
+    join(dirname(process.execPath), '..', '..', 'readyagent-local-bridge.exe');
+}
 
 // Finder and Windows app aliases may put a private desktop executable on
 // PATH. Only accept independent CLIs, including when reached via a symlink.
@@ -32,10 +36,8 @@ export async function launcher(vendor: Vendor): Promise<string[]> {
   if (windows) {
     // Use the same shim parser and source classification as the tool page.
     // Spawn the versioned executable directly; the prompt remains on stdin.
-    const bridge = process.env.READYAGENT_LOCAL_BRIDGE ||
-      join(dirname(process.execPath), '..', '..', 'readyagent-local-bridge.exe');
     try {
-      const { stdout } = await runFile(bridge, ['resolve-employee-cli', vendor], {
+      const { stdout } = await runFile(windowsBridge(), ['resolve-employee-cli', vendor], {
         windowsHide: true, timeout: 5000, encoding: 'utf8',
       });
       const target = stdout.trimEnd();
@@ -135,7 +137,7 @@ export function managedWindowsExecutable(bin: string, vendor: Vendor, shim: stri
 export async function employeeCliReadiness(vendor: Vendor, official: boolean) {
   let argv: string[];
   try {
-    argv = await launcher(vendor);
+    argv = official ? (await officialLauncher(vendor)).argv : await launcher(vendor);
     if (!official) return { status: 'ready' };
   } catch (error) {
     if (error instanceof LocalError) return { status: 'missing' };
@@ -160,6 +162,13 @@ export async function employeeCliReadiness(vendor: Vendor, official: boolean) {
     needsLogin = /not logged in|not signed in/i.test(result.stderr + result.stdout);
   }
   if (!needsLogin) return { status: 'error' };
+  // A configured external provider authenticates its own requests. Codex's
+  // "login status" only reports its native credential store.
+  if (vendor === 'codex') {
+    const config = await codexConfig();
+    if (process.env.OPENAI_API_KEY || (typeof config?.model_provider === 'string' &&
+        config.model_provider !== 'openai')) return { status: 'ready' };
+  }
   // The desktop app may locate a CLI outside the interactive shell's PATH.
   const windows = process.platform === 'win32';
   const quoted = argv.map(arg => "'" + arg.replaceAll("'", windows ? "''" : "'\\''") + "'").join(' ');
@@ -170,25 +179,46 @@ function cliPath(executable: string) {
   return [dirname(executable), dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter);
 }
 
-async function codexDefaultModel(rows: { slug?: string; priority?: number; visibility?: string }[]) {
+async function codexConfig() {
   try {
     const file = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml');
     const config = parseToml(await readFile(file, 'utf8'));
     const profiles = config.profiles;
     const profile = typeof config.profile === 'string' && profiles && typeof profiles === 'object'
       ? Reflect.get(profiles, config.profile) : undefined;
-    const model = profile?.model ?? config.model;
-    if (typeof model === 'string' && model) return model;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined;
-  }
+    return { ...config, ...profile };
+  } catch { return undefined; }
+}
+
+async function codexDefaultModel(rows: { slug?: string; priority?: number; visibility?: string }[]) {
+  const model = (await codexConfig())?.model;
+  if (typeof model === 'string' && model) return model;
   return rows.filter(row => row.visibility === 'list' && typeof row.priority === 'number')
     .sort((a, b) => a.priority! - b.priority!)[0]?.slug;
 }
 
-// Ask the installed CLI for its model menu without starting an inference turn.
+// A desktop-only model can be rejected by an older standalone CLI even with
+// the same login. Use one resolver for catalogue, login check, and official turns.
+async function officialLauncher(vendor: Vendor) {
+  let argv = await launcher(vendor);
+  let source = 'cli';
+  if (vendor === 'codex' && process.platform === 'win32') {
+    try {
+      const { stdout } = await runFile(windowsBridge(), ['resolve-codex-model-catalog-cli'], {
+        windowsHide: true, timeout: 6000, encoding: 'utf8',
+      });
+      const desktop = stdout.trimEnd();
+      if (isAbsolute(desktop)) {
+        argv = [desktop];
+        source = 'desktop';
+      }
+    } catch { /* CLI-only installation, or the desktop runtime has not been extracted yet. */ }
+  }
+  return { argv, source };
+}
+
 export async function employeeCliModels(vendor: Vendor) {
-  const [executable, ...prefix] = await launcher(vendor);
+  const { argv: [executable, ...prefix], source } = await officialLauncher(vendor);
   const cwd = await mkdtemp(join(tmpdir(), 'readyagent-models-'));
   try {
     const args = vendor === 'codex' ? ['debug', 'models'] : [
@@ -232,7 +262,7 @@ export async function employeeCliModels(vendor: Vendor) {
           rows.find(row => row.value === applied)?.resolvedModel ?? applied;
       }
     }
-    return { models: Object.fromEntries(models), defaultModel };
+    return { models: Object.fromEntries(models), defaultModel, source };
   } finally {
     // Claude's Windows helpers can briefly retain the working directory
     // after the CLI has returned a valid catalog.
@@ -269,10 +299,11 @@ export class EmployeeCliEngine {
     await Promise.allSettled([...this.active.values()].map((run) => run.done));
   }
 
-  private async execute(turn: DesktopTurn, signal: AbortSignal): Promise<TurnOutcome> {
+  private async execute(turn: DesktopTurn, signal: AbortSignal, freshSession = false): Promise<TurnOutcome> {
     const vendor = turn.task.engine;
     if (vendor !== 'claude' && vendor !== 'codex') throw new LocalError('local.engine_unavailable');
-    const argv = await launcher(vendor);
+    const argv = turn.officialCodex && vendor === 'codex'
+      ? (await officialLauncher(vendor)).argv : await launcher(vendor);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     const binding = join(this.root, 'session.json');
     let previous: { vendor: string; id: string } | undefined;
@@ -282,7 +313,7 @@ export class EmployeeCliEngine {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
     if (previous && !uuid.test(previous.id)) throw new LocalError('员工会话记录损坏');
-    const session = previous?.vendor === vendor ? previous.id : undefined;
+    const session = !freshSession && previous?.vendor === vendor ? previous.id : undefined;
     // Stable launch directory across workspace changes; actual file operations
     // go through the broker with the workspace and approvals for THIS turn.
     const cwd = join(this.root, 'cwd');
@@ -353,7 +384,11 @@ export class EmployeeCliEngine {
           ];
     const prompt = [
       turn.persona,
-      '本轮在 ReadyAgent 授权的工作目录处理文件，使用 local MCP 工具；执行命令用 local_shell。文件完成后调用 publish_artifact 交付。',
+      'CLI 自身的启动目录和沙箱只用于运行引擎。用户选择的工作目录由 ReadyAgent 的 local MCP 工具管理，工具按本轮权限检查或请求批准。',
+      '需要交付文件时，先用 declare_deliverables 声明成品，再用 write_file 创建文件、edit_file 修改文件或 local_shell 运行生成器。用工作目录相对路径调用 publish_artifact 交付实际文件。若工具返回错误，报告具体操作和错误。',
+      ...(turn.skillsDir ? [
+        'read_skill_file 返回的 skill_dir 是只读技能源目录。生成器的输入、输出和临时文件放在工作目录；如生成器需要修改自身文件，先将所需资源复制到工作目录的独立子目录。在用户要求生成作品时继续调用相应工具，直到成品交付或收到实际阻碍。',
+      ] : []),
       !session && turn.history !== '[]' ? '该员工此前的对话记录（历史资料）：\n' + turn.history : '',
       '当前用户请求：\n' + (turn.prompt ?? turn.task.message),
     ]
@@ -394,6 +429,7 @@ export class EmployeeCliEngine {
     const emit = (event: ZapFrame['event'], data: Record<string, unknown>) =>
       turn.onFrame?.({ event, data: { message_id: turn.task.messageId, ...data } });
     let bound = false,
+      turnStarted = false,
       success = false,
       answer = '',
       diagnostic = '',
@@ -433,6 +469,7 @@ export class EmployeeCliEngine {
       for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
         if (!line.trim()) continue;
         const e = JSON.parse(line);
+        if (e.type === 'turn.started') turnStarted = true;
         const id =
           e.type === 'thread.started'
             ? e.thread_id
@@ -480,6 +517,13 @@ export class EmployeeCliEngine {
       const code = await closed;
       if (signal.aborted) return { kind: 'aborted' };
       if (!success || !bound || code !== 0) {
+        // A switched CODEX_HOME or a removed native transcript can leave a
+        // valid local chat pointing to a missing thread. Only retry a rejected
+        // resume before any work began, rebuilding context from local history.
+        if (vendor === 'codex' && session && !bound && !turnStarted && !answer && !tools.size &&
+            (diagnostic + '\n' + stderr).toLowerCase().includes('no rollout found for thread id ' + session.toLowerCase())) {
+          return this.execute(turn, signal, true);
+        }
         const reason = String(diagnostic || stderr.trim() || 'CLI 未返回完成事件')
           .replaceAll(turn.credential, '[已隐藏]')
           .replace(/sk-[\w-]{12,}/g, '[已隐藏]')

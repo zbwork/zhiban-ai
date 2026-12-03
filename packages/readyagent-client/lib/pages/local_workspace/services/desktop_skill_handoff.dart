@@ -8,7 +8,7 @@ import 'community_skill_catalog.dart';
 import 'community_skill_installer.dart';
 
 /// Opens an unsent desktop agent draft. It never starts a thread/run through an API.
-/// Both clients reuse the readyagent workspace with their project-scoped skills.
+/// Both clients reuse the ReadyAgent workspace with their project-scoped skills.
 enum SkillHandoffTarget {
   codex('Codex', '.agents'),
   claudeCode('Claude Code', '.claude');
@@ -44,7 +44,7 @@ class DesktopSkillHandoff {
       'version': skill['latest_version'] as String,
     });
     final base =
-        root ?? '${(await getApplicationDocumentsDirectory()).path}/readyagent';
+        root ?? '${(await getApplicationDocumentsDirectory()).path}/ReadyAgent';
     final workspace = await compute(_writeWorkspace, <String, Object>{
       'base': base,
       'code': skill['code'] as String,
@@ -104,7 +104,7 @@ String _writeWorkspace(Map<String, Object> input) {
         final file = File('${destination.path}/${e.key}');
         return FileSystemEntity.typeSync(file.path, followLinks: false) ==
                 FileSystemEntityType.file &&
-            file.resolveSymbolicLinksSync() == file.absolute.path &&
+            isDirectSkillFile(file) &&
             listEquals(file.readAsBytesSync(), e.value);
       });
   if (!unchanged) _replaceSkill(destination, files);

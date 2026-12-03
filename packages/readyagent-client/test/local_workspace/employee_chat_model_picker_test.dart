@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readyagent_client/pages/local_workspace/employee_chat_model_picker.dart';
@@ -9,6 +11,33 @@ import 'package:readyagent_client/pages/model_service/models/ai_provider_config.
 import 'package:readyagent_client/pages/model_service/services/model_catalog_loader.dart';
 
 void main() {
+  testWidgets('首次展示只读取模型，打开菜单才准备引擎', (tester) async {
+    final initial = Completer<EmployeeModelCatalog>();
+    final prepared = <String>[];
+    var reads = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: EmployeeChatModelPicker(
+        engine: 'codex', choice: null, enabled: true, onChanged: (_) {},
+        prepareOnOpen: (engine) async {
+          prepared.add(engine);
+        },
+        load: (_) async {
+          if (++reads == 1) return initial.future;
+          return const EmployeeModelCatalog('codex:cli', {'new': '新模型'}, 'new');
+        },
+      )),
+    ));
+    expect(reads, 1);
+    expect(prepared, isEmpty);
+    await tester.tap(find.text('默认模型'));
+    await tester.pumpAndSettle();
+    expect(prepared, ['codex']);
+    initial.complete(const EmployeeModelCatalog('codex:cli', {'old': '旧模型'}, 'old'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(MenuItemButton, '新模型'), findsOneWidget);
+    expect(find.text('旧模型'), findsNothing);
+  });
+
   test('requires the applied revision and a single matching enabled service',
       () {
     const provider = AiProviderConfig(
