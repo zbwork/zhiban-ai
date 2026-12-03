@@ -11,6 +11,8 @@ import 'package:nexwork/onboarding/new_user_tasks_layer.dart';
 import 'package:nexwork/onboarding/new_user_tasks_state.dart';
 import 'package:readyagent_client/onboarding/task_guide_target.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
+import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
+import 'package:readyagent_client/pages/model_service/widgets/provider_detail_panel.dart';
 import 'package:readyagent_client/pages/model_service/providers/model_service_providers.dart';
 import 'package:readyagent_client/pages/model_service/services/model_service_store.dart';
 import 'package:readyagent_client/routes/route_paths.dart';
@@ -18,6 +20,22 @@ import 'package:readyagent_client/routes/route_paths.dart';
 class EmptyStore extends ModelServiceStore {
   @override
   Future<List<AiProviderConfig>> loadProviders() async => [];
+}
+
+class ConnectedStore extends EmptyStore {
+  int reads = 0;
+  @override
+  Future<List<AiProviderConfig>> loadProviders() async => const [
+    AiProviderConfig(id: 'bee', name: 'BeeBridge', catalogId: 'beebridge',
+      baseUrl: 'https://api.beeaicloud.com/v1', enabled: true,
+      authorizedAccountId: 'account', authorizedKeyId: 12,
+      models: [AiModelConfig(id: 'model', modelId: 'model', displayName: 'Model')]),
+  ];
+  @override
+  Future<String?> getApiKey(String providerId) async {
+    reads++;
+    return 'fixture-key';
+  }
 }
 
 void main() {
@@ -112,10 +130,10 @@ void main() {
       VoidCallback? onInstall,
       VoidCallback? onClaude,
       ValueChanged<String?>? onSelect,
-      VoidCallback? onOther, Widget? chat}) async {
+      VoidCallback? onOther, Widget? chat, ModelServiceStore? store}) async {
     await tester.binding.setSurfaceSize(const Size(1100, 760));
     final container = ProviderContainer(
-        overrides: [modelServiceStoreProvider.overrideWithValue(EmptyStore())]);
+        overrides: [modelServiceStoreProvider.overrideWithValue(store ?? EmptyStore())]);
     final router = GoRouter(initialLocation: firstLaunch ? RoutePaths.localCodingTools : RoutePaths.chat, routes: [
       ShellRoute(
           builder: (context, state, child) => NewUserTasksLayer(
@@ -206,6 +224,22 @@ void main() {
     });
     return (container: container, router: router);
   }
+
+  testWidgets('已授权蜂桥在新手任务和详情页展示时不读取密钥，点击显示才读取', (tester) async {
+    final store = ConnectedStore();
+    final setup = await mount(tester, store: store, chat: Consumer(
+      builder: (_, ref, __) => ref.watch(modelProvidersProvider).value == null
+          ? const SizedBox()
+          : ProviderDetailPanel.existing(providerId: 'bee', onMaterialized: (_) {}),
+    ));
+    expect(setup.container.read(newUserTasksProvider).value!.evidence['service.bee'], true);
+    expect(find.text('已保存密钥'), findsOneWidget);
+    expect(store.reads, 0);
+    await tester.tap(find.byTooltip('显示密钥'));
+    await tester.pumpAndSettle();
+    expect(store.reads, 1);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'fixture-key');
+  });
 
   testWidgets('首次进入工具页即开始实际安装引导，完成后可进入模型服务', (tester) async {
     final setup = await mount(tester, firstLaunch: true);

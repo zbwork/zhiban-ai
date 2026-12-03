@@ -208,6 +208,25 @@ Release archive 会在 CocoaPods 嵌入 framework 之后执行 `macos/SparkleSig
 | Sparkle 签名工具 | Pods 自带 | 路径 `macos/Pods/Sparkle/bin/sign_update` |
 | EdDSA 私钥 | macOS Keychain | 名为 "Private key for signing Sparkle updates"，见下方迁移说明 |
 
+### 社区版 GitHub Release 自动更新
+
+从包含更新入口的首个社区版起，桌面侧栏会检查 GitHub 最新正式 Release，按本机架构下载更新。已发布的 1.0.5 用户需要先手动安装一次。客户端按 pubspec 的整数构建号判断是否升级，每个新版都应递增构建号。
+
+在对应发布版本的 `apps/readyagent-app` 目录执行以下命令。请传入完成最终签名和公证的 DMG，Windows 则传入最终生成的 EXE。文件名中的版本需与本次构建的 pubspec 一致。
+
+```sh
+node scripts/community_update_feed.mjs /path/to/ReadyAgent_1.0.6_macos_arm64.dmg
+node scripts/community_update_feed.mjs /path/to/ReadyAgent_1.0.6_macos_x64.dmg
+```
+
+Windows 发布机使用自己的 Ed25519 PEM 私钥。
+
+```powershell
+node scripts/community_update_feed.mjs .\ReadyAgent_1.0.6_windows_x64.exe C:\signing\windows-update.pem
+```
+
+脚本在安装包旁生成 `appcast-macos-arm64.xml`、`appcast-macos-x64.xml` 或 `appcast-windows-x64.xml`。在 `lightarrives/ReadyAgent` 的同一个版本标签（如 `v1.0.6`）下，先上传安装包，再上传对应清单，并在对外发布时将该 Release 设为 Latest。各架构可以分批上传，对应清单就绪后该架构的用户才会看到新版。修改安装包后要重新生成清单。
+
 ### EdDSA 签名密钥迁移（新 Mac 首次配置）
 
 Sparkle 的 EdDSA 私钥存在 macOS Keychain 的「通用密码」项中，用 Sparkle 自带工具迁移：
@@ -227,7 +246,7 @@ Sparkle 的 EdDSA 私钥存在 macOS Keychain 的「通用密码」项中，用 
 rm sparkle-private-key.txt
 ```
 
-macOS 和 Windows 共用同一密钥对，公钥已固化在 `Info.plist`（`SUPublicEDKey`）和 `winsparkle_bridge.cpp`（`kEdDsaPublicKey`）。
+macOS 使用 `Info.plist` 中的 `SUPublicEDKey`，Windows 使用 `windows/packaging/ed25519-public-key.txt` 中的独立公钥。
 
 ### 打包流程
 
@@ -297,23 +316,20 @@ pwsh -File scripts/prepare_webview2_windows.ps1
 
 # 3. 打安装包（在 windows/packaging/ 目录下）
 iscc /DMyAppVersion=1.0.0 installer.iss
-# 产出：Output\readyagent-setup-1.0.0.exe
+# 产出：Output\ReadyAgent_1.0.0_windows_x64.exe
 # 也可不传 /D，自动从 ReadyAgent.exe 读取版本号
 # 缺少 Bridge、Local Agent、VC++ 或预览组件时 Inno Setup 直接失败。
 
-# 4. 生成 EdDSA 签名（在 macOS 签名机上，复用同一密钥对）
-./macos/Pods/Sparkle/bin/sign_update readyagent-setup-1.0.0.exe
-# 输出: sparkle:edSignature="xxxx" length="12345678"
-
-# 5. 在 Admin 后台「客户端版本」创建版本记录
-#    - 平台选 Windows → 粘贴签名 → 上传 exe → 发布
+# 4. 在 apps/readyagent-app 下生成签名清单，Windows 私钥路径由发布机提供
+node scripts/community_update_feed.mjs windows/packaging/Output/ReadyAgent_1.0.0_windows_x64.exe C:\signing\windows-update.pem
+# 将 EXE 和 appcast-windows-x64.xml 依次上传到对应版本的 GitHub Release。
 ```
 
 ### 注意事项
 
 - **WinSparkle 未配置时**：Windows 不编入更新 bridge，`com.lightarrives.readyagent/update` 运行期为 MissingPlugin，不影响其余功能
 - **未做 Authenticode 代码签名**：安装/更新首启会有 SmartScreen「未知发布者」提示，用户点「仍要运行」即可
-- **签名密钥**：macOS 和 Windows 共用同一 EdDSA 密钥对，私钥在 macOS Keychain，公钥在 `winsparkle_bridge.cpp` 的 `kEdDsaPublicKey` 和 `Info.plist` 的 `SUPublicEDKey`
+- **签名密钥**：macOS 与 Windows 使用各自的更新签名密钥，见上方社区版发布流程
 
 ### 独立桌面入口
 

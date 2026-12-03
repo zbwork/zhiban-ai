@@ -12,16 +12,29 @@ class BeeBridgeAuthorizationBrowser extends StatefulWidget {
   final BeeBridgeAuthorizationAttempt attempt;
 
   static bool allowsNavigation(
-      Uri? target, BeeBridgeAuthorizationAttempt attempt) {
-    if (target == null || target.userInfo.isNotEmpty || target.host.isEmpty) {
+    Uri? target,
+    BeeBridgeAuthorizationAttempt attempt, {
+    bool isSubframe = false,
+  }) {
+    if (target == null || target.userInfo.isNotEmpty) {
       return false;
     }
+    // Turnstile creates a child document inside the BeeBridge registration form.
+    if (isSubframe &&
+        (target == Uri.parse('about:blank') ||
+            target == Uri.parse('about:srcdoc'))) {
+      return true;
+    }
+    if (target.host.isEmpty) return false;
     if (target.scheme == 'https' &&
-        target.origin == attempt.authorizationUri.origin) {
+        (target.origin == attempt.authorizationUri.origin ||
+            (isSubframe &&
+                target.origin == 'https://challenges.cloudflare.com'))) {
       return true;
     }
     final callback = attempt.redirect;
-    return target.scheme == 'http' &&
+    return !isSubframe &&
+        target.scheme == 'http' &&
         target.authority == callback.authority &&
         target.path == callback.path &&
         !target.hasFragment;
@@ -112,7 +125,10 @@ class _AuthorizationBrowserState extends State<BeeBridgeAuthorizationBrowser> {
             ),
             shouldOverrideUrlLoading: (_, action) async =>
                 BeeBridgeAuthorizationBrowser.allowsNavigation(
-                        action.request.url, widget.attempt)
+                        action.request.url?.uriValue, widget.attempt,
+                        // WebKit also reports new-window requests as non-main-frame.
+                        isSubframe: !action.isForMainFrame &&
+                            (!Platform.isMacOS || action.targetFrame != null))
                     ? NavigationActionPolicy.ALLOW
                     : NavigationActionPolicy.CANCEL,
             onReceivedHttpError: (_, request, response) {

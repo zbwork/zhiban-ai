@@ -87,7 +87,8 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
           in providers.where((p) => p.catalogId == 'beebridge' && p.enabled)) {
         if (provider.models.any((m) => m.enabled) &&
             provider.baseUrl.isNotEmpty &&
-            (await store.getApiKey(provider.id))?.trim().isNotEmpty == true) {
+            (provider.authorizedKeyId != null ||
+                (await store.getApiKey(provider.id))?.trim().isNotEmpty == true)) {
           configured = true;
         }
       }

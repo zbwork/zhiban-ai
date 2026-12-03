@@ -3,6 +3,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:readyagent_ui/readyagent_ui.dart';
 
+// 更换社群二维码后，可恢复桌面侧栏入口。
+const showSidebarCommunityEntry = false;
+
 const _communityQrAsset = 'assets/images/community_qr.png';
 
 Future<void> showOfficialCommunityDialog(BuildContext context) {

@@ -43,6 +43,7 @@ std::atomic<bool> g_update_in_progress{false};
 std::string g_appcast_url = kDefaultAppcastUrl;
 std::shared_ptr<flutter::MethodChannel<EncodableValue>> g_channel;
 std::atomic<HWND> g_event_window{nullptr};
+constexpr UINT kShutdownEvent = WM_APP + 19;
 constexpr UINT kUpdateEvent = WM_APP + 18;
 constexpr wchar_t kEventWindowClass[] = L"ReadyAgentUpdateEvents";
 
@@ -59,6 +60,10 @@ void Emit(UpdateEvent event) {
 
 LRESULT CALLBACK UpdateWindowProc(HWND window, UINT message, WPARAM value,
                                  LPARAM param) {
+  if (message == kShutdownEvent) {
+    PostQuitMessage(0);
+    return 0;
+  }
   if (message == kUpdateEvent && g_channel) {
     const char* events[] = {"cancelled", "failed", "notFound", "installerLaunched"};
     if (value < 4) {
@@ -88,6 +93,11 @@ void __cdecl OnUpdateError() {
   Log("[WinSparkle] error (appcast 拉取/解析失败、网络或验签问题)\n");
 }
 void __cdecl OnUpdateDismissed() { Emit(UpdateEvent::cancelled); }
+void __cdecl OnShutdownRequested() {
+  if (const HWND window = g_event_window.load()) {
+    PostMessageW(window, kShutdownEvent, 0, 0);
+  }
+}
 int __cdecl OnRunInstaller(const wchar_t*) {
   Emit(UpdateEvent::installerLaunched);
   return 0;  // The verified installer is still launched by WinSparkle.
@@ -121,6 +131,7 @@ bool EnsureInitialized(const std::string& override_url) {
   win_sparkle_set_update_cancelled_callback(&OnUpdateDismissed);
   win_sparkle_set_update_dismissed_callback(&OnUpdateDismissed);
   win_sparkle_set_update_postponed_callback(&OnUpdateDismissed);
+  win_sparkle_set_shutdown_request_callback(&OnShutdownRequested);
   win_sparkle_set_user_run_installer_callback(&OnRunInstaller);
   // Display version and app identity still come from Runner.rc VERSIONINFO.
   win_sparkle_init();
@@ -211,6 +222,7 @@ void WinSparkleBridgeRegister(flutter::FlutterEngine* engine) {
         } else if (method == "getUpdateState") {
           result->Success(EncodableValue(EncodableMap{
               {EncodableValue("pendingInstall"), EncodableValue(false)},
+              {EncodableValue("sessionInProgress"), EncodableValue(g_update_in_progress.load())},
               {EncodableValue("canCheckForUpdates"), EncodableValue(!g_update_in_progress.load())},
           }));
         } else if (method == "getUpdateFeedUrl") {

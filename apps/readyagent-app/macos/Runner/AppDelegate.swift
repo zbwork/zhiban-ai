@@ -10,9 +10,10 @@ final class PendingUpdateInstaller {
     handler != nil
   }
 
-  func prepare(_ handler: @escaping () -> Void, versionString: String? = nil) {
+  func prepare(_ handler: @escaping () -> Void, versionString: String? = nil, restartWhenReady: Bool = false) {
     self.handler = handler
     self.pendingVersionString = versionString
+    if restartWhenReady { scheduleInstall() }
   }
 
   @discardableResult
@@ -148,6 +149,7 @@ final class SilentUserDriver: NSObject, SPUUserDriver {
 @main
 class AppDelegate: FlutterAppDelegate, SPUUpdaterDelegate {
   private var overrideFeedURLString: String?
+  private var restartAfterPreparation = false
   private let updateCheckIntent = UpdateCheckIntent()
   private let pendingUpdateInstaller = PendingUpdateInstaller()
 
@@ -202,12 +204,13 @@ class AppDelegate: FlutterAppDelegate, SPUUpdaterDelegate {
     return true
   }
 
-  func installUpdateInBackgroundFromFlutter(feedURLString: String? = nil) -> Bool {
+  func installUpdateInBackgroundFromFlutter(feedURLString: String? = nil, restartWhenReady: Bool = false) -> Bool {
     NSLog("[Update] source=sparkle immediate install requested")
     setUpdateFeedURLString(feedURLString)
     guard updater.canCheckForUpdates else {
       return false
     }
+    restartAfterPreparation = restartWhenReady
     updateCheckIntent.beginBackgroundDownload()
     updater.automaticallyDownloadsUpdates = true
     updater.checkForUpdatesInBackground()
@@ -254,7 +257,13 @@ class AppDelegate: FlutterAppDelegate, SPUUpdaterDelegate {
   }
 
   func feedURLString(for updater: SPUUpdater) -> String? {
-    return overrideFeedURLString
+    if let overrideFeedURLString { return overrideFeedURLString }
+    #if arch(arm64)
+    let arch = "arm64"
+    #else
+    let arch = "x64"
+    #endif
+    return "https://github.com/lightarrives/ReadyAgent/releases/latest/download/appcast-macos-\(arch).xml"
   }
 
   func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
@@ -280,8 +289,13 @@ class AppDelegate: FlutterAppDelegate, SPUUpdaterDelegate {
   ) -> Bool {
     if updateCheckIntent.finishCycle() {
       NSLog("[Update] source=sparkle willInstallUpdateOnQuit: storing pending install handler")
-      pendingUpdateInstaller.prepare(immediateInstallHandler, versionString: item.versionString)
+      pendingUpdateInstaller.prepare(immediateInstallHandler, versionString: item.versionString,
+                                     restartWhenReady: restartAfterPreparation)
       NSLog("[Update] source=sparkle willInstallUpdateOnQuit: handler set")
+      if restartAfterPreparation {
+        restartAfterPreparation = false
+        return true
+      }
       pushUpdateEvent(["event": "installReady", "version": item.displayVersionString, "buildNumber": item.versionString])
       return true
     }

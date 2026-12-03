@@ -88,7 +88,8 @@ class SidebarUpdateController {
   void applyServerUpdateAvailability(bool isAvailable,
       {String? latestBuildNumber}) {
     if (!isAvailable) {
-      if (_stage == SidebarUpdateState.available) {
+      if (_stage == SidebarUpdateState.available ||
+          _stage == SidebarUpdateState.downloaded) {
         _stage = null;
         _pendingBuildNumber = null;
         _progress = null;
@@ -100,7 +101,7 @@ class SidebarUpdateController {
     if (_stage == SidebarUpdateState.downloaded &&
         latest != null &&
         pending != null &&
-        latest > pending) {
+        latest != pending) {
       _stage = SidebarUpdateState.available;
       _pendingBuildNumber = latestBuildNumber;
       _progress = null;

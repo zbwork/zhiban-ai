@@ -7,7 +7,7 @@ final class UpdateFixture: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private var updater: SPUUpdater!
     private var window: NSWindow!
     private var timer: Timer?
-    private var install: (() -> Void)?
+    private let pending = PendingUpdateInstaller()
     private var root: URL { URL(fileURLWithPath: Bundle.main.object(forInfoDictionaryKey: "ProbeRoot") as! String) }
     private func write(_ event: String) {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as! String
@@ -37,7 +37,7 @@ final class UpdateFixture: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         write("started")
         guard Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "100" else { return }
         updater = SPUUpdater(hostBundle: Bundle.main, applicationBundle: Bundle.main,
-                             userDriver: SilentUserDriver(), delegate: self)
+                             userDriver: SilentUserDriver(onExtractionStarted: {}, onExtractionProgress: { _ in }, onDownloadProgress: { _, _ in }), delegate: self)
         updater.automaticallyChecksForUpdates = false
         try! updater.start()
         updater.automaticallyDownloadsUpdates = true
@@ -48,7 +48,7 @@ final class UpdateFixture: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             guard let text = try? String(contentsOf: command, encoding: .utf8) else { return }
             try? FileManager.default.removeItem(at: command)
             if text == "quit" { NSApp.terminate(nil) }
-            if text == "install", let install = self.install { install() }
+            if text == "install" { self.pending.install() }
         }
     }
     func feedURLString(for updater: SPUUpdater) -> String? {
@@ -58,7 +58,8 @@ final class UpdateFixture: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { write("downloaded") }
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
-        install = immediateInstallHandler
+        let restart = FileManager.default.fileExists(atPath: root.appendingPathComponent("one-click").path)
+        pending.prepare(immediateInstallHandler, versionString: item.versionString, restartWhenReady: restart)
         write("ready")
         return true
     }

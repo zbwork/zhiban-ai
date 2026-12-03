@@ -118,12 +118,14 @@ void main() {
       await File('${root.path}/native-command').writeAsString('quit');
       return;
     }
-    final ready = await waitFor('ready');
-    stderr.writeln('Sparkle ready after real signature verification: $ready');
-    expect(await restored.archive.exists(), isTrue);
-    // Native install remains explicit: merely reaching ready never cleans cache.
-    expect(await instance.restore(), isNotNull);
-    await File('${root.path}/native-command').writeAsString('install');
+    if (!await File('${root.path}/one-click').exists()) {
+      final ready = await waitFor('ready');
+      stderr.writeln('Sparkle ready after real signature verification: $ready');
+      expect(await restored.archive.exists(), isTrue);
+      // Native install remains explicit: merely reaching ready never cleans cache.
+      expect(await instance.restore(), isNotNull);
+      await File('${root.path}/native-command').writeAsString('install');
+    }
     final updated = await waitFor('started', build: '101');
     stderr.writeln('Sparkle replaced and relaunched isolated app: $updated');
     expect(await installedBuild(), '101');

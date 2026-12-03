@@ -1,5 +1,6 @@
 import 'package:readyagent_client/config/client_assets.dart';
 import 'local_sidebar_content.dart';
+import 'appearance_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -114,11 +115,16 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
       ),
       padding: const EdgeInsets.only(top: 34, bottom: 12),
       child: widget.localWorkspace
-          ? LocalSidebarContent(
-              navItems: widget.navItems,
-              collapsed: _contentCollapsed,
-              chatUnreadCount: widget.chatUnreadCount,
-            )
+          ? Column(children: [
+              Expanded(
+                child: LocalSidebarContent(
+                  navItems: widget.navItems,
+                  collapsed: _contentCollapsed,
+                  chatUnreadCount: widget.chatUnreadCount,
+                ),
+              ),
+              AppearanceSwitch(collapsed: _contentCollapsed),
+            ])
           : Column(
               children: [
                 SidebarUserTop(

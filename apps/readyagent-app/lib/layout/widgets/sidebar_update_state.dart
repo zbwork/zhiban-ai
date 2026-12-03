@@ -3,7 +3,7 @@ enum SidebarUpdateState {
   checking(title: '检查更新中', isBusy: true),
   downloading(title: '下载新版中...', isBusy: true),
   downloadingFull(title: '正在下载完整安装包...', isBusy: true),
-  downloaded(title: '更新包已下载', description: '点击开始升级'),
+  downloaded(title: '更新包已下载', description: '安装并重启'),
   preparing(title: '正在准备升级...', isBusy: true),
   readyToRestart(title: '安装已就绪', description: '点击重启应用'),
   installing(

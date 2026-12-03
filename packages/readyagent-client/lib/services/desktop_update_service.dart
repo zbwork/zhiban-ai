@@ -59,7 +59,7 @@ class DesktopUpdateState {
 class DesktopUpdateCoordinator {
   DesktopUpdateCoordinator(
       {DesktopUpdateCache? cache,
-      bool updatesEnabled = !AppConfig.communityEdition,
+      bool updatesEnabled = true,
       Future<AppUpdateInfo?> Function()? fetchInfo})
       : _updatesEnabled = updatesEnabled {
     if (cache != null) _cache = cache;
@@ -215,7 +215,9 @@ class DesktopUpdateCoordinator {
     });
     try {
       final downloaded = await _cache.download(
-          updateInfo, Uri.parse(feedUrl ?? AppUpdateService.appcastUrl()),
+          updateInfo, Uri.parse(AppConfig.communityEdition && updateInfo.appcastUrl.isNotEmpty
+              ? updateInfo.appcastUrl
+              : feedUrl ?? AppUpdateService.appcastUrl()),
           onProgress: (received, total, {required packageType}) {
         _updateEventsController.add({
           'event': 'downloadProgress',
@@ -299,7 +301,7 @@ class DesktopUpdateCoordinator {
       _installOperation ??= _install(prepare: true, feedUrl: feedUrl)
           .whenComplete(() => _installOperation = null);
 
-  Future<bool> _install({required bool prepare, String? feedUrl}) async {
+  Future<bool> _install({required bool prepare, String? feedUrl, bool restartWhenReady = false}) async {
     if (!_updatesEnabled || !PlatformUtils.isDesktop) return false;
     try {
       final native = await _nativeState();
@@ -309,7 +311,7 @@ class DesktopUpdateCoordinator {
       }
       if (native.nativeSessionActive) return true;
       if (prepare && await _ensureCached(feedUrl) == null) return false;
-      return await _installCachedUpdate();
+      return await _installCachedUpdate(restartWhenReady);
     } catch (error) {
       _log('install failed; type=${error.runtimeType}');
       return false;
@@ -319,7 +321,7 @@ class DesktopUpdateCoordinator {
   /// Installs the package that has already been durably cached. This path must
   /// not call [_ensureCached], because that method is allowed to download a
   /// newer server release and would turn an install click back into a download.
-  Future<bool> _installCachedUpdate() async {
+  Future<bool> _installCachedUpdate(bool restartWhenReady) async {
     final cached = await _restoreCache();
     if (cached == null) {
       _log('install requested but no cached update exists');
@@ -329,12 +331,13 @@ class DesktopUpdateCoordinator {
     final feedUrl = (await _cache.installationFeed(cached)).toString();
     return await _channel.invokeMethod<bool>('installUpdateInBackground', {
           'feedUrl': feedUrl,
+          if (restartWhenReady) 'restartWhenReady': true,
         }) ??
         false;
   }
 
-  Future<bool> installPendingUpdate() => _installOperation ??=
-      _install(prepare: false).whenComplete(() => _installOperation = null);
+  Future<bool> installPendingUpdate({bool restartWhenReady = false}) => _installOperation ??=
+      _install(prepare: false, restartWhenReady: restartWhenReady).whenComplete(() => _installOperation = null);
 
   Future<DesktopUpdateState> _nativeState() async {
     try {
@@ -426,8 +429,8 @@ class DesktopUpdateService {
       _coordinator.checkForUpdates(feedUrl: feedUrl);
   static Future<bool> installUpdateInBackground({String? feedUrl}) =>
       _coordinator.installUpdateInBackground(feedUrl: feedUrl);
-  static Future<bool> installPendingUpdate() =>
-      _coordinator.installPendingUpdate();
+  static Future<bool> installPendingUpdate({bool restartWhenReady = false}) =>
+      _coordinator.installPendingUpdate(restartWhenReady: restartWhenReady);
   static Future<DesktopUpdateState> getUpdateState() =>
       _coordinator.getUpdateState();
   static Future<String?> updateFeedUrl() => _coordinator.updateFeedUrl();

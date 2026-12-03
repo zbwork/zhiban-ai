@@ -23,7 +23,8 @@ class SidebarBottomDock extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SidebarCommunitySection(collapsed: collapsed),
+        if (showSidebarCommunityEntry)
+          SidebarCommunitySection(collapsed: collapsed),
         if (!AppConfig.communityEdition) SidebarUpdateSection(collapsed: collapsed),
         if (!AppConfig.communityEdition && !hideBillingEntry) SidebarBillingSection(collapsed: collapsed),
         const SizedBox(height: 8),

@@ -8,7 +8,7 @@
     {BUILD_NUMBER} 整数构建号，例如 10100（与 pubspec version 的 + 后缀一致）
     {PUBDATE}      RFC 822 时间，例如 Mon, 23 Jun 2026 10:00:00 +0800
     {URL}          installer 下载直链，例如 https://ai-office.zhichengcredit.com/win/readyagent-setup-1.0.1.exe
-    {ED_SIGNATURE} Sparkle sign_update 对该 .exe 生成的 ed25519 签名（复用 macOS 同一私钥）
+    {ED_SIGNATURE} Windows 独立 Ed25519 密钥为最终 EXE 生成的签名
     {LENGTH}       installer 文件字节数
 
   sparkle:version 与 win_sparkle_set_app_build_version(FLUTTER_VERSION_BUILD) 比较。

@@ -152,7 +152,8 @@ class MainFlutterWindow: NSWindow {
       case "installUpdateInBackground":
         let args = call.arguments as? [String: Any]
         let feedURL = args?["feedUrl"] as? String
-        let launched = (NSApplication.shared.delegate as? AppDelegate)?.installUpdateInBackgroundFromFlutter(feedURLString: feedURL) ?? false
+        let launched = (NSApplication.shared.delegate as? AppDelegate)?.installUpdateInBackgroundFromFlutter(
+          feedURLString: feedURL, restartWhenReady: args?["restartWhenReady"] as? Bool ?? false) ?? false
         result(launched)
       case "installPendingUpdate":
         let launched = (NSApplication.shared.delegate as? AppDelegate)?.installPendingUpdateFromFlutter() ?? false

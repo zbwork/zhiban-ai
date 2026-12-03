@@ -113,10 +113,17 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-; 安装/升级完成后启动应用（WinSparkle 静默更新场景由 RestartApplications 负责重启）。
+; 更新器退出旧客户端后，在原用户的会话中启动新版。
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsUpdaterInstall
+
 [Code]
+function IsUpdaterInstall: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:READYAGENTUPDATE|0}') = '1');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   RuntimeDir: String;

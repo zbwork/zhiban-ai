@@ -217,9 +217,10 @@ class DesktopUpdateCache {
         !_isAllowedUpdateUri(feedUrl)) {
       throw const FormatException('桌面更新地址必须使用 HTTPS');
     }
-    final response = await _dio.get<String>(feedUrl.toString(),
-        options: Options(responseType: ResponseType.plain));
-    final appcast = XmlDocument.parse(response.data ?? '');
+    // Community discovery already checked this exact per-architecture feed.
+    final xml = info.appcastXml ?? (await _dio.get<String>(feedUrl.toString(),
+        options: Options(responseType: ResponseType.plain))).data;
+    final appcast = XmlDocument.parse(xml ?? '');
     final channel = appcast.rootElement.getElement('channel');
     final items = channel?.findElements('item').toList() ?? [];
     String buildOf(XmlElement item) {

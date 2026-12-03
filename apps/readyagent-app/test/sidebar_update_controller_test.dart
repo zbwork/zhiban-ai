@@ -81,6 +81,16 @@ void main() {
     expect(controller.progress, isNull);
   });
 
+  test('withdrawn and replaced releases do not leave an obsolete install action', () {
+    final controller = SidebarUpdateController()
+      ..markDownloadComplete(buildNumber: '10700')
+      ..applyServerUpdateAvailability(true, latestBuildNumber: '10600');
+    expect(controller.stage, SidebarUpdateState.available);
+    controller.markDownloadComplete(buildNumber: '10600');
+    controller.applyServerUpdateAvailability(false);
+    expect(controller.hasUpdate, isFalse);
+  });
+
   test('an explicit new download still resets progress', () {
     final controller = SidebarUpdateController()
       ..markDownloadStarted('12300')

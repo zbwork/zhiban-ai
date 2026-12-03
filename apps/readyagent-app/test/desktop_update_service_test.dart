@@ -16,7 +16,7 @@ void main() {
   });
 
   test(
-      'community defaults refuse update without querying native or remote state',
+      'explicitly disabled updates refuse checks without querying native or remote state',
       () async {
     var nativeCalls = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -24,7 +24,7 @@ void main() {
       nativeCalls++;
       return {};
     });
-    final coordinator = DesktopUpdateCoordinator();
+    final coordinator = DesktopUpdateCoordinator(updatesEnabled: false);
     expect(await coordinator.checkForUpdates(),
         DesktopUpdateCheckResult.unavailable);
     expect(await coordinator.installPendingUpdate(), isFalse);
@@ -41,9 +41,7 @@ void main() {
       installs++;
       return pending.future;
     });
-    final coordinator = DesktopUpdateCoordinator(
-      updatesEnabled: true,
-    );
+    final coordinator = DesktopUpdateCoordinator();
     final first = coordinator.installPendingUpdate();
     final second = coordinator.installUpdateInBackground();
     expect(identical(first, second), isTrue);

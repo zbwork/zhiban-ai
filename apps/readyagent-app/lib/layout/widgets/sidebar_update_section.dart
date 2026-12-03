@@ -23,6 +23,8 @@ class SidebarUpdateSection extends StatefulWidget {
 class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
     with WidgetsBindingObserver {
   final _update = SidebarUpdateController();
+  Timer? _pollTimer;
+  DateTime? _lastAutomaticCheck;
   bool _refreshingUpdateInfo = false;
   bool _restoringUpdateInfo = false;
   int _updateRevision = 0;
@@ -30,7 +32,7 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
   bool _restartDialogVisible = false;
   late final _installCommand = SidebarUpdateInstallCommand(
     controller: _update,
-    install: DesktopUpdateService.installPendingUpdate,
+    install: () => DesktopUpdateService.installPendingUpdate(restartWhenReady: true),
     onChanged: (change) {
       if (mounted) _updateState(change);
     },
@@ -41,6 +43,9 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (PlatformUtils.isDesktop) {
+      _pollTimer = Timer.periodic(const Duration(hours: 4), (_) {
+        unawaited(_restoreAndRefreshAppUpdateInfo());
+      });
       DesktopUpdateService.registerUpdateEventHandler();
       _updateEventSub =
           DesktopUpdateService.updateEvents.listen(_onUpdateEvent);
@@ -52,6 +57,7 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _updateEventSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -59,7 +65,9 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final lastCheck = _lastAutomaticCheck;
+    if (state == AppLifecycleState.resumed &&
+        (lastCheck == null || DateTime.now().difference(lastCheck) >= const Duration(minutes: 5))) {
       unawaited(_restoreAndRefreshAppUpdateInfo());
     }
   }
@@ -85,6 +93,7 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
   Future<void> _restoreAndRefreshAppUpdateInfo() async {
     if (_restoringUpdateInfo) return;
     _restoringUpdateInfo = true;
+    _lastAutomaticCheck = DateTime.now();
     final revision = _updateRevision;
     try {
       final nativeState = await DesktopUpdateService.getUpdateState();
@@ -122,10 +131,9 @@ class _SidebarUpdateSectionState extends State<SidebarUpdateSection>
           latestBuildNumber: info.latestBuildNumber,
         ),
       );
-      // Keep macOS automatic downloading; Windows downloads on its explicit entrypoint.
       // 自动下载只在 available 时触发；failed 状态不自动重试，避免
       // "下载中→失败→又显示新版本发布了→点击又失败"的循环。
-      if (PlatformUtils.isMacOS &&
+      if ((PlatformUtils.isMacOS || PlatformUtils.isWindows) &&
           info.isUpdateAvailable &&
           _update.stage == SidebarUpdateState.available) {
         _updateState(() => _update.markDownloadStarted(info.latestBuildNumber));

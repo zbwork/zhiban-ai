@@ -16,42 +16,12 @@
 
 ### 2. EdDSA 签名密钥
 
-复用 macOS Sparkle 的同一 ed25519 密钥对：
-
-- 公钥已固化在 `windows/runner/winsparkle_bridge.cpp` 的 `kEdDsaPublicKey`，与 `macos/Runner/Info.plist` 的 `SUPublicEDKey` 一致。
-- 私钥在 macOS 签名机的 Keychain（"Private key for signing Sparkle updates"），用 Sparkle 自带的 `sign_update` 工具签名。
+Windows 使用独立的 Ed25519 密钥。公钥位于本目录的 `ed25519-public-key.txt`，构建时编入客户端。发布机保管对应的 PEM 私钥。
 
 ### 3. Inno Setup
 
-在 Windows 上安装 Inno Setup 6（含简体中文语言包）。
+安装 Inno Setup 6 和简体中文语言包，构建 Release 后用本目录的 `installer.iss` 生成 EXE，例如 `iscc /DMyAppVersion=1.0.6 installer.iss`。安装器会检查产物中是否包含 WinSparkle.dll。
 
-## 每次发版
+## 发布更新
 
-```bash
-# 1) 构建 Release（产物 exe：ReadyAgent.exe）
-flutter build windows --release
-
-# 2) 打安装包（在 Windows，windows/packaging/ 目录下）
-iscc /DMyAppVersion=1.0.1 installer.iss
-#   产出：Output\readyagent-setup-1.0.1.exe
-
-# 3) 用 Sparkle 的 sign_update 对 installer 签名（在 macOS 签名机）
-#   输出形如：sparkle:edSignature="xxxx" length="12345678"
-sign_update readyagent-setup-1.0.1.exe
-
-# 4) 用 appcast-windows.xml 模板生成正式 appcast，替换占位：
-#    {VERSION} {PUBDATE} {URL} {ED_SIGNATURE} {LENGTH}
-
-# 5) 上传到托管（沿用 macOS 同一台）：
-#    - installer → https://ai-office.zhichengcredit.com/win/readyagent-setup-1.0.1.exe
-#    - appcast   → https://ai-office.zhichengcredit.com/appcast-windows.xml
-```
-
-客户端启动时 `WinSparkleBridgeRegister` 会自动 `win_sparkle_check_update_without_ui()`：
-appcast 版本高于本地且 EdDSA 验签通过时，WinSparkle 自动弹出更新窗口，下载安装并重启。
-
-## 注意
-
-- 未做 Authenticode 代码签名：安装/更新首启会有 SmartScreen「未知发布者」提示，用户点「仍要运行」即可（见 F18 §6.2）。需要消除时再单独申请代码签名证书。
-- `sparkle:version` 与客户端当前 `ProductVersion`（= `FLUTTER_VERSION`，来自 pubspec）比较；务必保证发布版本号单调递增。
-- 不要把 WinSparkle 二进制或私钥提交进仓库。
+使用最终 EXE 生成签名清单，并将两者上传到同一版本的 GitHub Release。命令和命名规则见[社区版发布流程](../../README.md#社区版-github-release-自动更新)。

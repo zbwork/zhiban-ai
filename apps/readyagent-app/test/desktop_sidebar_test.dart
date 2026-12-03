@@ -236,23 +236,34 @@ void main() {
       child: MaterialApp.router(routerConfig: router),
     ));
     await tester.pumpAndSettle();
-    final logo = tester.widget<Image>(find.byWidgetPredicate(
+    final brandMark = find.byWidgetPredicate(
       (widget) => widget is Image && widget.semanticLabel == 'ReadyAgent 应用图标',
-    ));
+    );
+    final logo = tester.widget<Image>(brandMark);
     expect((logo.image as AssetImage).assetName, 'assets/sidebar_brand_mark.png');
     expect(find.text('ReadyAgent'), findsOneWidget);
     expect(find.text('装好就能用'), findsOneWidget);
     for (final removed in ['社区版', '设置', '本地用户', '连接服务器', '接入指南']) {
       expect(find.text(removed), findsNothing);
     }
-    for (final label in ['模型服务', '本地开发工具', '官方社群']) {
+    for (final label in ['模型服务', '本地开发工具']) {
       expect(find.text(label).hitTestable(), findsOneWidget);
     }
-    final toggle = find.byTooltip('切换到夜间模式');
-    final community = tester.getCenter(find.text('官方社群'));
-    expect(tester.getSize(toggle), const Size.square(32));
-    expect(tester.getCenter(toggle).dy, closeTo(community.dy, 1));
-    expect(tester.getCenter(toggle).dx, greaterThan(community.dx));
+    final toggle = find.text('日间外观');
+    expect(find.text('官方社群'), findsNothing);
+    expect(toggle.hitTestable(), findsOneWidget);
+    final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
+    expect(tester.getTopLeft(toggle).dx,
+        closeTo(tester.getTopLeft(find.text('本地开发工具')).dx, 0.1));
+    final footerInset = tester.getBottomLeft(sidebar).dy - tester.getCenter(toggle).dy;
+    expect(footerInset, inInclusiveRange(30, 40));
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('desktop-sidebar')),
+            matching: find.byType(Divider)),
+        findsOneWidget);
+    expect(tester.getCenter(toggle).dy,
+        greaterThan(tester.getCenter(find.text('本地开发工具')).dy));
     await tester.tap(find.text('模型服务'));
     await tester.pumpAndSettle();
     expect(find.text('page:${RoutePaths.modelService}'), findsOneWidget);
@@ -263,16 +274,15 @@ void main() {
     await tester.tap(find.text('本地开发工具'));
     await tester.pumpAndSettle();
     expect(find.text('page:${RoutePaths.localCodingTools}'), findsOneWidget);
-    await tester.tap(find.text('官方社群'));
-    await tester.pumpAndSettle();
-    expect(find.byType(OfficialCommunityDialog), findsOneWidget);
-    Navigator.of(tester.element(find.byType(OfficialCommunityDialog))).pop();
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('收起菜单'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(toggle.hitTestable(), findsOneWidget);
-    for (final label in ['模型服务', '本地开发工具', '官方社群']) {
+    final compactTheme = find.byTooltip('切换到夜间模式');
+    expect(compactTheme.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(compactTheme).dy,
+        greaterThan(tester.getCenter(find.byTooltip('本地开发工具')).dy));
+    expect(find.byTooltip('官方社群'), findsNothing);
+    for (final label in ['模型服务', '本地开发工具']) {
       expect(find.byTooltip(label).hitTestable(), findsOneWidget);
     }
     await tester.tap(find.byTooltip('对话'));
@@ -285,12 +295,12 @@ void main() {
     // At shorter heights the full menu scrolls instead of overflowing.
     await tester.binding.setSurfaceSize(const Size(900, 420));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('官方社群'), 100,
-        scrollable: find.descendant(
-            of: find.byKey(const ValueKey('desktop-sidebar')),
-            matching: find.byType(Scrollable)));
+    await tester.drag(find.descendant(of: sidebar, matching: find.byType(Scrollable)),
+        const Offset(0, -100));
     await tester.pumpAndSettle();
-    expect(find.text('官方社群').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(sidebar).dy - tester.getCenter(toggle).dy,
+        closeTo(footerInset, 0.1));
+    expect(toggle.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

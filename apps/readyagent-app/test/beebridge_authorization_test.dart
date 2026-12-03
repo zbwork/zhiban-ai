@@ -150,6 +150,32 @@ void main() {
       expect(allowed(url), isFalse);
     }
   });
+  test(
+      'Turnstile can load in a child frame without changing the authorization page',
+      () {
+    final attempt = Attempt();
+    bool allowed(String url, {bool child = false}) =>
+        BeeBridgeAuthorizationBrowser.allowsNavigation(Uri.parse(url), attempt,
+            isSubframe: child);
+    for (final url in [
+      'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/turnstile/',
+      'about:blank',
+      'about:srcdoc',
+    ]) {
+      expect(allowed(url, child: true), isTrue, reason: url);
+      expect(allowed(url), isFalse, reason: url);
+    }
+    for (final url in [
+      'https://challenges.cloudflare.com.example.org/',
+      'http://challenges.cloudflare.com/',
+      'https://challenges.cloudflare.com:8443/',
+      'https://user@challenges.cloudflare.com/',
+      'about:config',
+      '${attempt.redirect}?code=fixture',
+    ]) {
+      expect(allowed(url, child: true), isFalse, reason: url);
+    }
+  });
   testWidgets('unavailable auth exposes manual setup and never claims success',
       (tester) async {
     var saves = 0;
