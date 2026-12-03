@@ -184,7 +184,9 @@ if(WINSPARKLE_DIR
   message(STATUS "F18 Update: WinSparkle found at ${WINSPARKLE_DIR} -> Windows auto-update ENABLED.")
 
   # 桥单独成库（与 dingrtc_bridge 同理：隔离第三方头文件与 /WX 严格告警）。
-  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/ed25519-public-key.txt" _windows_update_public_key)
+  set(_windows_update_key_file "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/ed25519-public-key.txt")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_windows_update_key_file}")
+  file(READ "${_windows_update_key_file}" _windows_update_public_key)
   string(STRIP "${_windows_update_public_key}" _windows_update_public_key)
   add_library(winsparkle_bridge STATIC "winsparkle_bridge.cpp")
   target_compile_definitions(winsparkle_bridge PRIVATE
