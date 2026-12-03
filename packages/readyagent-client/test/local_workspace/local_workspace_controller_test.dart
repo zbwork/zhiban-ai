@@ -16,6 +16,7 @@ import 'package:readyagent_client/pages/model_service/models/ai_provider_config.
 import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_endpoint_type.dart';
 import 'package:readyagent_client/pages/model_service/services/model_service_store.dart';
+import 'package:readyagent_client/pages/model_service/services/model_service_usage.dart';
 
 class RecordingClient extends LocalModelClient {
   String? systemPrompt;
@@ -73,10 +74,15 @@ void main() {
     final employee = controller.employees.single;
     final id = employee['id'] as String;
     var accepted = false;
-    final turn = controller.send(employee, '输入反馈测试',
-        onAccepted: () => accepted = true);
+    late Future<void> switchAttempt;
+    final turn = controller.send(employee, '输入反馈测试', onAccepted: () {
+      accepted = true;
+      switchAttempt = expectLater(ModelServiceUsage.change('engine:codex', () async {}),
+          throwsA(isA<ModelServiceBusy>()));
+    });
     await checking.future.timeout(const Duration(seconds: 5));
     expect(accepted, isTrue);
+    await switchAttempt;
     final rows = await store.messages(id);
     expect(rows.map((m) => m['role']), ['user', 'assistant']);
     expect(rows.first['content'], '输入反馈测试');
@@ -87,6 +93,7 @@ void main() {
     expect(reply?['status'], 'failed');
     expect(reply?['content'], '引擎检测失败');
     expect(controller.busy(id), isFalse);
+    await ModelServiceUsage.change('engine:codex', () async {});
     controller.dispose();
     await store.db.close();
   });

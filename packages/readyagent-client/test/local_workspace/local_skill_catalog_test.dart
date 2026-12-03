@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -66,13 +65,12 @@ void main() {
     });
     final controller = LocalWorkspaceController(store);
     await controller.refresh();
-    const missing = {'id': 'not-installed'};
+    // Skills are selected per message. The legacy employee binding survives
+    // migration even when a newly selected skill cannot run.
     await expectLater(
-        controller.saveEmployee({
-          ...employee,
-          'skills': jsonEncode([missing['id']])
-        }),
+        controller.send(employee, '测试未安装技能', selectedSkillIds: ['not-installed']),
         throwsStateError);
+    expect((await store.employees()).single['skills'], '["summary"]');
     controller.dispose();
     await store.db.insert('skills', {
       'id': 'old-metadata-only',

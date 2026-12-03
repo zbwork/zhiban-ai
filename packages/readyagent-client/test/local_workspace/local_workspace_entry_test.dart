@@ -12,13 +12,12 @@ import 'package:readyagent_client/pages/chat/widgets/file_preview/attachment_pre
 import 'package:readyagent_core/chat/chat_models.dart';
 import 'package:readyagent_client/pages/chat/widgets/chat_history_panel.dart';
 import 'package:readyagent_client/pages/skills/widgets/skills_tab_switcher.dart';
-import 'package:readyagent_client/pages/skills/widgets/my_skills_view.dart';
 import 'package:readyagent_client/pages/chat/widgets/sidebar/components/conversation_list_panel.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:readyagent_client/pages/digital_employee/widgets/agent_detail_content.dart';
 import 'package:readyagent_client/pages/digital_employee/widgets/digital_employee_gallery.dart';
-import 'package:readyagent_client/pages/skills/widgets/skill_detail_dialog.dart';
+import 'package:readyagent_client/pages/skills/widgets/skill_example_sheet.dart';
 import 'package:readyagent_client/pages/skills/widgets/skill_install_agent_dialog.dart';
 
 import 'package:flutter/material.dart';
@@ -94,6 +93,7 @@ void main() {
         id: 'p',
         name: '本地模型',
         enabled: true,
+        keyVerified: true,
         models: [
           const AiModelConfig(id: 'm', modelId: 'chat', displayName: '对话'),
           const AiModelConfig(
@@ -235,9 +235,16 @@ void main() {
       expect(find.text('该数字员工已删除，无法继续发送消息'), findsNothing);
       expect(composer.attachments.single.fileName, '测试.txt');
       expect(find.text('测试.txt'), findsWidgets);
-      tester.widget<ChatSessionView>(find.byType(ChatSessionView)).sendGuard!();
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      // A file changed after picking fails before the turn is accepted.
+      await tester.runAsync(() async {
+        await attachmentFile.writeAsString('文件已更新');
+        tester.widget<ChatSessionView>(find.byType(ChatSessionView)).sendGuard!();
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (controller.busy('e') && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(controller.busy('e'), isFalse);
+      });
       await tester.pumpAndSettle();
       expect(composer.attachments, hasLength(1));
       composer.removeAttachment(composer.attachments.single.id);
@@ -256,7 +263,7 @@ void main() {
           isTrue);
       composer.removeAttachment(composer.attachments.single.id);
       await tester.pumpAndSettle();
-      await const ModelServiceStore().setApiKey('p', 'test-only-key');
+      await tester.runAsync(() => const ModelServiceStore().setApiKey('p', 'test-only-key'));
       Future<void>? sending;
       await tester.runAsync(() async {
         sending = controller.send(controller.employees.first, '测试处理中状态');
@@ -496,9 +503,6 @@ void main() {
       expect(find.text('你好，今天有什么可以帮你？'), findsOneWidget);
       expect(find.byKey(const ValueKey('local-chat-engine')), findsNothing);
       expect(jsonDecode(created['metadata'] as String)['local_engine'], 'claude');
-      await tester
-          .runAsync(() => controller.deleteEmployee(created['id'] as String));
-      await tester.pumpAndSettle();
       expect(network.requests, 0);
       controller.catalogAttempted = false;
       router.go('/inspire');
@@ -506,10 +510,9 @@ void main() {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
-      expect(find.byType(SkillCard), findsNothing);
-      // Inject the current Bus projection for the original component checks.
-      controller.marketSkillIds =
-          controller.skills.map((s) => s['id'] as String).toSet();
+      expect(find.byType(SkillCard), findsWidgets); // Bundled offline catalog.
+      // Use the seeded records to exercise filtering and per-message selection.
+      controller.marketSkillIds = {'s', 'browser-tools'};
       controller.catalogFromServer = true;
       controller.catalogError = null;
       await tester.runAsync(controller.refresh);
@@ -517,9 +520,8 @@ void main() {
       expect(find.byType(SkillCard), findsNWidgets(2));
       await tester.tap(find.text('浏览器工具').first);
       await tester.pumpAndSettle();
-      expect(find.byType(SkillDetailDialog), findsOneWidget);
-      expect(find.textContaining('添加时下载技能包'), findsOneWidget);
-      Navigator.of(tester.element(find.textContaining('添加时下载技能包'))).pop();
+      expect(find.byType(SkillExampleSheet), findsOneWidget);
+      Navigator.of(tester.element(find.byType(SkillExampleSheet))).pop();
       await tester.pumpAndSettle();
       tester
           .widget<SkillsFiltersBar>(find.byType(SkillsFiltersBar))
@@ -544,41 +546,15 @@ void main() {
       expect(find.byType(SegmentedButton<bool>), findsNothing);
       await tester.tap(find.text('我的技能'));
       await tester.pumpAndSettle();
-      expect(find.byType(MySkillsView), findsOneWidget);
-      expect(find.text('使用'), findsOneWidget);
-      await tester.tap(find.text('移除'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('移除').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await tester.pumpAndSettle();
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pumpAndSettle();
-      expect(find.text('还没有为数字员工添加技能'), findsOneWidget);
-      await tester.tap(find.text('去技能广场看看'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SkillCard), findsNWidgets(2));
-      await tester.tap(find.descendant(
-        of: find.ancestor(
-            of: find.text('内容总结'), matching: find.byType(SkillCard)),
-        matching: find.text('添加'),
-      ));
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pumpAndSettle();
-      expect(find.byType(SkillInstallAgentDialog), findsOneWidget);
-      await tester.tap(find.text('添加').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await tester.pumpAndSettle();
-      expect(find.text('使用'), findsOneWidget);
-      await tester.tap(find.text('使用'));
+      expect(find.byType(SkillCard), findsOneWidget);
+      final installed = tester.widget<SkillCard>(find.byType(SkillCard));
+      expect(installed.skill.slug, 's');
+      expect(installed.addLabel, '使用');
+      installed.onAdd!();
       await tester.pumpAndSettle();
       expect(find.byType(SkillInstallAgentDialog), findsNothing);
       expect(find.byType(ChatSessionView), findsOneWidget);
+      expect(find.byKey(const ValueKey('local-task-selected-skill')), findsOneWidget);
       router.go('/task');
       await tester.pumpAndSettle();
       expect(find.text('当前入口未配置任务页面'), findsOneWidget);
@@ -596,8 +572,7 @@ void main() {
       await tester.tap(find.text('模型服务'));
       await tester.pumpAndSettle();
       expect(find.text('API 密钥'), findsWidgets);
-      // The public marketplace is the sole network exception; blocked network
-      // shows no local fallback, without login/session requests.
+      // Only the public marketplace attempted the network before falling back.
       expect(network.requests, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

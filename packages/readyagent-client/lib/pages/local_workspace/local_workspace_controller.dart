@@ -455,11 +455,16 @@ class LocalWorkspaceController extends ChangeNotifier {
     }
     final cancel = executionToken ?? _execution.acquire(id);
     if (cancel == null) return null;
-    _notify();
     String? replyId;
     String? skillsDir;
     final releaseServices = <void Function()>[];
     try {
+      late final metadata = jsonDecode(employee['metadata'] as String? ?? '{}')
+          as Map<String, dynamic>;
+      late final engine = EmployeeCli.from(metadata['local_engine']);
+      if (_runtime != null) {
+        releaseServices.add(ModelServiceUsage.use('engine:$engine'));
+      }
       final boundProvider = employee['provider_id'] as String?;
       if (boundProvider != null && boundProvider.isNotEmpty) {
         releaseServices.add(ModelServiceUsage.use('provider:$boundProvider'));
@@ -530,9 +535,6 @@ class LocalWorkspaceController extends ChangeNotifier {
       var officialCodex = false;
       ({String baseUrl, String apiKey})? claudeRoute;
       if (_runtime != null) {
-        final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
-        final engine = EmployeeCli.from(meta['local_engine']);
-        releaseServices.add(ModelServiceUsage.use('engine:$engine'));
         await ensureTools?.call(engine);
         if (cancel.isCancelled) throw cancel.cancelError!;
         final catalog = await EmployeeModelCatalog.managedCatalog(engine);
@@ -620,8 +622,6 @@ class LocalWorkspaceController extends ChangeNotifier {
         {'role': 'user', 'content': current},
       ];
       if (_runtime != null) {
-        final meta = jsonDecode(employee['metadata'] as String? ?? '{}')
-            as Map<String, dynamic>;
         final result = await _runtime.run(
           provider: provider,
           protocol: protocol,
@@ -648,11 +648,11 @@ class LocalWorkspaceController extends ChangeNotifier {
           employee: id,
           name: employee['name'] as String,
           messageId: replyId,
-          engine: EmployeeCli.from(meta['local_engine']),
+          engine: engine,
           officialCodex: officialCodex,
           cliModel: cliModel,
           claudeRoute: claudeRoute,
-          workspace: meta['workspace'] as String?,
+          workspace: metadata['workspace'] as String?,
           permissionMode: permissionMode(employee),
           skillsDir: skillsDir,
           attachments: saved,
