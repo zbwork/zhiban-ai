@@ -23,16 +23,16 @@ void main() {
         },
         load: (_) async {
           if (++reads == 1) return initial.future;
-          return const EmployeeModelCatalog('codex:cli', {'new': '新模型'}, 'new');
+          return const EmployeeModelCatalog('codex:cli', {'new': '新模型'});
         },
       )),
     ));
     expect(reads, 1);
     expect(prepared, isEmpty);
-    await tester.tap(find.text('默认模型'));
+    await tester.tap(find.text('正在读取模型…'));
     await tester.pumpAndSettle();
     expect(prepared, ['codex']);
-    initial.complete(const EmployeeModelCatalog('codex:cli', {'old': '旧模型'}, 'old'));
+    initial.complete(const EmployeeModelCatalog('codex:cli', {'old': '旧模型'}));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(MenuItemButton, '新模型'), findsOneWidget);
     expect(find.text('旧模型'), findsNothing);
@@ -59,6 +59,9 @@ void main() {
             LocalCodingVendor.codex, rev, info, catalog, providers);
     expect(match('rev', [provider])?.id, 'a');
     expect(match('older', [provider]), isNull);
+    const changed = EmployeeModelCatalog('codex:cli', {'first': '第一项', 'second': '第二项'});
+    expect(changed.resolve((source: 'codex:cli', id: 'removed', label: '旧模型')), 'first');
+    expect(changed.resolve((source: 'codex:cli', id: 'second', label: '第二项')), 'second');
     expect(
         match('rev', [
           provider,
@@ -77,18 +80,18 @@ void main() {
         AiModelConfig(id: '4', modelId: 'claude-old', displayName: '', enabled: false),
       ]);
     final menu = EmployeeModelCatalog.fromProvider(LocalCodingVendor.claude,
-        provider, 'rev1', 'https://example.test', 'gpt-other');
+        provider, 'rev1', 'https://example.test');
     expect(menu.models.keys, ['claude-opus-5-5', 'claude-haiku-4-5-20251001']);
     expect(menu.defaultModel, 'claude-opus-5-5');
     expect(menu.claudeService, (providerId: 'bee', baseUrl: 'https://example.test'));
     expect(menu.contains((source: 'claude:cli', id: 'claude-opus-5-5', label: 'Opus')), isFalse);
     final other = EmployeeModelCatalog.fromProvider(LocalCodingVendor.claude,
-        provider.copyWith(catalogId: 'custom'), 'rev2', 'https://other.test', 'gpt-other');
+        provider.copyWith(catalogId: 'custom'), 'rev2', 'https://other.test');
     expect(other.models.containsKey('gpt-other'), isTrue);
   });
 
   testWidgets(
-      'refreshes on open, selects the wire id, and can return to default after failure',
+      'refreshes on open, selects the wire id, and displays a refresh error',
       (tester) async {
     var calls = 0;
     EmployeeModelChoice? selected;
@@ -108,30 +111,29 @@ void main() {
                               {
                                 'gateway/model': '测试模型',
                                 'gateway/default': '实际默认模型'
-                              },
-                              'gateway/default');
+                              });
                         },
                         onChanged: (value) =>
                             update(() => selected = value)))))));
     await tester.pumpAndSettle();
-    expect(find.text('实际默认模型'), findsOneWidget);
-    await tester.tap(find.text('实际默认模型'));
+    expect(find.text('测试模型'), findsOneWidget);
+    await tester.tap(find.text('测试模型'));
     await tester.pumpAndSettle();
     expect(find.text('跟随引擎默认模型'), findsNothing);
     expect(find.text('Codex'), findsNothing);
     expect(
         find.descendant(
-            of: find.widgetWithText(MenuItemButton, '实际默认模型'),
+            of: find.widgetWithText(MenuItemButton, '测试模型'),
             matching: find.byIcon(Icons.check)),
         findsOneWidget);
-    await tester.tap(find.text('测试模型'));
+    await tester.tap(find.widgetWithText(MenuItemButton, '测试模型'));
     await tester.pumpAndSettle();
     expect(selected?.id, 'gateway/model');
     await tester.tap(find.text('测试模型'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, '实际默认模型'));
     await tester.pumpAndSettle();
-    expect(selected, isNull);
+    expect(selected?.id, 'gateway/default');
     await tester.tap(find.text('实际默认模型'));
     await tester.pumpAndSettle();
     expect(find.text('读取模型失败，重新打开可重试'), findsOneWidget);

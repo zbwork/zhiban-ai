@@ -1,3 +1,6 @@
+import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
+import 'package:readyagent_client/pages/model_service/services/provider_key_tester.dart';
+import 'package:readyagent_client/pages/model_service/services/model_service_usage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
@@ -13,6 +16,14 @@ import 'package:readyagent_client/pages/model_service/services/model_catalog_loa
 import 'package:readyagent_client/pages/model_service/services/model_service_store.dart';
 import 'package:readyagent_client/pages/model_service/services/provider_model_fetcher.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
+
+class FixtureKeyTester extends ProviderKeyTester {
+  @override
+  Future<ProviderKeyTestResult> test({required AiEndpointType endpointType,
+      required String baseUrl, required String apiKey, Map<String, String> customHeaders = const {}}) async =>
+      apiKey == 'invalid' ? const ProviderKeyTestResult.fail('密钥无效')
+          : const ProviderKeyTestResult.ok('OK');
+}
 
 class FailingModelFetcher extends ProviderModelFetcher {
   @override
@@ -43,6 +54,21 @@ void main() {
       await root.delete(recursive: true);
     });
   });
+  test('old enabled providers require verification, except a previously verified OAuth key still on disk', () async {
+    SharedPreferences.setMockInitialValues({});
+    const store = ModelServiceStore();
+    const manual = AiProviderConfig(id: 'manual', name: 'Manual', enabled: true);
+    const bee = AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true, catalogId: 'beebridge',
+        authorizedAccountId: 'account', authorizedKeyId: 9);
+    await store.saveProviders([manual, bee]);
+    expect((await store.loadProviders()).where((p) => p.enabled), isEmpty);
+    await store.saveBeeBridgeConfiguration([manual, bee], bee, 'fixture');
+    final providers = await store.loadProviders();
+    expect(providers.first.enabled, isFalse);
+    expect(providers.last.keyVerified, isTrue);
+    expect(providers.last.enabled, isTrue);
+  });
+
   test('key migrates to local file, API key enables catalog chat model',
       () async {
     SharedPreferences.setMockInitialValues({
@@ -63,6 +89,7 @@ void main() {
             .read(key: 'model_service.api_key.community-local.p'),
         isNull);
     final container = ProviderContainer(overrides: [
+      providerKeyTesterProvider.overrideWithValue(FixtureKeyTester()),
       modelCatalogProvider.overrideWith((ref) async => const ModelCatalog(
             providers: [
               CatalogProviderEntry(
@@ -93,6 +120,9 @@ void main() {
     final notifier = container.read(modelProvidersProvider.notifier);
     final p = await notifier.addProvider(
         name: '测试', baseUrl: 'https://example.com/v1', catalogId: 'test');
+    await expectLater(notifier.setProviderEnabled(p.id, true), throwsA(isA<ModelServiceValidation>()));
+    await expectLater(notifier.setApiKey(p.id, 'invalid'), throwsA(isA<ModelServiceValidation>()));
+    expect((await store.loadProviders()).single.enabled, isFalse);
     await notifier.setApiKey(p.id, 'new-key');
     final saved = (await store.loadProviders()).single;
     expect(saved.enabled, isTrue);
@@ -107,6 +137,16 @@ void main() {
     expect(reenabled.enabled, isTrue);
     expect(reenabled.models.single.enabled, isTrue);
     expect(reenabled.models.single.id, saved.models.single.id);
+    final a = ModelServiceUsage.use('provider:${p.id}');
+    final b = ModelServiceUsage.use('provider:${p.id}');
+    await expectLater(notifier.setProviderEnabled(p.id, false), throwsA(isA<ModelServiceBusy>()));
+    a();
+    await expectLater(notifier.setApiKey(p.id, 'invalid'), throwsA(isA<ModelServiceBusy>()));
+    expect(await store.getApiKey(p.id), 'replacement-key');
+    b();
+    await notifier.updateProvider(reenabled.copyWith(baseUrl: 'https://changed.example'));
+    expect((await store.loadProviders()).single.keyVerified, isFalse);
+    expect((await store.loadProviders()).single.enabled, isFalse);
     await store.deleteApiKey(p.id);
     expect(await store.getApiKey(p.id), isNull);
     container.dispose();
@@ -120,6 +160,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final container = ProviderContainer(overrides: [
+      providerKeyTesterProvider.overrideWithValue(FixtureKeyTester()),
       providerModelFetcherProvider.overrideWith((ref) => FailingModelFetcher()),
       modelCatalogProvider.overrideWith((ref) async => const ModelCatalog(
             providers: [],

@@ -1,3 +1,4 @@
+import '../services/model_service_usage.dart';
 import 'package:readyagent_ui/themes/night_style.dart';
 import 'package:readyagent_client/onboarding/task_guide_target.dart';
 import 'dart:async';
@@ -30,6 +31,8 @@ class BeeBridgeAccountCard extends ConsumerWidget {
     this.configuredAccountId = '',
     this.configuredKeyId,
     this.leading,
+    this.loading = false,
+    this.needsReconnect = false,
   });
 
   final Future<void> Function(BeeBridgeAuthorizationResult) onAuthorized;
@@ -38,6 +41,8 @@ class BeeBridgeAccountCard extends ConsumerWidget {
   final String configuredAccountId;
   final int? configuredKeyId;
   final Widget? leading;
+  final bool loading;
+  final bool needsReconnect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,8 +61,8 @@ class BeeBridgeAccountCard extends ConsumerWidget {
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
         ),
         icon: const Icon(CupertinoIcons.person_crop_circle, size: 16),
-        label: Text(connected ? '管理蜂桥连接' : '使用蜂桥账号登录'),
-        onPressed: () async {
+        label: Text(needsReconnect ? '重新连接蜂桥' : connected ? '管理蜂桥连接' : '使用蜂桥账号登录'),
+        onPressed: loading ? null : () async {
           final authorization = ref.read(beeBridgeAuthorizationProvider);
           final router = GoRouter.maybeOf(context);
           final action = await showDialog<_DialogAction>(
@@ -65,8 +70,8 @@ class BeeBridgeAccountCard extends ConsumerWidget {
               barrierDismissible: false,
               barrierColor: scheme.scrim.withValues(alpha: .28),
               builder: (_) => BeeBridgeAuthorizationDialog(
-                  configuredAccountId: configuredAccountId,
-                  configuredKeyId: configuredKeyId,
+                  configuredAccountId: needsReconnect ? '' : configuredAccountId,
+                  configuredKeyId: needsReconnect ? null : configuredKeyId,
                   authorization: authorization,
                   onAuthorized: onAuthorized));
           if (action == _DialogAction.openLocalTools) {
@@ -87,7 +92,7 @@ class BeeBridgeAccountCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                connected ? '已配置蜂桥模型' : '使用蜂桥账号连接',
+                needsReconnect ? '蜂桥账号需要重新连接' : connected ? '已配置蜂桥模型' : '使用蜂桥账号连接',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -304,6 +309,7 @@ class _BeeBridgeAuthorizationDialogState
               ? '未能及时确认授权结果。请先检查本机是否已保存蜂桥连接。'
               : '请返回 Key 列表，再次授权使用所选 Key。'
         ),
+      _ when e is ModelServiceBusy => ('暂时无法切换模型服务', e.message),
       _Stage.saving => ('模型配置未保存', '请返回 Key 列表，再次选择要使用的模型 Key。'),
       _Stage.loading when _selected != null => (
           '未能获取可用模型',

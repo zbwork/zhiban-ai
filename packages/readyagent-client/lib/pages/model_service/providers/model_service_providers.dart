@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show mapEquals;
+import '../services/model_service_usage.dart';
+import '../services/provider_key_tester.dart';
 import 'package:readyagent_client/services/conversation_models.dart';
 import '../../../config/app_config.dart';
 import 'package:readyagent_client/services/session_service.dart';
@@ -18,6 +21,14 @@ import '../services/provider_model_fetcher.dart';
 import '../services/model_service_store.dart';
 
 const _uuid = Uuid();
+final providerKeyTesterProvider = Provider((ref) => const ProviderKeyTester());
+
+class ModelServiceValidation implements Exception {
+  const ModelServiceValidation(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
 
 final modelServiceStoreProvider = Provider<ModelServiceStore>((ref) {
   return const ModelServiceStore();
@@ -78,7 +89,7 @@ class ProviderOrderNotifier extends AsyncNotifier<List<String>> {
     await setOrder([
       key,
       for (final k in current)
-        if (k != key) k
+        if (k != key) k,
     ]);
   }
 }
@@ -91,7 +102,8 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     void refresh() => ref.invalidateSelf();
     ConversationModelSources.managedRevision.addListener(refresh);
     ref.onDispose(
-        () => ConversationModelSources.managedRevision.removeListener(refresh));
+      () => ConversationModelSources.managedRevision.removeListener(refresh),
+    );
     return _store.loadProviders();
   }
 
@@ -112,14 +124,17 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     try {
       await _store.saveProviders(next);
     } catch (_) {
-      if (ref.mounted && identical(state.value, next)) state = AsyncData(previous);
+      if (ref.mounted && identical(state.value, next))
+        state = AsyncData(previous);
       rethrow;
     }
     if (changes.isNotEmpty) await _publishConfiguration(changes, token);
   }
 
   Future<void> _publishConfiguration(
-      List<AiProviderConfig> changes, String? token) async {
+    List<AiProviderConfig> changes,
+    String? token,
+  ) async {
     try {
       if ((AppConfig.communityEdition && !AppConfig.serverWorkspace) ||
           token == null ||
@@ -127,17 +142,21 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
         return;
       }
       final models = await ConversationModelSources(store: _store).sync(
-          publishLocalConfiguration: true,
-          changes: changes,
-          expectedToken: token);
+        publishLocalConfiguration: true,
+        changes: changes,
+        expectedToken: token,
+      );
       if (ref.mounted) ConversationModels.instance.applyCatalog(models);
     } catch (_) {
       BotToast.showText(text: '配置已保存在本机，服务端同步失败，请重新保存后再使用');
     }
   }
 
-  Future<void> initializeManagedProvider(CatalogProviderEntry entry,
-      List<AiModelConfig> models, String scope) async {
+  Future<void> initializeManagedProvider(
+    CatalogProviderEntry entry,
+    List<AiModelConfig> models,
+    String scope,
+  ) async {
     if (!ref.mounted) return;
     final current = state.value ?? const <AiProviderConfig>[];
     final matches = current.where((p) => p.catalogId == entry.id);
@@ -159,14 +178,17 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     for (final model in models) {
       if (!seen.add(model.modelId)) continue;
       final old = existingByModel[model.modelId];
-      currentModels.add(old == null
-          ? model
-          : old.copyWith(
-              groupName: model.groupName,
-              capabilities: model.capabilities,
-              displayName: old.displayName == old.modelId
-                  ? model.displayName
-                  : old.displayName));
+      currentModels.add(
+        old == null
+            ? model
+            : old.copyWith(
+                groupName: model.groupName,
+                capabilities: model.capabilities,
+                displayName: old.displayName == old.modelId
+                    ? model.displayName
+                    : old.displayName,
+              ),
+      );
     }
     final initialized = provider.copyWith(
       enabled: existing == null ? true : provider.enabled,
@@ -175,7 +197,7 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     );
     final next = [
       for (final p in current) p.id == initialized.id ? initialized : p,
-      if (existing == null) initialized
+      if (existing == null) initialized,
     ];
     final changed = existing == null ||
         jsonEncode(provider.toJson()) != jsonEncode(initialized.toJson());
@@ -195,6 +217,25 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     }
   }
 
+  bool get _local => AppConfig.communityEdition && !AppConfig.serverWorkspace;
+
+  Future<ProviderKeyTestResult> _verify(
+    AiProviderConfig provider,
+    String key,
+  ) async {
+    if (key.trim().isEmpty)
+      throw const ModelServiceValidation('请先填写 API 密钥，再启用服务商');
+    final catalog = await ref.read(modelCatalogProvider.future);
+    final result = await ref.read(providerKeyTesterProvider).test(
+          endpointType: catalog.endpointTypeFor(provider),
+          baseUrl: provider.baseUrl,
+          apiKey: key,
+          customHeaders: provider.customHeaders,
+        );
+    if (!result.ok) throw ModelServiceValidation(result.message);
+    return result;
+  }
+
   /// 新建一个 Provider；[apiKey] 非空时一并写入安全存储。
   Future<AiProviderConfig> addProvider({
     required String name,
@@ -205,8 +246,7 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     String? apiKey,
     String? catalogId,
   }) async {
-    final current = state.value ?? const <AiProviderConfig>[];
-    final provider = AiProviderConfig(
+    var provider = AiProviderConfig(
       id: _uuid.v4(),
       name: name,
       baseUrl: baseUrl,
@@ -216,11 +256,22 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
       models: const <AiModelConfig>[],
       catalogId: catalogId,
     );
+    if (_local && enabled) {
+      final verified = await _verify(provider, apiKey ?? '');
+      final first = verified.firstTextModel;
+      provider = provider.copyWith(
+        keyVerified: true,
+        models: [
+          if (first != null)
+            AiModelConfig(id: _uuid.v4(), modelId: first, displayName: first),
+        ],
+      );
+    }
     if (apiKey != null && apiKey.trim().isNotEmpty) {
       await _store.setApiKey(provider.id, apiKey.trim());
     }
     try {
-      await _persist([...current, provider]);
+      await _persist([...?state.value, provider]);
     } catch (_) {
       await _store.deleteApiKey(provider.id);
       rethrow;
@@ -248,7 +299,33 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     return created.id;
   }
 
-  Future<void> updateProvider(AiProviderConfig updated) async {
+  Future<void> updateProvider(AiProviderConfig updated) =>
+      ModelServiceUsage.change('provider:${updated.id}', () async {
+        final old = state.requireValue.firstWhere((p) => p.id == updated.id);
+        var next = updated;
+        if (_local) {
+          final endpointChanged = old.baseUrl != updated.baseUrl ||
+              !mapEquals(old.customHeaders, updated.customHeaders);
+          if (endpointChanged) {
+            if (old.authorizedKeyId != null) {
+              await _store.setApiKey(old.id, '');
+              next = next.copyWith(
+                authorizedAccountId: '',
+                authorizedAccountName: '',
+              );
+            }
+            next = next.copyWith(enabled: false, keyVerified: false);
+          } else if (updated.enabled && !old.enabled) {
+            await _verify(updated, await _store.getApiKey(old.id) ?? '');
+            next = next.copyWith(keyVerified: true);
+          } else {
+            next = next.copyWith(keyVerified: old.keyVerified);
+          }
+        }
+        await _replace(next);
+      });
+
+  Future<void> _replace(AiProviderConfig updated) async {
     final current = state.value ?? const <AiProviderConfig>[];
     await _persist([for (final p in current) p.id == updated.id ? updated : p]);
   }
@@ -256,7 +333,8 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
   /// Applies a verified browser authorization to the existing single provider
   /// store. A failed metadata save restores the previous inference credential.
   Future<String> connectBeeBridgeAccount(
-      BeeBridgeAuthorizationResult result) async {
+    BeeBridgeAuthorizationResult result,
+  ) async {
     if (!AppConfig.communityEdition || AppConfig.serverWorkspace) {
       throw StateError('Account authorization is local-workspace only');
     }
@@ -267,50 +345,73 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     if (!ref.mounted) throw StateError('Configuration scope changed');
     final entry = catalog.providers.firstWhere((p) => p.id == 'beebridge');
     final current = state.value ?? const <AiProviderConfig>[];
-    final existing = current.where((p) => p.catalogId == 'beebridge').firstOrNull;
-    final provider = existing ?? AiProviderConfig(
-      id: _uuid.v4(), name: entry.name, catalogId: entry.id);
-    final seen = <String>{};
-    final connected = provider.copyWith(
-      baseUrl: result.apiBase,
-      authorizedKeyId: result.keyId,
-      customHeaders: const {},
-      imageGenerationBaseUrl: '',
-      imageEditBaseUrl: '',
-      enabled: true,
-      authorizedAccountId: result.accountId,
-      authorizedAccountName: result.accountName.trim().isEmpty
-          ? '蜂桥账号' : result.accountName,
-      // Do not retain models belonging to the previously authorized account.
-      models: [for (final model in result.models)
-        if (model.modelId.trim().isNotEmpty && seen.add(model.modelId))
-          AiModelConfig(id: _uuid.v4(), modelId: model.modelId,
-            displayName: model.displayName, groupName: model.groupName,
-            capabilities: model.capabilities)],
-    );
-    final next = [
-      for (final p in current) p.id == provider.id ? connected : p,
-      if (existing == null) connected,
-    ];
-    await _store.saveBeeBridgeConfiguration(next, connected, result.apiKey);
-    if (ref.mounted) state = AsyncData(next);
-    return provider.id;
+    final existing =
+        current.where((p) => p.catalogId == 'beebridge').firstOrNull;
+    final provider = existing ??
+        AiProviderConfig(id: _uuid.v4(), name: entry.name, catalogId: entry.id);
+    return ModelServiceUsage.change('provider:${provider.id}', () async {
+      final seen = <String>{};
+      final connected = provider.copyWith(
+        baseUrl: result.apiBase,
+        keyVerified: true,
+        authorizedKeyId: result.keyId,
+        customHeaders: const {},
+        imageGenerationBaseUrl: '',
+        imageEditBaseUrl: '',
+        enabled: true,
+        authorizedAccountId: result.accountId,
+        authorizedAccountName:
+            result.accountName.trim().isEmpty ? '蜂桥账号' : result.accountName,
+        // Do not retain models belonging to the previously authorized account.
+        models: [
+          for (final model in result.models)
+            if (model.modelId.trim().isNotEmpty && seen.add(model.modelId))
+              AiModelConfig(
+                id: _uuid.v4(),
+                modelId: model.modelId,
+                displayName: model.displayName,
+                groupName: model.groupName,
+                capabilities: model.capabilities,
+              ),
+        ],
+      );
+      final next = [
+        for (final p in current) p.id == provider.id ? connected : p,
+        if (existing == null) connected,
+      ];
+      await _store.saveBeeBridgeConfiguration(next, connected, result.apiKey);
+      if (ref.mounted) state = AsyncData(next);
+      return provider.id;
+    });
   }
 
   /// 未启用->启用这一跳变会把它挪到列表最前面（[ProviderOrderNotifier.
   /// moveToFront]，照抄 Cherry Studio 的行为）；重复启用（本来就是 enabled
   /// 再设一次 true）或者关闭都不触发挪位，维持用户当前手动排好的顺序。
-  Future<void> setProviderEnabled(String providerId, bool enabled) async {
-    final current = state.value ?? const <AiProviderConfig>[];
-    final wasEnabled = current.any((p) => p.id == providerId && p.enabled);
-    await _persist([
-      for (final p in current)
-        p.id == providerId ? p.copyWith(enabled: enabled) : p,
-    ]);
-    if (enabled && !wasEnabled) {
-      await ref.read(providerOrderProvider.notifier).moveToFront(providerId);
-    }
-  }
+  Future<void> setProviderEnabled(
+    String providerId,
+    bool enabled,
+  ) =>
+      ModelServiceUsage.change('provider:$providerId', () async {
+        final provider =
+            state.requireValue.firstWhere((p) => p.id == providerId);
+        if (provider.enabled == enabled) return;
+        if (_local && enabled) {
+          await _verify(provider, await _store.getApiKey(providerId) ?? '');
+        }
+        final current =
+            state.requireValue.firstWhere((p) => p.id == providerId);
+        await _replace(
+          current.copyWith(
+            enabled: enabled,
+            keyVerified: _local && enabled || current.keyVerified,
+          ),
+        );
+        if (enabled)
+          await ref
+              .read(providerOrderProvider.notifier)
+              .moveToFront(providerId);
+      });
 
   Future<void> addModel(String providerId, AiModelConfig model) async {
     final current = state.value ?? const <AiProviderConfig>[];
@@ -329,11 +430,13 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     await _persist([
       for (final p in current)
         if (p.id == providerId)
-          p.copyWith(models: [
-            ...p.models,
-            for (final model in models)
-              if (!p.models.any((m) => m.modelId == model.modelId)) model,
-          ])
+          p.copyWith(
+            models: [
+              ...p.models,
+              for (final model in models)
+                if (!p.models.any((m) => m.modelId == model.modelId)) model,
+            ],
+          )
         else
           p,
     ]);
@@ -341,8 +444,11 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
 
   /// Only a complete, successful user-requested catalog may remove stale rows.
   /// Keep the current objects so user names, order and model options survive.
-  Future<void> retainAvailableModels(AiProviderConfig expected,
-      Set<String> availableIds, String expectedScope) async {
+  Future<void> retainAvailableModels(
+    AiProviderConfig expected,
+    Set<String> availableIds,
+    String expectedScope,
+  ) async {
     if (!ref.mounted) return;
     final current = state.value ?? const <AiProviderConfig>[];
     final matches = current.where((p) => p.id == expected.id);
@@ -389,81 +495,118 @@ class ModelProvidersNotifier extends AsyncNotifier<List<AiProviderConfig>> {
     ]);
   }
 
-  Future<void> setApiKey(String providerId, String apiKey) async {
-    final token = await const SessionService().getToken();
-    await _store.setApiKey(providerId, apiKey);
-    final previous = (state.value ?? const <AiProviderConfig>[])
-        .where((p) => p.id == providerId).firstOrNull;
-    if (previous != null && previous.authorizedAccountId.isNotEmpty) {
-      await updateProvider(previous.copyWith(
-        authorizedAccountId: '', authorizedAccountName: ''));
-    }
-    if (AppConfig.communityEdition && apiKey.trim().isNotEmpty) {
-      final providers = state.value ?? const <AiProviderConfig>[];
-      final catalog = await ref.read(modelCatalogProvider.future);
-      for (final provider in providers.where((p) => p.id == providerId)) {
-        var models = [...provider.models];
-        bool isText(AiModelConfig m) =>
-            classifyModelId(m.modelId) == ModelModality.text;
-        final defaults = catalog
-            .modelsFor(provider.catalogId ?? '')
-            .where((m) => classifyModelId(m.modelId) == ModelModality.text);
-        if (!models.any(isText) && defaults.isNotEmpty) {
-          models.add(AiModelConfig(
-              id: _uuid.v4(),
-              modelId: defaults.first.modelId,
-              displayName: defaults.first.displayName));
+  Future<void> setApiKey(
+    String providerId,
+    String apiKey,
+  ) =>
+      ModelServiceUsage.change('provider:$providerId', () async {
+        final token = await const SessionService().getToken();
+        final previous =
+            state.requireValue.firstWhere((p) => p.id == providerId);
+        if (_local &&
+            (previous.enabled ||
+                previous.keyVerified ||
+                previous.authorizedKeyId != null)) {
+          // Disable the old route before replacing its credential, even if the app exits mid-save.
+          await _replace(
+            previous.copyWith(
+              enabled: false,
+              keyVerified: false,
+              authorizedAccountId: '',
+              authorizedAccountName: '',
+            ),
+          );
         }
-        final firstText = models.where(isText).firstOrNull;
-        if (firstText != null && !models.any((m) => isText(m) && m.enabled)) {
-          models = [
-            for (final m in models)
-              m.id == firstText.id ? m.copyWith(enabled: true) : m
-          ];
-        }
-        // Saving a key enables the provider immediately. Optional discovery
-        // must not turn a successful credential write into a save failure.
-        await updateProvider(provider.copyWith(enabled: true, models: models));
-        if (!models.any(isText)) {
-          ProviderModelFetchResult discovered;
-          try {
-            discovered = await ref.read(providerModelFetcherProvider).fetch(
-                endpointType: catalog.endpointTypeFor(provider),
-                baseUrl: provider.baseUrl,
-                apiKey: apiKey,
-                customHeaders: provider.customHeaders,
-                catalogId: provider.catalogId);
-          } catch (_) {
-            discovered = const ProviderModelFetchResult.fail('获取模型列表失败');
-          }
-          if (!ref.mounted) return;
-          final textModels = discovered.models
-              .where((m) => classifyModelId(m.modelId) == ModelModality.text);
-          if (textModels.isNotEmpty) {
-            final model = textModels.first;
-            final current = (state.value ?? const <AiProviderConfig>[])
-                .where((p) => p.id == providerId)
-                .firstOrNull;
-            if (current == null || current.baseUrl != provider.baseUrl) return;
-            await updateProvider(current.copyWith(models: [
-              ...current.models,
-              AiModelConfig(
+        await _store.setApiKey(providerId, apiKey);
+        if (_local && apiKey.trim().isNotEmpty) {
+          final verified = await _verify(previous, apiKey);
+          final providers = state.value ?? const <AiProviderConfig>[];
+          final catalog = await ref.read(modelCatalogProvider.future);
+          for (final provider in providers.where((p) => p.id == providerId)) {
+            var models = [...provider.models];
+            bool isText(AiModelConfig m) =>
+                classifyModelId(m.modelId) == ModelModality.text;
+            final defaults = catalog
+                .modelsFor(provider.catalogId ?? '')
+                .where((m) => classifyModelId(m.modelId) == ModelModality.text);
+            final firstAvailable =
+                verified.firstTextModel ?? defaults.firstOrNull?.modelId;
+            if (!models.any(isText) && firstAvailable != null) {
+              models.add(
+                AiModelConfig(
                   id: _uuid.v4(),
-                  modelId: model.modelId,
-                  displayName: model.displayName),
-            ]));
-            continue;
+                  modelId: firstAvailable,
+                  displayName: defaults
+                          .where((m) => m.modelId == firstAvailable)
+                          .firstOrNull
+                          ?.displayName ??
+                      firstAvailable,
+                ),
+              );
+            }
+            final firstText = models.where(isText).firstOrNull;
+            if (firstText != null &&
+                !models.any((m) => isText(m) && m.enabled)) {
+              models = [
+                for (final m in models)
+                  m.id == firstText.id ? m.copyWith(enabled: true) : m,
+              ];
+            }
+            // A verified key enables the provider. Optional discovery
+            // must not turn a successful credential write into a save failure.
+            await _replace(
+              provider.copyWith(
+                  enabled: true, keyVerified: true, models: models),
+            );
+            if (!models.any(isText)) {
+              ProviderModelFetchResult discovered;
+              try {
+                discovered = await ref.read(providerModelFetcherProvider).fetch(
+                      endpointType: catalog.endpointTypeFor(provider),
+                      baseUrl: provider.baseUrl,
+                      apiKey: apiKey,
+                      customHeaders: provider.customHeaders,
+                      catalogId: provider.catalogId,
+                    );
+              } catch (_) {
+                discovered = const ProviderModelFetchResult.fail('获取模型列表失败');
+              }
+              if (!ref.mounted) return;
+              final textModels = discovered.models.where(
+                (m) => classifyModelId(m.modelId) == ModelModality.text,
+              );
+              if (textModels.isNotEmpty) {
+                final model = textModels.first;
+                final current = (state.value ?? const <AiProviderConfig>[])
+                    .where((p) => p.id == providerId)
+                    .firstOrNull;
+                if (current == null || current.baseUrl != provider.baseUrl)
+                  return;
+                await _replace(
+                  current.copyWith(
+                    models: [
+                      ...current.models,
+                      AiModelConfig(
+                        id: _uuid.v4(),
+                        modelId: model.modelId,
+                        displayName: model.displayName,
+                      ),
+                    ],
+                  ),
+                );
+                continue;
+              }
+              BotToast.showText(text: '密钥已保存，服务商已启用；未发现聊天模型，请获取模型列表或手动添加');
+            }
           }
-          BotToast.showText(text: '密钥已保存，服务商已启用；未发现聊天模型，请获取模型列表或手动添加');
         }
-      }
-    }
-    await _publishConfiguration(
-        (state.value ?? const <AiProviderConfig>[])
-            .where((p) => p.id == providerId)
-            .toList(),
-        token);
-  }
+        await _publishConfiguration(
+          (state.value ?? const <AiProviderConfig>[])
+              .where((p) => p.id == providerId)
+              .toList(),
+          token,
+        );
+      });
 
   Future<String?> readApiKey(String providerId) {
     return _store.getApiKey(providerId);

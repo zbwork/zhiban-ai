@@ -1,3 +1,4 @@
+import 'package:readyagent_client/pages/model_service/services/model_service_usage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
@@ -90,7 +91,7 @@ class _ApiSettingsState extends State<_ApiSettings> {
     _models = [
       for (final provider in providers)
         if ((widget.providerId == null || provider.id == widget.providerId) &&
-            provider.enabled &&
+            provider.enabled && provider.keyVerified &&
             provider.baseUrl.isNotEmpty &&
             provider.customHeaders.isEmpty &&
             _modelBaseUrls.containsKey(provider.id))
@@ -205,6 +206,18 @@ class _ApiSettingsState extends State<_ApiSettings> {
       _saving = true;
       _error = null;
     });
+    try {
+      await ModelServiceUsage.change('engine:${widget.vendor.name}', _saveSelection);
+    } on ModelServiceBusy catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '保存失败，请检查模型服务和本地配置目录权限后重试');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveSelection() async {
     LocalCodingBridgeSession? session;
     try {
       final selection = _selectedModel;
@@ -249,11 +262,8 @@ class _ApiSettingsState extends State<_ApiSettings> {
           model: expectedModel,
           apiKey: apiKey);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) setState(() => _error = '保存失败，请检查模型服务和本地配置目录权限后重试');
     } finally {
       await session?.close();
-      if (mounted) setState(() => _saving = false);
     }
   }
 

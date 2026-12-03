@@ -87,6 +87,20 @@ export async function runCommunity(): Promise<void> {
   if (process.stdin.isTTY) throw new LocalError('local.parent_pipe_required');
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const routes = new Map<string, ModelRoute | undefined>();
+  // Only a broker tool call can request the optional route from the parent.
+  const deferredRoutes = new Set<string>();
+  const waiting = new Map<string, (route?: ModelRoute) => void>();
+  const requests = new Map<string, Promise<ModelRoute | undefined>>();
+  function toolRoute(run: string) {
+    if (!deferredRoutes.has(run)) return routes.get(run);
+    let request = requests.get(run);
+    if (!request) {
+      request = new Promise(resolve => waiting.set(run, resolve));
+      requests.set(run, request);
+      output({ type: 'toolRoute', id: run });
+    }
+    return request;
+  }
   const diagnosticCounts = new Map<string, number>();
   let supervisor: LocalSupervisor | undefined;
   let broker: DesktopBroker | undefined;
@@ -143,8 +157,9 @@ export async function runCommunity(): Promise<void> {
           const tools = [systemTool(), historyTool()];
           broker = new DesktopBroker({
             supervisor: () => supervisor!, tools, workspaces,
-            model: (task, protocol, body, signal) => {
-              const route = routes.get(task.run);
+            model: async (task, protocol, body, signal) => {
+              const route = await toolRoute(task.run);
+              signal.throwIfAborted();
               if (!route) throw new LocalError('local.model_unavailable');
               return communityModel(route, task, protocol, body, signal, async event => {
                 const count = diagnosticCounts.get(task.run) ?? 0;
@@ -162,8 +177,9 @@ export async function runCommunity(): Promise<void> {
             ...officeTools({ packageRoot, privateRoot: stateRoot, artifacts, brokerPort: port }));
           const generateImage = communityImageGenerator(join(stateRoot, 'image-cache'));
           tools.push(...imageTools({ privateRoot: stateRoot, artifacts, brokerPort: port, ledger,
-            generate: (task, body, signal) => {
-              const route = routes.get(task.run);
+            generate: async (task, body, signal) => {
+              const route = await toolRoute(task.run);
+              signal.throwIfAborted();
               if (!route) throw new LocalError('local.model_unavailable');
               return generateImage(route, body, signal);
             },
@@ -189,6 +205,10 @@ export async function runCommunity(): Promise<void> {
                   join(stateRoot, 'outputs', event.run), supervisor!.get(event.run)!.artifacts)
                   .then(files => output({ type: 'result', run: event.run, frame: event.frame, files }))
                   .catch(() => output({ type: 'result', run: event.run, frame: { event: 'message.failed', data: { error_message: '本地结果读取失败' } }, files: [] }));
+                waiting.get(event.run)?.();
+                waiting.delete(event.run);
+                requests.delete(event.run);
+                deferredRoutes.delete(event.run);
                 routes.delete(event.run);
                 diagnosticCounts.delete(event.run);
               }
@@ -199,8 +219,15 @@ export async function runCommunity(): Promise<void> {
           return;
         }
         if (input['type'] === 'stop') { await shutdown(); return; }
+        if (input['type'] === 'toolRoute') {
+          const reply = z.object({type: z.literal('toolRoute'), id: z.string().uuid(), route: modelRoute.optional()}).strict().parse(input);
+          waiting.get(reply.id)?.(reply.route);
+          waiting.delete(reply.id);
+          if (!reply.route) requests.delete(reply.id);
+          return;
+        }
         if (input['type'] !== 'submit') throw new LocalError('local.invalid_request');
-        const request = z.object({ type: z.literal('submit'), id: z.string().uuid(), employee: z.string().uuid(), name: z.string().max(200), messageId: z.string().uuid(), engine: z.enum(['codex','claude']), workspace: z.string().max(4096).optional(), mode: z.enum(['ask', 'assist', 'full']).default('assist'), confirmation: z.string().uuid().optional(), skillsDir: z.string().max(4096).optional(), model: z.string().min(1).max(1024), officialCodex: z.boolean().optional(), cliModel: z.string().min(1).max(256).regex(/^[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/).optional(), claudeRoute: modelRoute.pick({ baseURL: true, apiKey: true }).optional(), attachments: z.array(z.object({ name: z.string().min(1).max(255), path: z.string().max(4096), size: z.number().int().min(0).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).max(5).default([]), message: z.string().min(1).max(150000), persona: z.string().max(200000), history: z.string().max(500000), route: modelRoute.optional() }).strict().parse(input);
+        const request = z.object({ type: z.literal('submit'), id: z.string().uuid(), employee: z.string().uuid(), name: z.string().max(200), messageId: z.string().uuid(), engine: z.enum(['codex','claude']), workspace: z.string().max(4096).optional(), mode: z.enum(['ask', 'assist', 'full']).default('assist'), confirmation: z.string().uuid().optional(), skillsDir: z.string().max(4096).optional(), model: z.string().min(1).max(1024), officialCodex: z.boolean().optional(), cliModel: z.string().min(1).max(256).regex(/^[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/).optional(), claudeRoute: modelRoute.pick({ baseURL: true, apiKey: true }).optional(), attachments: z.array(z.object({ name: z.string().min(1).max(255), path: z.string().max(4096), size: z.number().int().min(0).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).max(5).default([]), message: z.string().min(1).max(150000), persona: z.string().max(200000), history: z.string().max(500000), hasToolRoute: z.boolean().optional(), route: modelRoute.optional() }).strict().parse(input);
         const task: LocalTask = { ...identity, run: request.id, employee: request.employee, conversation: request.employee, messageId: request.messageId, engine: request.engine, model: request.model, message: request.message, fence: 1, source: 'desktop', expiresAt: Date.now() + 60 * 60_000 };
         const { selection } = await workspaces!.defaults(request.employee, request.employee, request.name);
         Object.assign(selection, await workspaces!.select({ ...selection, workspace: request.workspace ?? selection.workspace, mode: request.mode }, request.confirmation));
@@ -214,11 +241,12 @@ export async function runCommunity(): Promise<void> {
         }
         const presentationSkill = !!skillsDir && (await readdir(skillsDir)).some(code => presentationSkillCodes.has(code));
         const presentationRequest = presentationSkill || /ppt|powerpoint|幻灯片|演示文稿/i.test(request.message);
-        const persona = [request.persona, toolGuide, ...(presentationRequest && request.route?.protocol === 'openai-compatible' ? [communityImageGuide] : [])].join('\n\n');
+        const persona = [request.persona, toolGuide, ...(presentationRequest && (request.hasToolRoute || request.route?.protocol === 'openai-compatible') ? [communityImageGuide] : [])].join('\n\n');
         const attachmentGuide = await importCommunityAttachments(communityStateRoot, request.employee, selection.workspace, request.attachments);
+        if (request.hasToolRoute) deferredRoutes.add(task.run);
         routes.set(task.run, request.route);
         try { await supervisor.accept(task, { ...selection, officialCodex: request.officialCodex, cliModel: request.cliModel, claudeRoute: request.claudeRoute, presentationSkill, toolGuide, persona, prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route?.protocol ?? 'openai-compatible' }); }
-        catch (error) { routes.delete(task.run); throw error; }
+        catch (error) { deferredRoutes.delete(task.run); routes.delete(task.run); throw error; }
         output({ type: 'accepted', id: request.id, workspace: selection.workspace });
       } catch (error) { output({ type: 'error', id: requestID, code: error instanceof LocalError ? error.code : 'local.request_failed' }); }
     });

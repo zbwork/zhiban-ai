@@ -52,10 +52,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     const store = ModelServiceStore();
     await store.saveProviders(const [
-      AiProviderConfig(id: 'old', name: '旧服务', enabled: true,
+      AiProviderConfig(id: 'old', name: '旧服务', enabled: true, keyVerified: true,
         baseUrl: 'https://model.example/v1', models: [
           AiModelConfig(id: 'old-model', modelId: 'gpt-demo', displayName: '旧模型')]),
-      AiProviderConfig(id: 'new', name: '新服务', enabled: true,
+      AiProviderConfig(id: 'new', name: '新服务', enabled: true, keyVerified: true,
         baseUrl: 'https://new.example/v1', models: [
           AiModelConfig(id: 'new-model', modelId: 'gpt-new', displayName: '新模型')]),
     ]);
@@ -116,7 +116,7 @@ void main() {
             catalogId: claude ? 'beebridge' : null,
             id: 'api-settings-test',
             name: '我的服务商',
-            enabled: true,
+            enabled: true, keyVerified: true,
             baseUrl: claude ? 'https://api.beeaicloud.com/v1' : 'https://model.example/v1',
             models: [
               AiModelConfig(id: 'm', modelId: 'gpt-demo', displayName: '测试模型')

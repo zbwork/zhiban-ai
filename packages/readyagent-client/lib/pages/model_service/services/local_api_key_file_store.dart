@@ -34,6 +34,15 @@ class LocalApiKeyFileStore {
   Future<File> _file(String key) async => File(
       '${(await _directory()).path}/${sha256.convert(utf8.encode(key))}.key');
 
+  Future<bool> hasValue(String key) async {
+    final file = await _file(key);
+    if (FileSystemEntity.typeSync(file.path, followLinks: false) != FileSystemEntityType.file) {
+      return false;
+    }
+    final length = file.lengthSync();
+    return length > 0 && length <= 32768;
+  }
+
   Future<String?> read(String key) async {
     final file = await _file(key);
     final type = FileSystemEntity.typeSync(file.path, followLinks: false);

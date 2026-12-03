@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:readyagent_client/pages/model_service/services/local_api_key_file_store.dart';
 import 'package:readyagent_client/pages/model_service/services/beebridge_authorization.dart';
 import 'package:readyagent_client/pages/model_service/services/beebridge_oauth.dart';
 
@@ -107,7 +107,12 @@ Future<int> callback(BeeBridgeAuthorizationAttempt attempt,
 }
 
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  late LocalApiKeyFileStore files;
+  setUp(() async {
+    final root = await Directory.systemTemp.createTemp('bee-session-test-');
+    addTearDown(() => root.delete(recursive: true));
+    files = LocalApiKeyFileStore(root: root);
+  });
   test('reject unsafe registration before any network activity', () {
     for (final issuer in [
       'http://accounts.example',
@@ -129,7 +134,8 @@ void main() {
       () async {
     final transport = FakeTransport();
     final service =
-        PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+        PkceBeeBridgeAuthorization(config, fileStore: files, transportFactory: () => transport);
+    expect(await service.restore(), isNull);
     final attempt = await service.begin();
     addTearDown(attempt.cancel);
     final query = attempt.authorizationUri.queryParameters;
@@ -154,7 +160,9 @@ void main() {
     expect(await callback(attempt), 200);
     final result = await attempt.result;
     expect(result.accountId, '123');
-    expect((await service.restore())!.accountId, '123');
+    final reopened = PkceBeeBridgeAuthorization(config, fileStore: files,
+        transportFactory: () => transport);
+    expect((await reopened.restore())!.accountId, '123');
     expect((await service.listKeys(result)).single.id, 42);
     expect(transport.calls.any((c) => c.uri.path.endsWith('/key')), isFalse);
     final upgrade = await service.begin(upgrade: result);
@@ -196,10 +204,10 @@ void main() {
   test(
       'each attempt has fresh state and PKCE challenge; cancel closes listener',
       () async {
-    final first = await PkceBeeBridgeAuthorization(config,
+    final first = await PkceBeeBridgeAuthorization(config, fileStore: files,
             transportFactory: FakeTransport.new)
         .begin();
-    final second = await PkceBeeBridgeAuthorization(config,
+    final second = await PkceBeeBridgeAuthorization(config, fileStore: files,
             transportFactory: FakeTransport.new)
         .begin();
     expect(first.authorizationUri.queryParameters['state'],
@@ -220,7 +228,7 @@ void main() {
   for (final kind in ['issuer', 'denied', 'missing-code', 'duplicate-code']) {
     test('$kind callback cannot exchange credentials', () async {
       final transport = FakeTransport();
-      final attempt = await PkceBeeBridgeAuthorization(config,
+      final attempt = await PkceBeeBridgeAuthorization(config, fileStore: files,
           transportFactory: () => transport).begin();
       addTearDown(attempt.cancel);
       final failure =
@@ -256,7 +264,7 @@ void main() {
 
   test('profile failure never returns partial success or raw errors', () async {
     final transport = FakeTransport()..failAt = '/api/user/self';
-    final attempt = await PkceBeeBridgeAuthorization(config,
+    final attempt = await PkceBeeBridgeAuthorization(config, fileStore: files,
         transportFactory: () => transport).begin();
     final failure = expectLater(
         attempt.result,
@@ -270,7 +278,7 @@ void main() {
 
   test('timeout closes listener and transport', () async {
     final transport = FakeTransport();
-    final attempt = await PkceBeeBridgeAuthorization(config,
+    final attempt = await PkceBeeBridgeAuthorization(config, fileStore: files,
             transportFactory: () => transport,
             timeout: const Duration(milliseconds: 30))
         .begin();
@@ -284,7 +292,7 @@ void main() {
       () async {
     final transport = FakeTransport()
       ..delayedToken = Completer<Map<String, dynamic>>();
-    final attempt = await PkceBeeBridgeAuthorization(config,
+    final attempt = await PkceBeeBridgeAuthorization(config, fileStore: files,
         transportFactory: () => transport).begin();
     final failure =
         expectLater(attempt.result, throwsA(isA<BeeBridgeOAuthFailure>()));
@@ -305,7 +313,7 @@ void main() {
         'expires_in': 300,
         'scope': 'profile:read'
       };
-    final attempt = await PkceBeeBridgeAuthorization(config,
+    final attempt = await PkceBeeBridgeAuthorization(config, fileStore: files,
         transportFactory: () => transport).begin();
     final failure =
         expectLater(attempt.result, throwsA(isA<BeeBridgeOAuthFailure>()));
@@ -318,7 +326,7 @@ void main() {
       () async {
     final transport = FakeTransport();
     final service =
-        PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+        PkceBeeBridgeAuthorization(config, fileStore: files, transportFactory: () => transport);
     final login = await service.begin();
     await callback(login);
     final session = await login.result;
@@ -348,7 +356,7 @@ void main() {
     test('$invalid cannot import a model credential', () async {
       final transport = FakeTransport();
       final service =
-          PkceBeeBridgeAuthorization(config, transportFactory: () => transport);
+          PkceBeeBridgeAuthorization(config, fileStore: files, transportFactory: () => transport);
       final initial = await service.begin();
       await callback(initial);
       final session = await initial.result;

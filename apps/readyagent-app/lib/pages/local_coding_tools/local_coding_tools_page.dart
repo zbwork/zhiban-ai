@@ -1,3 +1,4 @@
+import 'package:readyagent_client/pages/model_service/services/model_service_usage.dart';
 import 'package:readyagent_client/pages/local_workspace/services/employee_tool_setup.dart';
 import 'package:readyagent_client/pages/local_coding_tools/services/local_coding_model_provider.dart';
 import 'package:readyagent_ui/themes/night_style.dart';
@@ -646,7 +647,8 @@ class _ToolCardHeader extends ConsumerWidget {
     final meta = _brand(vendor);
     final providers = ref.watch(modelProvidersProvider).value ?? const [];
     final providerCatalog = ref.watch(modelCatalogProvider).value;
-    final enabledProviders = providers.where((p) => p.enabled).toList();
+    final enabledProviders = providers.where((p) => providerCatalog != null &&
+        localCodingServiceAvailable(vendor, providerCatalog, p)).toList();
     String? value =
         serviceLabel == '官方服务' || serviceLabel == '—' ? 'official' : null;
     if (serviceLabel.startsWith('自定义模型 API') && enabledProviders.isNotEmpty) {
@@ -1683,13 +1685,15 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       return;
     }
     // 批处理在 provider 里同步建立;进度弹框自己观察批处理 / compound / operation。
-    final run = notifier.connectTargets(targets, forceConfig: forceConfig);
-    final dialog = _showBatchDialog(context, vendor);
-    final error = await run;
-    if (error != null && context.mounted) {
-      BotToast.showText(text: _userMessage(error));
-    }
-    await dialog;
+    await _duringServiceSwitch(() async {
+      final run = notifier.connectTargets(targets, forceConfig: forceConfig);
+      final dialog = _showBatchDialog(context, vendor);
+      final error = await run;
+      if (error != null && context.mounted) {
+        BotToast.showText(text: _userMessage(error));
+      }
+      await dialog;
+    });
   }
 
   Future<void> _confirmAndRestore(BuildContext context) async {
@@ -1723,7 +1727,9 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     if (loading.state.contains(switchingVendor)) return;
     loading.state = {...loading.state, switchingVendor};
     try {
-      await action();
+      await ModelServiceUsage.change('engine:${switchingVendor.name}', action);
+    } on ModelServiceBusy catch (error) {
+      BotToast.showText(text: error.message);
     } finally {
       if (loading.mounted) loading.state = {...loading.state}..remove(switchingVendor);
     }

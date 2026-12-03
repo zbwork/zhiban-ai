@@ -11,11 +11,18 @@ import 'local_model_client.dart';
 typedef EmployeeModelChoice = ({String source, String id, String label});
 
 class EmployeeModelCatalog {
-  const EmployeeModelCatalog(this.source, this.models, this.defaultModel,
-      {this.claudeService});
+  const EmployeeModelCatalog(
+    this.source,
+    this.models, {
+    this.claudeService,
+    this.providerId,
+  });
   final ({String providerId, String baseUrl})? claudeService;
   final String source;
-  final String? defaultModel;
+  final String? providerId;
+  String? get defaultModel => models.keys.firstOrNull;
+  String? resolve(EmployeeModelChoice? choice) =>
+      choice != null && contains(choice) ? choice.id : defaultModel;
   final Map<String, String> models;
 
   bool contains(EmployeeModelChoice choice) =>
@@ -25,12 +32,15 @@ class EmployeeModelCatalog {
     final managed = await managedCatalog(engine);
     if (managed != null) return managed;
     final menu = await CommunityRuntime.officialModels(engine);
-    return EmployeeModelCatalog('$engine:cli', menu.models, menu.defaultModel);
+    return EmployeeModelCatalog('$engine:cli', menu.models);
   }
 
   static Future<String?> checkEngine(String engine) async {
     final managed = await managedCatalog(engine);
-    final login = await CommunityRuntime.checkEngine(engine, official: managed == null);
+    final login = await CommunityRuntime.checkEngine(
+      engine,
+      official: managed == null,
+    );
     if (managed != null) {
       if (managed.defaultModel == null) {
         throw const LocalModelException('请在「模型服务」启用适用于该引擎的文本模型。');
@@ -60,7 +70,8 @@ class EmployeeModelCatalog {
   }
 
   static Future<EmployeeModelCatalog?> _readManaged(
-      LocalCodingVendor vendor) async {
+    LocalCodingVendor vendor,
+  ) async {
     final session = await ProcessLocalCodingBridgeSessionFactory().open();
     late final Map<String, dynamic> info;
     try {
@@ -101,16 +112,15 @@ class EmployeeModelCatalog {
     if (provider == null) {
       throw const LocalModelException('无法匹配当前模型服务，请在本地开发工具中重新选择服务');
     }
-    return fromProvider(vendor, provider, revision, info['base_url'] as String,
-        info['model'] as String);
+    return fromProvider(vendor, provider, revision, info['base_url'] as String);
   }
 
   static EmployeeModelCatalog fromProvider(
-      LocalCodingVendor vendor,
-      AiProviderConfig provider,
-      String revision,
-      String baseUrl,
-      String preferred) {
+    LocalCodingVendor vendor,
+    AiProviderConfig provider,
+    String revision,
+    String baseUrl,
+  ) {
     // BeeBridge's account catalogue spans several model families. Its Claude
     // Desktop picker exposes the Claude family, including dated versions.
     final claude = vendor == LocalCodingVendor.claude;
@@ -125,10 +135,11 @@ class EmployeeModelCatalog {
           m.modelId: m.displayName.trim().isEmpty ? m.modelId : m.displayName,
     };
     return EmployeeModelCatalog(
-        '${vendor.name}:${provider.id}:$revision',
-        models,
-        models.containsKey(preferred) ? preferred : models.keys.firstOrNull,
-        claudeService:
-            claude ? (providerId: provider.id, baseUrl: baseUrl) : null);
+      '${vendor.name}:${provider.id}:$revision',
+      models,
+      providerId: provider.id,
+      claudeService:
+          claude ? (providerId: provider.id, baseUrl: baseUrl) : null,
+    );
   }
 }

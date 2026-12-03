@@ -99,10 +99,20 @@ class ModelServiceStore {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const <AiProviderConfig>[];
-      return decoded
-          .whereType<Map<String, dynamic>>()
-          .map(AiProviderConfig.fromJson)
-          .toList();
+      final providers = decoded.whereType<Map<String, dynamic>>().map(AiProviderConfig.fromJson);
+      if (!AppConfig.communityEdition || AppConfig.serverWorkspace) return providers.toList();
+      final result = <AiProviderConfig>[];
+      for (var provider in providers) {
+        if (provider.enabled && !provider.keyVerified) {
+          // Older OAuth connections had already fetched models with this exact Key.
+          final verified = provider.catalogId == 'beebridge' &&
+              provider.authorizedAccountId.isNotEmpty && provider.authorizedKeyId != null &&
+              await _fileStore.hasValue(_beeKey(provider));
+          provider = provider.copyWith(enabled: verified, keyVerified: verified);
+        }
+        result.add(provider);
+      }
+      return result;
     } catch (_) {
       // 本地配置损坏时不崩溃启动流程，当作空列表处理，用户可以重新配置。
       return const <AiProviderConfig>[];
@@ -132,12 +142,6 @@ class ModelServiceStore {
     await prefs.setStringList(_orderPrefsKeyPrefix + await _scope(), order);
   }
 
-  // The community macOS app uses the login keychain without a keychain group.
-  FlutterSecureStorage get _vault =>
-      _secureStorage ??
-      const FlutterSecureStorage(
-          mOptions: MacOsOptions(useDataProtectionKeyChain: false));
-
   String _beeKey(AiProviderConfig provider) =>
       'community-local.beebridge.model.${provider.id}.${provider.authorizedAccountId}.${provider.authorizedKeyId}';
 
@@ -146,8 +150,8 @@ class ModelServiceStore {
   Future<void> saveBeeBridgeConfiguration(List<AiProviderConfig> next,
       AiProviderConfig provider, String modelKey) async {
     final key = _beeKey(provider);
-    final previous = await _vault.read(key: key);
-    await _vault.write(key: key, value: modelKey);
+    final previous = await _fileStore.read(key);
+    await _fileStore.write(key, modelKey);
     try {
       if (!AppConfig.communityEdition || AppConfig.serverWorkspace) {
         throw StateError('模型配置工作区已切换');
@@ -155,9 +159,9 @@ class ModelServiceStore {
       await saveProviders(next);
     } catch (_) {
       if (previous == null) {
-        await _vault.delete(key: key);
+        await _fileStore.delete(key);
       } else {
-        await _vault.write(key: key, value: previous);
+        await _fileStore.write(key, previous);
       }
       rethrow;
     }
@@ -184,7 +188,7 @@ class ModelServiceStore {
     final pending = _keyReads[key];
     if (pending != null) return pending;
     final read =
-        beeKey == null ? _readSecureKey(key, prefs) : _vault.read(key: key);
+        beeKey == null ? _readSecureKey(key, prefs) : _fileStore.read(key);
     _keyReads[key] = read;
     try {
       final value = await read;

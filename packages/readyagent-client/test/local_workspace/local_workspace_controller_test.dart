@@ -150,6 +150,7 @@ void main() {
       const AiProviderConfig(
           id: 'p',
           name: '测试',
+          keyVerified: true,
           enabled: true,
           baseUrl: 'https://example.com/v1',
           models: [AiModelConfig(id: 'm', modelId: 'chat', displayName: '聊天')])

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:readyagent_client/pages/model_service/services/provider_key_tester.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,34 @@ import 'package:readyagent_client/pages/model_service/models/ai_endpoint_type.da
 import 'package:readyagent_client/pages/model_service/services/provider_model_fetcher.dart';
 
 void main() {
+  test('key verification rejects blank, denied and HTML responses before enabling', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <String>[];
+    server.listen((request) async {
+      requests.add(request.uri.path);
+      switch (request.headers.value(HttpHeaders.authorizationHeader)) {
+        case 'Bearer accepted':
+          request.response.headers.contentType = ContentType.json;
+          request.response.write('{"data":[{"id":"embedding-a"},{"id":"chat-a"}]}');
+        case 'Bearer html':
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('<html>sign in</html>');
+        default:
+          request.response.statusCode = HttpStatus.unauthorized;
+      }
+      await request.response.close();
+    });
+    Future<ProviderKeyTestResult> verify(String key) => const ProviderKeyTester().test(
+        endpointType: AiEndpointType.openaiCompatible, baseUrl: 'http://127.0.0.1:${server.port}/',
+        apiKey: key);
+    expect((await verify('')).ok, isFalse);
+    expect(requests, isEmpty);
+    expect((await verify('wrong')).ok, isFalse);
+    expect((await verify('html')).ok, isFalse);
+    expect((await verify('accepted')).firstTextModel, 'chat-a');
+    expect(requests, List.filled(3, '/v1/models'));
+  });
   test(
     'OpenAI-compatible discovery requests /models with a Bearer key',
     () async {

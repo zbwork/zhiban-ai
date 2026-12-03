@@ -15,6 +15,7 @@ class AiProviderConfig {
     this.authorizedAccountName = '',
     this.authorizedKeyId,
     this.enabled = false,
+    this.keyVerified = false,
     this.models = const <AiModelConfig>[],
     this.catalogId,
     this.imageGenerationBaseUrl = '',
@@ -33,6 +34,7 @@ class AiProviderConfig {
   final String authorizedAccountName;
   final int? authorizedKeyId;
   final bool enabled;
+  final bool keyVerified;
   final List<AiModelConfig> models;
 
   /// 若该 Provider 是从内置目录（[ModelCatalog]）新建的，这里记录目录里的
@@ -56,6 +58,7 @@ class AiProviderConfig {
     String? authorizedAccountName,
     int? authorizedKeyId,
     bool? enabled,
+    bool? keyVerified,
     List<AiModelConfig>? models,
     String? catalogId,
     String? imageGenerationBaseUrl,
@@ -73,6 +76,7 @@ class AiProviderConfig {
       authorizedAccountName: authorizedAccountName ?? this.authorizedAccountName,
       authorizedKeyId: authorizedAccountId == '' ? null : authorizedKeyId ?? this.authorizedKeyId,
       enabled: enabled ?? this.enabled,
+      keyVerified: keyVerified ?? this.keyVerified,
       models: models ?? this.models,
       catalogId: catalogId ?? this.catalogId,
       imageGenerationBaseUrl:
@@ -94,6 +98,7 @@ class AiProviderConfig {
       'authorizedAccountName': authorizedAccountName,
     if (authorizedKeyId != null) 'authorizedKeyId': authorizedKeyId,
     'enabled': enabled,
+    if (keyVerified) 'keyVerified': true,
     'models': models.map((m) => m.toJson()).toList(),
     'catalogId': catalogId,
     'imageGenerationBaseUrl': imageGenerationBaseUrl,
@@ -126,6 +131,7 @@ class AiProviderConfig {
       authorizedAccountName: json['authorizedAccountName'] as String? ?? '',
       authorizedKeyId: json['authorizedKeyId'] as int?,
       enabled: json['enabled'] as bool? ?? false,
+      keyVerified: json['keyVerified'] == true,
       models: rawModels is List
           ? rawModels
                 .whereType<Map<String, dynamic>>()

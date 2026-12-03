@@ -1,3 +1,4 @@
+import '../model_service/services/model_service_usage.dart';
 import 'services/employee_model_catalog.dart';
 import 'services/employee_tool_setup.dart';
 import 'dart:async';
@@ -437,7 +438,6 @@ class LocalWorkspaceController extends ChangeNotifier {
     void Function()? onAccepted,
     CancelToken? executionToken,
     EmployeeModelChoice? modelChoice,
-    bool useChatDefault = false,
   }) async {
     final id = employee['id'] as String;
     if (text.trim().isEmpty && attachments.isEmpty) return null;
@@ -458,7 +458,12 @@ class LocalWorkspaceController extends ChangeNotifier {
     _notify();
     String? replyId;
     String? skillsDir;
+    final releaseServices = <void Function()>[];
     try {
+      final boundProvider = employee['provider_id'] as String?;
+      if (boundProvider != null && boundProvider.isNotEmpty) {
+        releaseServices.add(ModelServiceUsage.use('provider:$boundProvider'));
+      }
       if (cancel.isCancelled) throw cancel.cancelError!;
       final bound = selectedSkillIds.toSet();
       for (final skillId in bound) {
@@ -527,6 +532,7 @@ class LocalWorkspaceController extends ChangeNotifier {
       if (_runtime != null) {
         final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
         final engine = EmployeeCli.from(meta['local_engine']);
+        releaseServices.add(ModelServiceUsage.use('engine:$engine'));
         await ensureTools?.call(engine);
         if (cancel.isCancelled) throw cancel.cancelError!;
         final catalog = await EmployeeModelCatalog.managedCatalog(engine);
@@ -539,26 +545,17 @@ class LocalWorkspaceController extends ChangeNotifier {
           }
         }
         if (catalog != null) {
-          if (modelChoice != null && !catalog.contains(modelChoice)) {
-            throw const LocalModelException('模型服务或可用模型已变更，请重新选择聊天模型');
-          }
-          cliModel = modelChoice?.id ?? catalog.defaultModel;
+          final managedId = catalog.providerId!;
+          releaseServices.add(ModelServiceUsage.use('provider:$managedId'));
+          cliModel = catalog.resolve(modelChoice);
           if (cliModel == null) {
             throw const LocalModelException('当前模型服务没有适用于该引擎的已启用文本模型');
           }
           claudeRoute = await catalog.claudeRoute();
-        } else if (modelChoice != null) {
+        } else {
           final menu = await CommunityRuntime.officialModels(engine);
-          if (modelChoice.source != '$engine:cli' || !menu.models.containsKey(modelChoice.id)) {
-            throw const LocalModelException('模型服务或可用模型已变更，请重新选择聊天模型');
-          }
-          cliModel = modelChoice.id;
-        } else if (useChatDefault) {
-          try {
-            cliModel = (await CommunityRuntime.officialModels(engine)).defaultModel;
-          } on LocalModelException {
-            // Let the native CLI resolve its default when discovery is unavailable.
-          }
+          cliModel = EmployeeModelCatalog('$engine:cli', menu.models).resolve(modelChoice);
+          if (cliModel == null) throw const LocalModelException('当前服务没有可选的文本模型');
         }
         if (cancel.isCancelled) throw cancel.cancelError!;
       }
@@ -575,7 +572,7 @@ class LocalWorkspaceController extends ChangeNotifier {
               .where((p) => p.id == providerId && p.enabled)
               .firstOrNull;
           if (provider != null) {
-            key = await configStore.getApiKey(provider.id) ?? '';
+            if (_runtime == null) key = await configStore.getApiKey(provider.id) ?? '';
             protocol = (await const ModelCatalogLoader().load()).endpointTypeFor(provider);
           }
         } catch (_) {
@@ -628,7 +625,26 @@ class LocalWorkspaceController extends ChangeNotifier {
         final result = await _runtime.run(
           provider: provider,
           protocol: protocol,
-          apiKey: key,
+          readToolKey: (id) async {
+            // A long-running turn must not send a replacement credential
+            // to a provider URL captured before a settings change.
+            const store = ModelServiceStore();
+            final scope = await store.configurationScope();
+            final current = (await store.loadProviders())
+                .where((p) => p.id == id && p.enabled)
+                .firstOrNull;
+            if (current == null || provider == null ||
+                current.baseUrl != provider.baseUrl ||
+                current.imageGenerationBaseUrl != provider.imageGenerationBaseUrl ||
+                current.imageEditBaseUrl != provider.imageEditBaseUrl ||
+                current.catalogId != provider.catalogId ||
+                current.authorizedKeyId != provider.authorizedKeyId ||
+                !mapEquals(current.customHeaders, provider.customHeaders)) {
+              return null;
+            }
+            final value = await store.getApiKey(id);
+            return await store.configurationScope() == scope ? value : null;
+          },
           employee: id,
           name: employee['name'] as String,
           messageId: replyId,
@@ -806,6 +822,9 @@ class LocalWorkspaceController extends ChangeNotifier {
           timelines.remove(replyId);
         }
       } finally {
+        for (final release in releaseServices.reversed) {
+          release();
+        }
         if (executionToken == null) _execution.release(id, cancel);
       }
       await refresh();

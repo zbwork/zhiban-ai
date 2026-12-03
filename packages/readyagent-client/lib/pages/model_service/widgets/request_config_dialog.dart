@@ -1,3 +1,4 @@
+import '../services/model_service_usage.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -105,13 +106,21 @@ class _RequestConfigDialogState extends ConsumerState<_RequestConfigDialog> {
               orElse: () => widget.provider
             ) ??
         widget.provider;
-    await ref.read(modelProvidersProvider.notifier).updateProvider(
+    try {
+      await ref.read(modelProvidersProvider.notifier).updateProvider(
           current.copyWith(
             imageGenerationBaseUrl: _imageGenController.text.trim(),
             imageEditBaseUrl: _imageEditController.text.trim(),
             customHeaders: headers,
           ),
         );
+    } on ModelServiceBusy catch (error) {
+      if (mounted) {
+        setState(() => _saving = false);
+        BotToast.showText(text: error.message);
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     BotToast.showText(text: '请求配置已保存');

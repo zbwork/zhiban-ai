@@ -114,11 +114,11 @@ class _AddProviderDialogState extends State<_AddProviderDialog> {
     try {
       await widget.onSave?.call(input);
       if (mounted) Navigator.of(context).pop(input);
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         setState(() {
           _saving = false;
-          _error = '保存失败，请重试';
+          _error = error is ModelServiceValidation ? error.message : '保存失败，请重试';
         });
     }
   }

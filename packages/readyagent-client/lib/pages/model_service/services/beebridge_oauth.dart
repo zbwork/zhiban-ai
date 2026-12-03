@@ -4,10 +4,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/ai_model_config.dart';
 import 'beebridge_authorization.dart';
+import 'local_api_key_file_store.dart';
 
 /// Public, build-time registration data. Never contains a client secret.
 class BeeBridgeOAuthConfig {
@@ -138,15 +138,16 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
   PkceBeeBridgeAuthorization(
     this.config, {
     BeeBridgeOAuthTransport Function()? transportFactory,
+    LocalApiKeyFileStore fileStore = const LocalApiKeyFileStore(),
     this.timeout = const Duration(minutes: 5),
-  }) : _transportFactory = transportFactory ?? _HttpTransport.new;
+  }) : _storage = fileStore,
+       _transportFactory = transportFactory ?? _HttpTransport.new;
 
   final BeeBridgeOAuthConfig config;
   final BeeBridgeOAuthTransport Function() _transportFactory;
   final Duration timeout;
 
-  final _storage = const FlutterSecureStorage(
-      mOptions: MacOsOptions(useDataProtectionKeyChain: false));
+  final LocalApiKeyFileStore _storage;
   String get _sessionKey =>
       'community-local.beebridge.session.${config.issuerId}.${config.clientId}.${config.apiBase}';
   _PkceAttempt? _active;
@@ -159,13 +160,13 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
 
   @override
   Future<BeeBridgeSession?> restore() async {
-    final raw = await _storage.read(key: _sessionKey);
+    final raw = await _storage.read(_sessionKey);
     if (raw == null) return null;
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final expiresAt =
         DateTime.fromMillisecondsSinceEpoch(data['expires'] as int);
     if (!expiresAt.isAfter(DateTime.now())) {
-      await _storage.delete(key: _sessionKey);
+      await _storage.delete(_sessionKey);
       return null;
     }
     final session = BeeBridgeSession(
@@ -181,14 +182,14 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
       return session;
     } on BeeBridgeOAuthFailure catch (e) {
       if (e.status != 401) rethrow;
-      await _storage.delete(key: _sessionKey);
+      await _storage.delete(_sessionKey);
       return null;
     }
   }
 
   Future<void> _remember(BeeBridgeSession session) => _storage.write(
-      key: _sessionKey,
-      value: jsonEncode({
+      _sessionKey,
+      jsonEncode({
         'id': session.accountId,
         'name': session.name,
         'pat': session.pat,

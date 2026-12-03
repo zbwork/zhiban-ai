@@ -10,7 +10,7 @@ class _Store extends ModelServiceStore {
   AiProviderConfig provider = const AiProviderConfig(
     id: 'test',
     name: '测试服务',
-    enabled: true,
+    enabled: true, keyVerified: true,
     baseUrl: 'https://model.example/v1',
     models: [
       AiModelConfig(id: 'first', modelId: 'gpt-first', displayName: 'First'),

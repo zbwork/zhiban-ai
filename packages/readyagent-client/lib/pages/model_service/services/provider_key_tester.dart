@@ -1,11 +1,16 @@
 import 'package:dio/dio.dart';
 
 import '../models/ai_endpoint_type.dart';
+import 'model_modality_classifier.dart';
 
 class ProviderKeyTestResult {
-  const ProviderKeyTestResult.ok(this.message) : ok = true;
-  const ProviderKeyTestResult.fail(this.message) : ok = false;
+  const ProviderKeyTestResult.ok(this.message, {this.firstTextModel})
+      : ok = true;
+  const ProviderKeyTestResult.fail(this.message)
+      : firstTextModel = null,
+        ok = false;
 
+  final String? firstTextModel;
   final bool ok;
   final String message;
 }
@@ -23,11 +28,21 @@ class ProviderKeyTester {
     required AiEndpointType endpointType,
     required String baseUrl,
     required String apiKey,
+    Map<String, String> customHeaders = const {},
   }) async {
     final trimmedBase = baseUrl.trim();
     final trimmedKey = apiKey.trim();
     if (trimmedBase.isEmpty) {
       return const ProviderKeyTestResult.fail('请先填写 API 地址');
+    }
+    final uri = Uri.tryParse(trimmedBase);
+    if (uri == null ||
+        !['https', 'http'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return const ProviderKeyTestResult.fail('请填写有效的 API 地址');
     }
     if (trimmedKey.isEmpty) {
       return const ProviderKeyTestResult.fail('请先填写 API 密钥');
@@ -36,23 +51,31 @@ class ProviderKeyTester {
     switch (endpointType) {
       case AiEndpointType.openaiCompatible:
         final root = _stripSlash(trimmedBase);
-        final apiBase = Uri.parse(root).path.isEmpty ? '$root/v1' : root;
+        final apiBase = uri.path.isEmpty || uri.path == '/' ? '$root/v1' : root;
         return _get(
           url: '$apiBase/models',
-          headers: {'Authorization': 'Bearer $trimmedKey'},
+          headers: {...customHeaders, 'Authorization': 'Bearer $trimmedKey'},
         );
       case AiEndpointType.anthropicMessages:
         final base = _stripSlash(trimmedBase);
         final url = base.endsWith('/v1') ? '$base/models' : '$base/v1/models';
         return _get(
           url: url,
-          headers: {'x-api-key': trimmedKey, 'anthropic-version': '2023-06-01'},
+          headers: {
+            ...customHeaders,
+            'x-api-key': trimmedKey,
+            'anthropic-version': '2023-06-01',
+          },
         );
       case AiEndpointType.googleGenerativeAi:
         final base = _stripSlash(trimmedBase);
         final url =
             base.endsWith('/v1beta') ? '$base/models' : '$base/v1beta/models';
-        return _get(url: url, queryParameters: {'key': trimmedKey});
+        return _get(
+          url: url,
+          headers: customHeaders,
+          queryParameters: {'key': trimmedKey},
+        );
       case AiEndpointType.custom:
         return const ProviderKeyTestResult.fail('自定义协议暂不支持自动检测，请手动确认密钥可用');
     }
@@ -79,7 +102,26 @@ class ProviderKeyTester {
       );
       final status = response.statusCode ?? 0;
       if (status >= 200 && status < 300) {
-        return const ProviderKeyTestResult.ok('检测成功，密钥可用');
+        final data = response.data;
+        if (data is! Map ||
+            (data['data'] is! List && data['models'] is! List)) {
+          return const ProviderKeyTestResult.fail('服务地址未返回有效的模型列表');
+        }
+        final rows = data['data'] is List ? data['data'] : data['models'];
+        final ids = (rows as List)
+            .whereType<Map>()
+            .map((m) => m['id'] ?? m['name'])
+            .whereType<String>()
+            .map((id) => id.replaceFirst(RegExp(r'^models/'), ''));
+        return ProviderKeyTestResult.ok(
+          '检测成功，密钥可用',
+          firstTextModel: ids
+              .where(
+                (id) =>
+                    id.isNotEmpty && classifyModelId(id) == ModelModality.text,
+              )
+              .firstOrNull,
+        );
       }
       if (status == 401 || status == 403) {
         return ProviderKeyTestResult.fail('密钥无效或未授权（HTTP $status）');
@@ -87,7 +129,8 @@ class ProviderKeyTester {
       return ProviderKeyTestResult.fail('请求失败（HTTP $status）');
     } on DioException catch (error) {
       return ProviderKeyTestResult.fail(
-          '网络请求失败，请检查模型地址、密钥和网络（${error.type.name}）');
+        '网络请求失败，请检查模型地址、密钥和网络（${error.type.name}）',
+      );
     } finally {
       dio.close();
     }

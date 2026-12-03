@@ -113,7 +113,7 @@ class CommunityRuntime {
   Future<Map<String, dynamic>> run({
     required AiProviderConfig? provider,
     required AiEndpointType protocol,
-    required String apiKey,
+    required Future<String?> Function(String) readToolKey,
     required String employee,
     required String name,
     required String messageId,
@@ -206,6 +206,23 @@ class CommunityRuntime {
                     : '本地执行未能启动（$code）');
           case 'event':
             onEvent(input['frame'] as Map<String, dynamic>);
+          case 'toolRoute':
+            if (input['id'] != runId || !submitted || provider == null ||
+                protocol != AiEndpointType.openaiCompatible) return;
+            unawaited(() async {
+              String? key;
+              try {
+                if (!cancelToken.isCancelled) key = await readToolKey(provider.id);
+              } catch (_) { /* The optional tool reports a missing route. */ }
+              if (closed || cancelToken.isCancelled || result.isCompleted) return;
+              write({
+                'type': 'toolRoute', 'id': runId,
+                if (key != null && key.isNotEmpty) 'route': {
+                  'baseURL': provider.baseUrl, 'apiKey': key,
+                  'headers': provider.customHeaders, 'protocol': 'openai-compatible',
+                },
+              });
+            }());
           case 'approval':
             unawaited(() async {
               var allowed = false;
@@ -285,14 +302,8 @@ class CommunityRuntime {
         'message': message,
         'persona': persona,
         'history': history,
-        if (provider != null && apiKey.isNotEmpty && protocol == AiEndpointType.openaiCompatible) 'route': {
-          'baseURL': provider.baseUrl,
-          'apiKey': apiKey,
-          'headers': provider.customHeaders,
-          'protocol': protocol == AiEndpointType.anthropicMessages
-              ? 'anthropic-messages'
-              : 'openai-compatible'
-        }
+        if (provider != null && protocol == AiEndpointType.openaiCompatible)
+          'hasToolRoute': true,
       });
       // Allow long skill authoring and visual checks; the helper's lease is 60 minutes.
       final value = await result.future.timeout(const Duration(minutes: 61));

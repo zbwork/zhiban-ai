@@ -10,7 +10,8 @@ import 'local_coding_bridge_client.dart';
 export '../models/local_coding_models.dart' show WorkBuddyStatus;
 
 bool workBuddyCompatible(ModelCatalog catalog, AiProviderConfig provider) =>
-    provider.enabled &&
+    provider.enabled && provider.keyVerified &&
+    provider.models.any((m) => m.enabled && classifyModelId(m.modelId) == ModelModality.text && !m.capabilities.contains(AiModelCapability.embedding)) &&
     provider.customHeaders.isEmpty &&
     catalog.endpointTypeFor(provider) == AiEndpointType.openaiCompatible;
 

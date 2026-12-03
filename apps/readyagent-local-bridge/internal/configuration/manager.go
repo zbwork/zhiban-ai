@@ -1146,6 +1146,12 @@ func profileTarget(targetID string) string {
 	return targetID
 }
 
+// CodexDesktopExecutable resolves the core inside an already trusted desktop installation.
+func CodexDesktopExecutable(bundle string) (string, error) {
+	installation, err := desktopProbeInstallation(Installation{TargetID: TargetCodexDesktop, Executable: bundle})
+	return installation.Executable, err
+}
+
 // desktopProbeInstallation maps a desktop bundle to the executable the global
 // switch probes: Codex Desktop bundles the same core as the CLI under
 // one of the supported bundle paths; Claude Desktop has nothing to run, so its

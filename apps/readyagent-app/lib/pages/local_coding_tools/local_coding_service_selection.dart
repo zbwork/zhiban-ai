@@ -1,3 +1,4 @@
+import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
 import 'package:readyagent_client/pages/local_coding_tools/models/local_coding_models.dart';
 import 'package:readyagent_client/pages/local_coding_tools/services/local_coding_bridge_client.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_endpoint_type.dart';
@@ -8,6 +9,29 @@ import 'package:readyagent_client/pages/model_service/services/model_service_sto
 class LocalCodingServiceSelectionException implements Exception {
   const LocalCodingServiceSelectionException(this.message);
   final String message;
+}
+
+bool localCodingServiceAvailable(
+    LocalCodingVendor vendor, ModelCatalog catalog, AiProviderConfig provider) {
+  final protocol = vendor == LocalCodingVendor.codex
+      ? AiEndpointType.openaiCompatible
+      : AiEndpointType.anthropicMessages;
+  final url = catalog.localToolBaseUrlFor(provider, protocol);
+  final uri = Uri.tryParse(url ?? '');
+  final local = ['localhost', '127.0.0.1', '::1'].contains(uri?.host);
+  return provider.enabled &&
+      provider.keyVerified &&
+      provider.customHeaders.isEmpty &&
+      uri != null &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment &&
+      (uri.scheme == 'https' || uri.scheme == 'http' && local) &&
+      provider.models.any((m) =>
+          m.enabled &&
+          m.modelId.isNotEmpty &&
+          classifyModelId(m.modelId) == ModelModality.text);
 }
 
 /// Prepare credentials from the selected service without a second picker.
@@ -30,18 +54,8 @@ Future<String> prepareLocalCodingService({
       vendor == LocalCodingVendor.codex
           ? AiEndpointType.openaiCompatible
           : AiEndpointType.anthropicMessages);
-  if (url == null || provider.customHeaders.isNotEmpty) {
-    throw const LocalCodingServiceSelectionException('该模型服务暂不支持此工具，请选择兼容的服务');
-  }
-  final uri = Uri.tryParse(url);
-  final local = ['localhost', '127.0.0.1', '::1'].contains(uri?.host);
-  if (uri == null ||
-      uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasQuery ||
-      uri.hasFragment ||
-      (uri.scheme != 'https' && !(uri.scheme == 'http' && local))) {
-    throw const LocalCodingServiceSelectionException('请求地址无效，请先在模型服务中修改');
+  if (url == null || !localCodingServiceAvailable(vendor, catalog, provider)) {
+    throw const LocalCodingServiceSelectionException('请选择已通过密钥检测、且含有兼容文本模型的服务');
   }
   final models = provider.models
       .where(

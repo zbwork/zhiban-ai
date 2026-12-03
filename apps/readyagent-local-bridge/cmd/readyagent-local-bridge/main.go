@@ -106,7 +106,18 @@ func main() {
 	}
 	if len(arguments) == 1 && arguments[0] == "resolve-codex-model-catalog-cli" {
 		desktop, err := detector.ResolveCurrentInstallation(context.Background(), detect.TargetCodexDesktop)
-		if err != nil || runtime.GOOS != "windows" {
+		if err != nil {
+			os.Exit(1)
+		}
+		if runtime.GOOS == "darwin" {
+			path, err := configuration.CodexDesktopExecutable(desktop.RealPath)
+			if err != nil || path == "" {
+				os.Exit(1)
+			}
+			fmt.Println(path)
+			return
+		}
+		if runtime.GOOS != "windows" {
 			os.Exit(1)
 		}
 		cache, err := os.UserCacheDir()

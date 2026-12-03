@@ -1,3 +1,5 @@
+import 'package:readyagent_client/pages/model_service/models/ai_endpoint_type.dart';
+import 'package:readyagent_client/pages/model_service/services/provider_key_tester.dart';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:readyagent_client/onboarding/task_guide_target.dart';
 import 'dart:async';
@@ -25,7 +27,11 @@ import 'package:readyagent_ui/widgets/ui_input.dart';
 import 'package:readyagent_client/pages/model_service/providers/model_service_providers.dart';
 import 'local_coding_api_settings_test.dart' show FakeFactory, FakeSession;
 
+late ModelCatalog _testCatalog;
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => _testCatalog = await const ModelCatalogLoader().load());
   for (final host in [LocalCodingComponentState.missing, LocalCodingComponentState.stale]) {
     testWidgets('进页检测到 Claude 宿主 ${host.name} 时自动补装且不切换账号', (tester) async {
       late final _FakeOperations service;
@@ -165,7 +171,7 @@ void main() {
     final factory = _WorkBuddyFactory();
     final store = _MenuStore();
     store.providers = const [
-      AiProviderConfig(id: 'test', name: '测试服务', enabled: true,
+      AiProviderConfig(id: 'test', name: '测试服务', enabled: true, keyVerified: true,
         baseUrl: 'https://example.test/v1', models: [
           AiModelConfig(id: '1', modelId: 'text-demo', displayName: 'Text'),
           AiModelConfig(id: '2', modelId: 'text-disabled', displayName: 'Off', enabled: false),
@@ -276,7 +282,7 @@ void main() {
         final store = _MenuStore();
         final claude = vendor == LocalCodingVendor.claude;
         final url = claude ? 'https://api.beeaicloud.com/v1' : 'https://model.example/v1/';
-        store.providers = [AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true,
+        store.providers = [AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true, keyVerified: true,
           catalogId: claude ? 'beebridge' : null, baseUrl: url,
           models: const [AiModelConfig(id: 'm', modelId: 'gpt-demo', displayName: 'Model')])];
         store.keys['bee'] = 'fixture-key';
@@ -519,7 +525,7 @@ void main() {
           id: 'flow-provider',
           catalogId: claude ? 'beebridge' : null,
           name: '回归模型服务',
-          enabled: true,
+          enabled: true, keyVerified: true,
           baseUrl: url,
           models: [
             AiModelConfig(
@@ -2436,7 +2442,7 @@ Future<void> _configureFromMenu(WidgetTester tester) async {
   await tester.runAsync(() async {
     const store = ModelServiceStore();
     await store.saveProviders(const [AiProviderConfig(
-      id: 'menu-test', name: '测试服务', enabled: true,
+      id: 'menu-test', name: '测试服务', enabled: true, keyVerified: true,
       baseUrl: 'https://model.example/v1', models: [
         AiModelConfig(id: 'test-model', modelId: 'gpt-demo', displayName: '测试模型'),
       ])]);
@@ -2493,7 +2499,8 @@ Future<void> _pumpPage(
           return false;
         }),
         if (modelStore != null) modelServiceStoreProvider.overrideWithValue(modelStore),
-        if (catalog != null) modelCatalogProvider.overrideWith((ref) async => catalog),
+        providerKeyTesterProvider.overrideWithValue(_MenuKeyTester()),
+        modelCatalogProvider.overrideWith((ref) async => catalog ?? _testCatalog),
       ],
       child: MaterialApp(
         builder: BotToastInit(),
@@ -2924,10 +2931,17 @@ LocalCodingProxyStatus _uncoveredProxy() => LocalCodingProxyStatus.fromJson({
       'env_needs_fix': true,
     });
 
+class _MenuKeyTester extends ProviderKeyTester {
+  @override
+  Future<ProviderKeyTestResult> test({required AiEndpointType endpointType,
+      required String baseUrl, required String apiKey, Map<String,String> customHeaders = const {}}) async =>
+      const ProviderKeyTestResult.ok('OK', firstTextModel: 'chat');
+}
+
 class _MenuStore extends ModelServiceStore {
   List<AiProviderConfig> providers = const [
-    AiProviderConfig(id: '302', name: '302.AI', enabled: true),
-    AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true),
+    AiProviderConfig(id: '302', name: '302.AI', enabled: true, keyVerified: true, baseUrl: 'https://example.test', models: [AiModelConfig(id: 'm', modelId: 'm', displayName: 'M')]),
+    AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true, keyVerified: true, baseUrl: 'https://bee.example', models: [AiModelConfig(id: 'm', modelId: 'm', displayName: 'M')]),
     AiProviderConfig(id: 'off', name: '未开启服务'),
   ];
   final keys = <String, String>{};

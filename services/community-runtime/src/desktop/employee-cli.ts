@@ -191,31 +191,22 @@ async function codexConfig() {
   } catch { return undefined; }
 }
 
-async function codexDefaultModel(rows: { slug?: string; priority?: number; visibility?: string }[]) {
-  const model = (await codexConfig())?.model;
-  if (typeof model === 'string' && model) return model;
-  return rows.filter(row => row.visibility === 'list' && typeof row.priority === 'number')
-    .sort((a, b) => a.priority! - b.priority!)[0]?.slug;
-}
-
 // A desktop-only model can be rejected by an older standalone CLI even with
 // the same login. Use one resolver for catalogue, login check, and official turns.
 async function officialLauncher(vendor: Vendor) {
-  let argv = await launcher(vendor);
-  let source = 'cli';
-  if (vendor === 'codex' && process.platform === 'win32') {
+  if (vendor === 'codex' && (process.platform === 'darwin' || process.platform === 'win32')) {
+    // macOS packages Node in Contents/Resources/local-agent/<arch>/node/bin.
+    const bridge = process.platform === 'win32' ? windowsBridge() :
+      join(dirname(process.execPath), '../../../../../Helpers/ReadyAgentLocalBridge.app/Contents/MacOS/readyagent-local-bridge');
     try {
-      const { stdout } = await runFile(windowsBridge(), ['resolve-codex-model-catalog-cli'], {
+      const { stdout } = await runFile(bridge, ['resolve-codex-model-catalog-cli'], {
         windowsHide: true, timeout: 6000, encoding: 'utf8',
       });
       const desktop = stdout.trimEnd();
-      if (isAbsolute(desktop)) {
-        argv = [desktop];
-        source = 'desktop';
-      }
-    } catch { /* CLI-only installation, or the desktop runtime has not been extracted yet. */ }
+      if (isAbsolute(desktop)) return { argv: [desktop], source: 'desktop' };
+    } catch { /* Desktop runtime unavailable. Preserve CLI-only installations. */ }
   }
-  return { argv, source };
+  return { argv: await launcher(vendor), source: 'cli' };
 }
 
 export async function employeeCliModels(vendor: Vendor) {
@@ -231,10 +222,10 @@ export async function employeeCliModels(vendor: Vendor) {
         cwd, env: { ...process.env, PATH: cliPath(executable!) }, windowsHide: true, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
       }, (error, out) => error ? reject(error) : resolve(out));
       child.stdin?.on('error', () => {}); // An older CLI can exit before reading stdin.
-      const requests = ['initialize', 'get_settings'].map(subtype => JSON.stringify({
-        type: 'control_request', request_id: subtype, request: { subtype },
-      }));
-      child.stdin?.end(vendor === 'claude' ? requests.join('\n') + '\n' : undefined);
+      const initialize = JSON.stringify({
+        type: 'control_request', request_id: 'initialize', request: { subtype: 'initialize' },
+      });
+      child.stdin?.end(vendor === 'claude' ? initialize + '\n' : undefined);
     });
     const responses = vendor === 'claude' ? stdout.trim().split('\n').map(line => JSON.parse(line))
       .filter(event => event.type === 'control_response').map(event => event.response) : [];
@@ -251,19 +242,7 @@ export async function employeeCliModels(vendor: Vendor) {
       models.set(id, vendor === 'claude' && row.resolvedModel ? id :
         typeof label === 'string' && label.trim() ? label : id);
     }
-    let defaultModel: string | undefined;
-    if (vendor === 'codex') {
-      defaultModel = await codexDefaultModel(rows);
-    } else {
-      const settings = responses.find(event => event.request_id === 'get_settings')?.response;
-      const applied = settings?.applied?.model ?? settings?.effective?.model ??
-        rows.find(row => row.value === 'default')?.resolvedModel;
-      if (typeof applied === 'string' && applied) {
-        defaultModel = models.has(applied) ? applied :
-          rows.find(row => row.value === applied)?.resolvedModel ?? applied;
-      }
-    }
-    return { models: Object.fromEntries(models), defaultModel, source };
+    return { models: Object.fromEntries(models), defaultModel: models.keys().next().value, source };
   } finally {
     // Claude's Windows helpers can briefly retain the working directory
     // after the CLI has returned a valid catalog.

@@ -23,7 +23,8 @@ class EmptyStore extends ModelServiceStore {
 }
 
 class ConnectedStore extends EmptyStore {
-  int reads = 0;
+  ConnectedStore({this.key = 'fixture-key'});
+  final String? key;
   @override
   Future<List<AiProviderConfig>> loadProviders() async => const [
     AiProviderConfig(id: 'bee', name: 'BeeBridge', catalogId: 'beebridge',
@@ -33,8 +34,7 @@ class ConnectedStore extends EmptyStore {
   ];
   @override
   Future<String?> getApiKey(String providerId) async {
-    reads++;
-    return 'fixture-key';
+    return key;
   }
 }
 
@@ -225,21 +225,23 @@ void main() {
     return (container: container, router: router);
   }
 
-  testWidgets('已授权蜂桥在新手任务和详情页展示时不读取密钥，点击显示才读取', (tester) async {
-    final store = ConnectedStore();
-    final setup = await mount(tester, store: store, chat: Consumer(
-      builder: (_, ref, __) => ref.watch(modelProvidersProvider).value == null
-          ? const SizedBox()
-          : ProviderDetailPanel.existing(providerId: 'bee', onMaterialized: (_) {}),
-    ));
-    expect(setup.container.read(newUserTasksProvider).value!.evidence['service.bee'], true);
-    expect(find.text('已保存密钥'), findsOneWidget);
-    expect(store.reads, 0);
-    await tester.tap(find.byTooltip('显示密钥'));
-    await tester.pumpAndSettle();
-    expect(store.reads, 1);
-    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'fixture-key');
-  });
+  for (final hasLocalKey in [true, false]) {
+    testWidgets('蜂桥模型与新手任务按本地凭证显示状态（有密钥：$hasLocalKey）', (tester) async {
+      final store = ConnectedStore(key: hasLocalKey ? 'fixture-key' : null);
+      final setup = await mount(tester, store: store, chat: Consumer(
+        builder: (_, ref, __) => ref.watch(modelProvidersProvider).value == null
+            ? const SizedBox()
+            : ProviderDetailPanel.existing(providerId: 'bee', onMaterialized: (_) {}),
+      ));
+      expect(setup.container.read(newUserTasksProvider).value!.evidence['service.bee'] == true, hasLocalKey);
+      expect(find.text(hasLocalKey ? '管理蜂桥连接' : '重新连接蜂桥'), findsOneWidget);
+      if (hasLocalKey) {
+        await tester.tap(find.byTooltip('显示密钥'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'fixture-key');
+      }
+    });
+  }
 
   testWidgets('首次进入工具页即开始实际安装引导，完成后可进入模型服务', (tester) async {
     final setup = await mount(tester, firstLaunch: true);

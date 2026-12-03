@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import '../model_service/services/model_service_usage.dart';
 import '../skills/services/skill_example_artifact.dart';
 import '../chat/widgets/prompt_input/selected_skill_tag.dart';
 import 'package:readyagent_client/pages/skills/widgets/skill_gallery_theme.dart';
@@ -97,7 +99,37 @@ class LocalWorkspacePage extends ConsumerStatefulWidget {
 
 class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
   String? _selected;
-  final _chatModels = <(String, String), EmployeeModelChoice>{};
+  SharedPreferences? _modelPreferences;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => _modelPreferences = prefs);
+    });
+  }
+
+  String _choiceKey(LocalRow employee) {
+    final (id, engine) = _modelKey(employee);
+    return 'community.chat.model.$id.$engine';
+  }
+
+  EmployeeModelChoice? _modelChoice(LocalRow employee) {
+    final values = _modelPreferences?.getStringList(_choiceKey(employee));
+    if (values == null || values.length != 3) return null;
+    return (source: values[0], id: values[1], label: values[2]);
+  }
+
+  Future<void> _selectModel(LocalRow employee, EmployeeModelChoice? choice) async {
+    final prefs = _modelPreferences;
+    if (prefs == null) return;
+    final key = _choiceKey(employee);
+    final saved = choice == null ? await prefs.remove(key)
+        : await prefs.setStringList(key, [choice.source, choice.id, choice.label]);
+    if (mounted) setState(() {});
+    if (!saved) BotToast.showText(text: '模型选择保存失败，请重试');
+  }
+
   (String, String) _modelKey(LocalRow e) =>
       (e['id'] as String, EmployeeCli.from(_metadata(e)['local_engine']));
   LocalWorkspaceController? _controller;
@@ -216,7 +248,10 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
     _pruneAttachments();
     final id = e['id'] as String;
     final composer = _composer(id);
-    if (c.busy(id) || _reading.contains(id) || _preparingSkills.containsKey(id)) {
+    if (_modelPreferences == null ||
+        c.busy(id) ||
+        _reading.contains(id) ||
+        _preparingSkills.containsKey(id)) {
       return false;
     }
     final selected = composer.attachments
@@ -231,8 +266,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
       () => c.send(
         e,
         text,
-        modelChoice: _chatModels[_modelKey(e)],
-        useChatDefault: true,
+        modelChoice: _modelChoice(e),
         selectedSkillIds: [if (selectedSkill != null) selectedSkill],
         attachments: selected,
         approve: (approval) async {
@@ -301,6 +335,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
       BotToast.showText(
         text: e is LocalModelException
             ? e.message
+            : e is ModelServiceBusy ? e.message
             : e is StateError
                 ? e.message.toString()
                 : '操作失败，请检查本地存储或系统凭据库权限后重试',
@@ -1215,7 +1250,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                       row['content'] as String,
                                 ],
                                 controller: _composer(id),
-                                sendReady: !c.busy(id) &&
+                                sendReady: _modelPreferences != null && !c.busy(id) &&
                                     !_reading.contains(id) &&
                                     !_preparingSkills.containsKey(id),
                                 sendGuard: () => _sendLocal(c, e),
@@ -1230,15 +1265,9 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                     prepareOnOpen: c.ensureTools,
                                     key: ValueKey(_modelKey(e)),
                                     engine: _modelKey(e).$2,
-                                    choice: _chatModels[_modelKey(e)],
-                                    enabled: !c.busy(id),
-                                    onChanged: (choice) => setState(() {
-                                      if (choice == null) {
-                                        _chatModels.remove(_modelKey(e));
-                                      } else {
-                                        _chatModels[_modelKey(e)] = choice;
-                                      }
-                                    }),
+                                    choice: _modelChoice(e),
+                                    enabled: _modelPreferences != null && !c.busy(id),
+                                    onChanged: (choice) => _selectModel(e, choice),
                                   ),
                                   employee: e,
                                   onUpload: () => _pickLocalFiles(

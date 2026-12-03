@@ -1,3 +1,4 @@
+import '../services/model_service_usage.dart';
 import 'package:readyagent_ui/themes/night_style.dart';
 import 'package:readyagent_client/onboarding/task_guide_target.dart';
 import 'package:readyagent_client/config/app_config.dart';
@@ -79,7 +80,6 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
   final _modelSearchFocusNode = FocusNode();
   bool _obscureApiKey = true;
   bool _loadingKey = true;
-  bool _keyDeferred = false;
   bool _testingKey = false;
   bool _modelSearchOpen = false;
   bool _modelFilterOpen = false;
@@ -215,17 +215,16 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     }
   }
 
-  Future<bool> _loadKey({bool explicit = false}) async {
+  Future<void> _loadKey() async {
     final revision = ++_keyLoadRevision;
     // A reused panel must never save the previous provider's text on blur.
     _apiKeyController.clear();
     _lastSavedApiKey = '';
-    _keyDeferred = false;
     if (_isManaged) {
       _apiKeyController.clear();
       _lastSavedApiKey = '';
       _loadingKey = false;
-      return true;
+      return;
     }
     final id = _localId;
     if (id == null) {
@@ -234,16 +233,7 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
         _lastSavedApiKey = '';
         _loadingKey = false;
       });
-      return true;
-    }
-    // OAuth configuration is committed only after the model key is saved.
-    // Display the saved configuration without opening the login keychain.
-    final provider = _findLocalProvider(id);
-    _keyDeferred = AppConfig.communityEdition && !AppConfig.serverWorkspace &&
-        provider?.catalogId == 'beebridge' && provider?.authorizedKeyId != null;
-    if (_keyDeferred && !explicit) {
-      setState(() => _loadingKey = false);
-      return true;
+      return;
     }
     setState(() => _loadingKey = true);
     String? key;
@@ -254,27 +244,19 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
         setState(() => _loadingKey = false);
         BotToast.showText(text: '无法读取本地密钥，请检查应用目录权限后重试');
       }
-      return false;
+      return;
     }
     if (!mounted ||
         revision != _keyLoadRevision ||
         _localId != id ||
         _isManaged) {
-      return false;
+      return;
     }
     setState(() {
-      _keyDeferred = false;
       _apiKeyController.text = key ?? '';
       _lastSavedApiKey = (key ?? '').trim();
       _loadingKey = false;
     });
-    return true;
-  }
-
-  Future<bool> _readDeferredKey() async {
-    if (_loadingKey) return false;
-    if (!_keyDeferred || _apiKeyController.text.isNotEmpty) return true;
-    return _loadKey(explicit: true);
   }
 
   AiProviderConfig? _findLocalProvider(String id) {
@@ -323,12 +305,20 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     if (!mounted || revision != _keyLoadRevision) return;
     try {
       await ref.read(modelProvidersProvider.notifier).setApiKey(id, next);
+    } on ModelServiceBusy catch (error) {
+      if (mounted) BotToast.showText(text: error.message);
+      return;
+    } on ModelServiceValidation catch (error) {
+      if (mounted && revision == _keyLoadRevision) {
+        _lastSavedApiKey = next;
+        BotToast.showText(text: '密钥已保存，服务未启用。${error.message}');
+      }
+      return;
     } catch (_) {
       if (mounted) BotToast.showText(text: '密钥保存失败，请检查应用目录权限后重试');
       return;
     }
     if (!mounted || revision != _keyLoadRevision) return;
-    _keyDeferred = false;
     _lastSavedApiKey = next;
     if (showConfirmation) BotToast.showText(text: 'API 密钥已保存');
   }
@@ -340,20 +330,23 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     final id = await _ensureLocalId();
     final current = _findLocalProvider(id);
     if (current == null) return;
-    if (current.authorizedKeyId != null) {
-      // A custom origin requires an explicitly supplied credential.
-      await ref.read(modelServiceStoreProvider).setApiKey(id, '');
+    try {
+      await ref.read(modelProvidersProvider.notifier)
+          .updateProvider(current.copyWith(baseUrl: next));
       if (!mounted || _localId != id) return;
-      _keyLoadRevision++;
-      _loadingKey = false;
-      _keyDeferred = false;
-      _apiKeyController.clear();
-      _lastSavedApiKey = '';
+      if (current.authorizedKeyId != null) {
+        _keyLoadRevision++;
+        _loadingKey = false;
+        _apiKeyController.clear();
+        _lastSavedApiKey = '';
+      }
+      if (current.enabled) BotToast.showText(text: '地址已更新，请重新启用并检测密钥');
+    } on ModelServiceBusy catch (error) {
+      if (mounted && _localId == id) {
+        _baseUrlController.text = current.baseUrl;
+        BotToast.showText(text: error.message);
+      }
     }
-    await ref
-        .read(modelProvidersProvider.notifier)
-        .updateProvider(current.copyWith(baseUrl: next,
-          authorizedAccountId: '', authorizedAccountName: ''));
   }
 
   Future<void> _connectBeeBridge(BeeBridgeAuthorizationResult result) async {
@@ -366,7 +359,6 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
       _localId = id;
       _keyLoadRevision++;
       _baseUrlController.text = result.apiBase;
-      _keyDeferred = false;
       _obscureApiKey = true;
       _apiKeyController.text = result.apiKey;
       _lastSavedApiKey = result.apiKey.trim();
@@ -377,7 +369,7 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
 
   Future<void> _testApiKey() async {
     if (_isManaged) return _refreshManaged();
-    if (!await _readDeferredKey() || !mounted) return;
+    if (_loadingKey) return;
     final provider = _displayProvider;
     final apiKey = _apiKeyController.text.trim();
     setState(() => _testingKey = true);
@@ -385,6 +377,7 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
       endpointType: _endpointTypeFor(provider),
       baseUrl: _baseUrlController.text.trim(),
       apiKey: apiKey,
+      customHeaders: provider.customHeaders,
     );
     if (!mounted) return;
     setState(() => _testingKey = false);
@@ -393,9 +386,13 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
 
   Future<void> _onEnabledChanged(bool value) async {
     final id = await _ensureLocalId();
-    await ref
-        .read(modelProvidersProvider.notifier)
-        .setProviderEnabled(id, value);
+    try {
+      await ref.read(modelProvidersProvider.notifier).setProviderEnabled(id, value);
+    } on ModelServiceBusy catch (error) {
+      BotToast.showText(text: error.message);
+    } on ModelServiceValidation catch (error) {
+      BotToast.showText(text: error.message);
+    }
   }
 
   /// 「添加模型」抽屉的两个独立触发入口（照抄 Cherry Studio 服务商详情页
@@ -405,7 +402,7 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
     AddModelDialogMode mode = AddModelDialogMode.browse,
   }) async {
     final selection = _selectionIdentity;
-    if (!await _readDeferredKey() || !mounted || selection != _selectionIdentity) return;
+    if (_loadingKey) return;
     if (_isManaged && mode == AddModelDialogMode.manual) {
       try {
         final key = await ref.read(managedModelKeyProvider.future);
@@ -783,6 +780,9 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
                 name: provider.name,
                 size: 36,
               ),
+              loading: _loadingKey,
+              needsReconnect: !_loadingKey && provider.authorizedAccountId.isNotEmpty &&
+                  _lastSavedApiKey.isEmpty,
               configuredAccountId: provider.authorizedAccountId,
               configuredKeyId: provider.authorizedKeyId,
               accountName: provider.authorizedAccountName,
@@ -847,10 +847,10 @@ class _ProviderDetailPanelState extends ConsumerState<ProviderDetailPanel> {
                           : managedKey?.hasError == true
                               ? '密钥读取失败，请点击检测'
                               : '尚未读取到密钥，请点击检测')
-                      : (_loadingKey ? '读取中…' : _keyDeferred ? '已保存密钥' : '输入 API 密钥'),
+                      : (_loadingKey ? '读取中…' : '输入 API 密钥'),
                   obscure: _obscureApiKey,
-                  onToggleObscure: () async {
-                    if (!await _readDeferredKey() || !mounted) return;
+                  onToggleObscure: () {
+                    if (_loadingKey) return;
                     setState(() => _obscureApiKey = !_obscureApiKey);
                   },
                   onSubmitted: (_) => _saveApiKey(),

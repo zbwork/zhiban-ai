@@ -4,14 +4,15 @@ import 'services/employee_model_catalog.dart';
 import 'services/local_model_client.dart';
 
 class EmployeeChatModelPicker extends StatefulWidget {
-  const EmployeeChatModelPicker(
-      {super.key,
-      required this.engine,
-      required this.choice,
-      required this.enabled,
-      required this.onChanged,
-      this.prepareOnOpen,
-      this.load = EmployeeModelCatalog.load});
+  const EmployeeChatModelPicker({
+    super.key,
+    required this.engine,
+    required this.choice,
+    required this.enabled,
+    required this.onChanged,
+    this.prepareOnOpen,
+    this.load = EmployeeModelCatalog.load,
+  });
   final String engine;
   final EmployeeModelChoice? choice;
   final bool enabled;
@@ -64,41 +65,34 @@ class _EmployeeChatModelPickerState extends State<EmployeeChatModelPicker> {
   Widget build(BuildContext context) {
     final choice = widget.choice;
     final catalog = _catalog;
-    final defaultId = catalog?.defaultModel;
-    final selectedId = choice == null
-        ? defaultId
-        : choice.source == catalog?.source
-            ? choice.id
-            : null;
-    final defaultLabel = catalog?.models[defaultId] ?? defaultId ?? '默认模型';
+    final selectedId = catalog?.resolve(choice);
+    final label = catalog?.models[selectedId] ??
+        (_error != null
+            ? '读取模型失败'
+            : catalog == null
+                ? '正在读取模型…'
+                : '暂无可选模型');
     return MenuAnchor(
       onOpen: () => _load(opened: true),
       menuChildren: [
-        if (defaultId == null || !catalog!.models.containsKey(defaultId))
-          MenuItemButton(
-            onPressed: () => widget.onChanged(null),
-            trailingIcon:
-                choice == null ? const Icon(Icons.check, size: 16) : null,
-            child: Text(defaultLabel),
-          ),
         if (catalog == null || catalog.models.isEmpty)
           Padding(
-              padding: const EdgeInsets.all(14),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260),
-                child: Text(
-                    _error ?? (catalog == null ? '正在读取模型…' : '当前服务没有可选的文本模型')),
-              ))
+            padding: const EdgeInsets.all(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: Text(
+                _error ?? (catalog == null ? '正在读取模型…' : '当前服务没有可选的文本模型'),
+              ),
+            ),
+          )
         else ...[
           for (final entry in catalog.models.entries)
             MenuItemButton(
-              onPressed: () => widget.onChanged(entry.key == defaultId
-                  ? null
-                  : (
-                      source: catalog.source,
-                      id: entry.key,
-                      label: entry.value
-                    )),
+              onPressed: () => widget.onChanged((
+                source: catalog.source,
+                id: entry.key,
+                label: entry.value,
+              )),
               trailingIcon: selectedId == entry.key
                   ? const Icon(Icons.check, size: 16)
                   : null,
@@ -110,13 +104,14 @@ class _EmployeeChatModelPickerState extends State<EmployeeChatModelPicker> {
         onPressed: widget.enabled
             ? () => menu.isOpen ? menu.close() : menu.open()
             : null,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(
-              child: Text(choice?.label ?? defaultLabel,
-                  overflow: TextOverflow.ellipsis)),
-          const SizedBox(width: 4),
-          const Icon(Icons.expand_more, size: 16),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 4),
+            const Icon(Icons.expand_more, size: 16),
+          ],
+        ),
       ),
     );
   }

@@ -593,8 +593,7 @@ class _AcceptingController extends LocalWorkspaceController {
       CommunityApproval? approve,
       void Function()? onAccepted,
       CancelToken? executionToken,
-      EmployeeModelChoice? modelChoice,
-      bool useChatDefault = false}) async {
+      EmployeeModelChoice? modelChoice}) async {
     selections.add(List.of(selectedSkillIds));
     onAccepted?.call();
     return null;

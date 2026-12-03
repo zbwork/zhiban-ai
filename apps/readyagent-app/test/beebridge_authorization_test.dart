@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:readyagent_client/routes/route_paths.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:readyagent_client/pages/model_service/services/local_api_key_file_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
@@ -72,7 +73,7 @@ class Auth implements BeeBridgeAuthorization {
 }
 
 class Store extends ModelServiceStore {
-  Store() : super(secureStorage: const FlutterSecureStorage());
+  Store(LocalApiKeyFileStore files) : super(fileStore: files);
   List<AiProviderConfig> providers = [
     const AiProviderConfig(
         id: 'bee',
@@ -120,7 +121,6 @@ Future<void> pumpDialog(WidgetTester tester, BeeBridgeAuthorization auth,
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    FlutterSecureStorage.setMockInitialValues({});
     ModelServiceStore.clearApiKeyMemoryCache();
   });
   test('desktop uses the public client registered with BeeBridge', () {
@@ -509,7 +509,9 @@ void main() {
     test(
         'account import ${fail ? 'rolls back on failed save' : 'uses existing provider and isolated key store'}',
         () async {
-      final store = Store()..failSave = fail;
+      final root = await Directory.systemTemp.createTemp('bee-key-test-');
+      addTearDown(() => root.delete(recursive: true));
+      final store = Store(LocalApiKeyFileStore(root: root))..failSave = fail;
       await store.setApiKey('bee', 'old-key-fixture');
       final container = ProviderContainer(overrides: [
         modelServiceStoreProvider.overrideWithValue(store),
