@@ -302,7 +302,7 @@ func Suggestions(errorCode string) []string {
 		// ReadyAgent不替用户关代理、不改代理软件的配置：TUN 下只有代理软件自己的规则管用。
 		return []string{
 			"工具请求 ReadyAgent 中转站失败，可能受代理软件分流影响（ReadyAgent 自己的直连探测成功，但不证明工具的代理线路一定失败）",
-			"在代理软件里把 airick.cn 设为直连，规则行：DOMAIN-SUFFIX,airick.cn,DIRECT（要排在按进程名分流的规则之前）",
+			"在代理软件里把 api.beeaicloud.com 设为直连，规则行：DOMAIN,api.beeaicloud.com,DIRECT（要排在按进程名分流的规则之前）",
 			"或暂时关闭代理软件的 TUN / 增强模式（全局模式请切回规则模式），再点「重新检测」",
 		}
 	case "GATEWAY-UNREACHABLE":

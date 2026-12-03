@@ -16,12 +16,35 @@ void main() {
       expect(provider.id, 'beebridge');
       expect(provider.name, '蜂桥 BeeBridge');
       expect(provider.endpointType, AiEndpointType.openaiCompatible);
-      expect(provider.baseUrl, 'https://api.airick.cn/v1');
+      expect(provider.baseUrl, 'https://api.beeaicloud.com/v1');
       expect(provider.defaultFirst, isTrue);
       expect(provider.iconAssetPath, 'assets/icons/providers/beebridge.svg');
       expect(catalog.modelsFor(provider.id), isEmpty);
     },
   );
+
+  test('saved BeeBridge defaults move with their Key and model selection', () {
+    final saved = {
+      'id': 'provider-42',
+      'catalogId': 'beebridge',
+      'authorizedKeyId': 42,
+      'models': [{'id': 'test-model'}],
+    };
+    for (final path in ['', '/', '/v1', '/v1/']) {
+      final provider = AiProviderConfig.fromJson({
+        ...saved, 'baseUrl': 'https://api.airick.cn$path',
+      });
+      expect(provider.baseUrl, 'https://api.beeaicloud.com/v1');
+      expect(provider.authorizedKeyId, 42);
+      expect(provider.models.single.id, 'test-model');
+    }
+    const custom = 'https://api.airick.cn/custom';
+    expect(AiProviderConfig.fromJson({...saved, 'baseUrl': custom}).baseUrl, custom);
+    const old = 'https://api.airick.cn/v1';
+    expect(AiProviderConfig.fromJson({
+      ...saved, 'catalogId': null, 'baseUrl': old,
+    }).baseUrl, old);
+  });
 
   group('ModelCatalog.endpointTypeFor', () {
     const catalog = ModelCatalog(

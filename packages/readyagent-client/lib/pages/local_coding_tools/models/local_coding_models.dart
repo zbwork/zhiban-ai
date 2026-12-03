@@ -1559,7 +1559,7 @@ String localCodingRelayFailureSummary(
       '你配置的模型服务没有为当前模型开放可用线路$paren，需要管理员处理',
     LocalCodingRelayFailure.rejected => '你配置的模型服务返回错误$paren，不是本机问题',
     LocalCodingRelayFailure.proxyDiverted =>
-      '请求你配置的模型服务失败，可能受代理软件的分流规则影响；在代理软件里把 airick.cn 设为直连，或暂时关闭 TUN / 增强模式后再检测',
+      '请求你配置的模型服务失败，可能受代理软件的分流规则影响；在代理软件里把 api.beeaicloud.com 设为直连，或暂时关闭 TUN / 增强模式后再检测',
     LocalCodingRelayFailure.insufficientCredit =>
       '积分已用完，ReadyAgent 暂停了模型服务；在「设置 → 套餐与积分」充值（成员请联系企业管理员），到账后再检测即可，不需要重新接入',
     LocalCodingRelayFailure.memberKeyDisabled =>

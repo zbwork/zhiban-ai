@@ -104,12 +104,22 @@ class AiProviderConfig {
   };
 
   factory AiProviderConfig.fromJson(Map<String, dynamic> json) {
+    var baseUrl = json['baseUrl'] as String? ?? '';
+    if (json['catalogId'] == 'beebridge' &&
+        const {
+          'https://api.airick.cn',
+          'https://api.airick.cn/',
+          'https://api.airick.cn/v1',
+          'https://api.airick.cn/v1/',
+        }.contains(baseUrl.trim())) {
+      baseUrl = 'https://api.beeaicloud.com/v1';
+    }
     final rawModels = json['models'];
     final rawHeaders = json['customHeaders'];
     return AiProviderConfig(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
-      baseUrl: json['baseUrl'] as String? ?? '',
+      baseUrl: baseUrl,
       remark: json['remark'] as String? ?? '',
       website: json['website'] as String? ?? '',
       authorizedAccountId: json['authorizedAccountId'] as String? ?? '',

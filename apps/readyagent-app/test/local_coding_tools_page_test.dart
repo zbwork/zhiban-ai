@@ -275,7 +275,7 @@ void main() {
         rootBundle.clear();
         final store = _MenuStore();
         final claude = vendor == LocalCodingVendor.claude;
-        final url = claude ? 'https://api.airick.cn/v1' : 'https://model.example/v1/';
+        final url = claude ? 'https://api.beeaicloud.com/v1' : 'https://model.example/v1/';
         store.providers = [AiProviderConfig(id: 'bee', name: 'BeeBridge', enabled: true,
           catalogId: claude ? 'beebridge' : null, baseUrl: url,
           models: const [AiModelConfig(id: 'm', modelId: 'gpt-demo', displayName: 'Model')])];
@@ -513,7 +513,7 @@ void main() {
       const store = ModelServiceStore();
       final claude = vendor == LocalCodingVendor.claude;
       final url =
-          claude ? 'https://api.airick.cn/v1' : 'https://model.example/v1';
+          claude ? 'https://api.beeaicloud.com/v1' : 'https://model.example/v1';
       await store.saveProviders([
         AiProviderConfig(
           id: 'flow-provider',
@@ -582,7 +582,7 @@ void main() {
       expect(find.text('开始接入'), findsNothing);
       expect(find.text('fixture-key'), findsNothing);
       expect(factory.session.saved, {
-        'url': claude ? 'https://api.airick.cn' : url,
+        'url': claude ? 'https://api.beeaicloud.com' : url,
         'model': 'gpt-demo',
         'key': 'fixture-key',
       });
@@ -1923,7 +1923,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byTooltip(RegExp(r'^连接失败，可能受代理影响(?:\n|$)')), findsWidgets);
-    expect(find.textContaining('把 airick.cn 设为直连'), findsWidgets);
+    expect(find.textContaining('把 api.beeaicloud.com 设为直连'), findsWidgets);
     expect(find.textContaining('直连规则见「诊断详情」'), findsWidgets);
     expect(find.text('无法连接'), findsNothing);
     // ReadyAgent修不了用户的代理软件:不给「修复配置」,主按钮是重新检测。

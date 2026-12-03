@@ -35,11 +35,9 @@ var (
 
 	codexConfigurationProfileVersion  = "2026.09.07.1"
 	claudeConfigurationProfileVersion = "2026.09.07.1"
-	// The gateway relay serves both protocols on api.airick.cn (the same
-	// account as api.beeaicloud.com). Codex (CLI and desktop, OpenAI protocol)
-	// pins the GPT alias the key is authorised for.
-	prodCodexGatewayBaseURL  = "https://api.airick.cn/v1"
-	prodClaudeGatewayBaseURL = "https://api.airick.cn"
+	// Codex expects the versioned API base. Claude appends /v1/messages itself.
+	prodCodexGatewayBaseURL  = "https://api.beeaicloud.com/v1"
+	prodClaudeGatewayBaseURL = "https://api.beeaicloud.com"
 	prodGatewayModelAlias    = "gpt-5.6-luna"
 	// Claude Code and Claude Desktop (Anthropic protocol) pin the Claude route
 	// the relay exposes for the key. Claude Desktop only lists models whose ids

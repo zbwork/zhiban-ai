@@ -8,8 +8,9 @@ final beeBridgeAuthorizationProvider = Provider<BeeBridgeAuthorization>((ref) {
       bool.fromEnvironment('BEEBRIDGE_OAUTH_ENABLED', defaultValue: true);
   const issuer = String.fromEnvironment('BEEBRIDGE_OAUTH_ISSUER',
       defaultValue: 'https://beeaicloud.com');
+  // Registered by BeeBridge independently of the desktop product name.
   const clientId = String.fromEnvironment('BEEBRIDGE_OAUTH_CLIENT_ID',
-      defaultValue: 'readyagent-desktop');
+      defaultValue: 'zhiban-desktop');
   const apiBase = String.fromEnvironment('BEEBRIDGE_OAUTH_API_BASE',
       defaultValue: 'https://api.beeaicloud.com/v1');
   if (!enabled) return const UnavailableBeeBridgeAuthorization();

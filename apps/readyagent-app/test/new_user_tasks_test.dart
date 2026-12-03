@@ -227,6 +227,20 @@ void main() {
     await tester.tap(find.text('去配置'));
   }
 
+  testWidgets('模型服务页的新手任务默认贴近右下角，缩放后保持边距', (tester) async {
+    final setup = await mount(tester);
+    setup.router.go(RoutePaths.modelService);
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('floating-new-user-tasks'));
+    for (final size in [const Size(1100, 760), const Size(900, 620)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(card);
+      expect(rect.right, closeTo(size.width - 12, .01));
+      expect(rect.bottom, closeTo(size.height - 12, .01));
+    }
+  });
+
   testWidgets('任务入口可拖动，默认避开聊天输入和工具按钮，缩窗后仍可展开',
       (tester) async {
     var actions = 0;
@@ -241,18 +255,19 @@ void main() {
     final card = find.byKey(const ValueKey('floating-new-user-tasks'));
     final initial = tester.getRect(card);
     expect(initial.width, lessThan(160));
-    expect(initial.right, lessThan(180));
+    expect(initial.right, closeTo(1100 - 12, .01));
+    expect(initial.bottom, lessThan(tester.getRect(find.byIcon(Icons.send)).top));
     await tester.tap(find.byType(TextField));
     await tester.enterText(find.byType(TextField), '输入测试');
     await tester.tap(find.byIcon(Icons.attach_file));
     await tester.tap(find.byIcon(Icons.send));
     expect(actions, 2);
     final mouse = await tester.startGesture(tester.getCenter(card), kind: PointerDeviceKind.mouse);
-    await mouse.moveBy(const Offset(340, -180));
+    await mouse.moveBy(const Offset(-340, -180));
     await mouse.up();
     await tester.pumpAndSettle();
     final moved = tester.getRect(card);
-    expect(moved.left, greaterThan(initial.left + 250));
+    expect(moved.left, lessThan(initial.left - 250));
     expect(moved.top, lessThan(initial.top - 100));
     expect(find.text('去配置'), findsNothing);
     await tester.binding.setSurfaceSize(const Size(900, 620));

@@ -73,7 +73,7 @@ export async function communityModel(route: ModelRoute, task: LocalTask, protoco
   let failure = await readModelFailure(response, signal, 'provider');
   await record(response, 1, failure);
   signal.throwIfAborted();
-  if (url.origin === 'https://api.airick.cn' && protocol === 'chat/completions' && failure.transientRequestRejection) {
+  if (url.origin === 'https://api.beeaicloud.com' && protocol === 'chat/completions' && failure.transientRequestRejection) {
     await delay(250, undefined, { signal });
     response = await send();
     if (response.ok) { await record(response, 2); return response; }

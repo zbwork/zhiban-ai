@@ -86,7 +86,7 @@ void main() {
   for (final scenario in [0, 1, 2, 3, 4, 5, 6]) {
     final claude = scenario == 3 || scenario == 4;
     final changeAddress = scenario == 1 || scenario == 2 || scenario == 4;
-    final expectedUrl = claude ? 'https://api.airick.cn' : 'https://model.example/v1';
+    final expectedUrl = claude ? 'https://api.beeaicloud.com' : 'https://model.example/v1';
     testWidgets(
         changeAddress
             ? 'changed model service requires reselection'
@@ -117,7 +117,7 @@ void main() {
             id: 'api-settings-test',
             name: '我的服务商',
             enabled: true,
-            baseUrl: claude ? 'https://api.airick.cn/v1' : 'https://model.example/v1',
+            baseUrl: claude ? 'https://api.beeaicloud.com/v1' : 'https://model.example/v1',
             models: [
               AiModelConfig(id: 'm', modelId: 'gpt-demo', displayName: '测试模型')
             ])

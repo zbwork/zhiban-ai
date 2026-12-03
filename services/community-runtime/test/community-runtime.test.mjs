@@ -160,7 +160,7 @@ test('direct provider errors preserve HTTP categories without leaking raw error 
 
 test('observed gateway rejection retries identical bytes once, without replaying tools', async () => {
   const original = globalThis.fetch;
-  const route = { baseURL: 'https://api.airick.cn/v1', apiKey: 'test-only', headers: {}, protocol: 'openai-compatible' };
+  const route = { baseURL: 'https://api.beeaicloud.com/v1', apiKey: 'test-only', headers: {}, protocol: 'openai-compatible' };
   const body = { model: 'test', messages: [{ role: 'tool', tool_call_id: 'done', content: 'already executed' }] };
   const rejected = (message = 'Request body format invalid', code = 'bad_response_status_code') => new Response(JSON.stringify({ error: { code, message } }), { status: 400 });
   try {
@@ -181,7 +181,7 @@ test('observed gateway rejection retries identical bytes once, without replaying
     const response = await communityModel(route, { model: 'test' }, 'chat/completions', body, AbortSignal.timeout(5000));
     assert.equal(response.status, 400); assert.equal(calls, 2);
     for (const [destination, message, code] of [
-      ['https://api.airick.cn/v1', 'invalid tools schema', 'invalid_request_error'],
+      ['https://api.beeaicloud.com/v1', 'invalid tools schema', 'invalid_request_error'],
       ['https://example.com/v1', 'Request body format invalid', 'bad_response_status_code'],
     ]) {
       calls = 0; globalThis.fetch = async () => { calls++; return rejected(message, code); };

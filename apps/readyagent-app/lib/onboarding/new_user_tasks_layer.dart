@@ -33,7 +33,11 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
   bool _completionVisible = false;
   int? _step;
   bool _expanded = false;
-  Offset _taskPosition = const Offset(0, .88);
+  Offset? _draggedTaskPosition;
+  Offset get _taskPosition => _draggedTaskPosition ??
+      (_path == RoutePaths.chat || _path == RoutePaths.chatConversation
+          ? const Offset(1, .88) // Leave room for the chat controls.
+          : const Offset(1, 1));
   bool _replaying = false;
   bool _interacting = false;
   bool _manual = false;
@@ -534,7 +538,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                   final size = cardContext.size!;
                   final dx = bounds.maxWidth - size.width;
                   final dy = bounds.maxHeight - size.height;
-                  setState(() => _taskPosition = Offset(
+                  setState(() => _draggedTaskPosition = Offset(
                     dx > 0 ? (_taskPosition.dx + drag.delta.dx / dx).clamp(0.0, 1.0) : _taskPosition.dx,
                     dy > 0 ? (_taskPosition.dy + drag.delta.dy / dy).clamp(0.0, 1.0) : _taskPosition.dy,
                   ));

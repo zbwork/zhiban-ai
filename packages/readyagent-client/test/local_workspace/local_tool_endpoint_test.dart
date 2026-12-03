@@ -8,11 +8,11 @@ void main() {
   test('BeeBridge tool protocols share provider but use correct base paths', () async {
     final catalog = await const ModelCatalogLoader().load();
     const provider = AiProviderConfig(id: 'fixture', name: 'BeeBridge',
-        catalogId: 'beebridge', baseUrl: 'https://api.airick.cn/v1');
+        catalogId: 'beebridge', baseUrl: 'https://api.beeaicloud.com/v1');
     expect(catalog.localToolBaseUrlFor(provider, AiEndpointType.openaiCompatible),
-        'https://api.airick.cn/v1');
+        'https://api.beeaicloud.com/v1');
     expect(catalog.localToolBaseUrlFor(provider, AiEndpointType.anthropicMessages),
-        'https://api.airick.cn');
+        'https://api.beeaicloud.com');
     expect(catalog.localToolBaseUrlFor(provider.copyWith(baseUrl: 'https://other.example/v1'),
         AiEndpointType.anthropicMessages), isNull);
     expect(catalog.localToolBaseUrlFor(const AiProviderConfig(id: 'custom', name: 'custom',

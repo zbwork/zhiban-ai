@@ -123,6 +123,14 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     ModelServiceStore.clearApiKeyMemoryCache();
   });
+  test('desktop uses the public client registered with BeeBridge', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final auth = container.read(beeBridgeAuthorizationProvider)
+        as PkceBeeBridgeAuthorization;
+    expect(auth.config.clientId, 'zhiban-desktop');
+  });
+
   test('the auth webview accepts the issuer and the current loopback callback',
       () {
     final attempt = Attempt();

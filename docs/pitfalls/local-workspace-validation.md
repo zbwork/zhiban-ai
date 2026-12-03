@@ -22,7 +22,7 @@ macOS 构建发现 dependencies 缓存有 .complete，但 node_modules/typescrip
 
 ## 社区版已有模型测试
 
-当前目录的 BeeBridge 地址为 api.airick.cn，旧测试仍断言 api.beeaicloud.com；商业托管 Key 测试期望 communityEdition=false 路径，而公开树固定为 true。验证报告需单独列出，不用降低本地安全隔离或改厂商地址来迁就商业测试。
+商业托管 Key 测试期望 communityEdition=false 路径，而公开树固定为 true。验证报告需单独列出，不用降低本地安全隔离或改厂商地址来迁就商业测试。
 
 macOS 原生编译随后发现本地 Go bridge 的 vendor 与 go.mod 不一致。按安装文档运行 go mod vendor 重建生成依赖；不修改锁定版本、不提交 vendor。
 

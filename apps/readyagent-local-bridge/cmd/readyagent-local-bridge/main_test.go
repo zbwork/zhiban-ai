@@ -53,9 +53,9 @@ func TestConfigurationProfilesAreLockedAcrossEnvironments(t *testing.T) {
 		production[configuration.TargetClaudeDesktop].Version != claudeConfigurationProfileVersion {
 		t.Fatalf("profile versions = %+v", production)
 	}
-	if production[configuration.TargetCodexCLI].BaseURL != "https://api.airick.cn/v1" ||
-		production[configuration.TargetClaudeCLI].BaseURL != "https://api.airick.cn" ||
-		production[configuration.TargetClaudeDesktop].BaseURL != "https://api.airick.cn" {
+	if production[configuration.TargetCodexCLI].BaseURL != "https://api.beeaicloud.com/v1" ||
+		production[configuration.TargetClaudeCLI].BaseURL != "https://api.beeaicloud.com" ||
+		production[configuration.TargetClaudeDesktop].BaseURL != "https://api.beeaicloud.com" {
 		t.Fatalf("gateway bases = %+v", production)
 	}
 	if production[configuration.TargetCodexCLI].Model != "gpt-5.6-luna" || production[configuration.TargetClaudeCLI].Model != "claude-sonnet-4-6" ||
