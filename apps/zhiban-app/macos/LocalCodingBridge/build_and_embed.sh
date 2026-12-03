@@ -74,6 +74,9 @@ validate_output_ancestry() {
 validate_output_ancestry
 
 if [[ "${LOCAL_CODING_BRIDGE_EMBED:-NO}" != "YES" ]]; then
+  case "${CONFIGURATION:-}" in
+    Release|Profile) fail "the model picker and local coding tools require the embedded bridge" ;;
+  esac
   if [[ -e "$helper_bundle" || -L "$helper_bundle" ]]; then
     remove_helper_bundle "$helper_bundle"
   fi

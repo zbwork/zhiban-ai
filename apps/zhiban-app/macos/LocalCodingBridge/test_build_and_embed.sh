@@ -4,7 +4,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build_script="$script_dir/build_and_embed.sh"
-runtime_verifier_source="$script_dir/../../lib/pages/local_coding_tools/services/local_coding_bridge_client.dart"
+runtime_verifier_source="$script_dir/../../../../packages/zhiban-client/lib/pages/local_coding_tools/services/local_coding_bridge_client.dart"
 test_root="$(mktemp -d /tmp/zhiban-local-bridge-packaging-test.XXXXXX)"
 cache_home="$test_root/home"
 /bin/mkdir -p "$cache_home"
@@ -103,11 +103,24 @@ initialize_response="$({
 } | "$helper_executable" | /usr/bin/head -n 1)"
 [[ "$initialize_response" == *'"protocol_version":"1.0"'* ]] || fail "stdio initialize smoke failed"
 
+for config in Profile Release; do
+  if env \
+    PROJECT_DIR="$(cd "$script_dir/.." && pwd)" \
+    TARGET_BUILD_DIR="$test_root/Products" \
+    CONTENTS_FOLDER_PATH="ZhibanTest.app/Contents" \
+    CONFIGURATION="$config" \
+    LOCAL_CODING_BRIDGE_EMBED="NO" \
+    "$build_script"; then
+    fail "$config unexpectedly built without the required bridge"
+  fi
+  [[ -x "$helper_executable" ]] || fail "failed build deleted the embedded helper"
+done
+
 env \
   PROJECT_DIR="$(cd "$script_dir/.." && pwd)" \
   TARGET_BUILD_DIR="$test_root/Products" \
   CONTENTS_FOLDER_PATH="ZhibanTest.app/Contents" \
-  CONFIGURATION="Release" \
+  CONFIGURATION="Debug" \
   LOCAL_CODING_BRIDGE_EMBED="NO" \
   "$build_script"
 [[ ! -e "$helper_bundle" ]] || fail "disabled embedding left a stale helper bundle"

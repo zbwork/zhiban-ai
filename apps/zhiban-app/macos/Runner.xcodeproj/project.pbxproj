@@ -436,6 +436,7 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/ZhibanLocalBridge.app",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
@@ -676,7 +677,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				LOCAL_CODING_BRIDGE_EMBED = NO;
+				LOCAL_CODING_BRIDGE_EMBED = YES;
 				LOCAL_CODING_BRIDGE_SIGNING_MODE = distribution;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.qkfintech.zhiban.community;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -883,7 +884,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				LOCAL_CODING_BRIDGE_EMBED = NO;
+				LOCAL_CODING_BRIDGE_EMBED = YES;
 				LOCAL_CODING_BRIDGE_SIGNING_MODE = distribution;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.qkfintech.zhiban.community;
 				PROVISIONING_PROFILE_SPECIFIER = "";

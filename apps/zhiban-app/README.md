@@ -169,7 +169,7 @@ flutter clean                # 清理构建产物
 
 ### 本地编程工具 Bridge
 
-Debug Xcode 构建会执行 `macos/LocalCodingBridge/build_and_embed.sh`，把 Go Bridge 作为 ad-hoc app-like nested helper 放入：
+macOS 构建会执行 `macos/LocalCodingBridge/build_and_embed.sh`，把 Go Bridge 放入：
 
 ```text
 ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-local-bridge
@@ -181,9 +181,9 @@ ReadyAgent.app/Contents/Helpers/ZhibanLocalBridge.app/Contents/MacOS/zhiban-loca
 bash macos/LocalCodingBridge/test_build_and_embed.sh
 ```
 
-Debug ad-hoc helper 只用于双架构、Hardened Runtime、stdio 与 L0 检测验证，不携带 data-protection Keychain 所需的受限 entitlement。Profile/Release 默认 `LOCAL_CODING_BRIDGE_EMBED=NO`，避免未配置 helper 独立签名时把不可发布的 nested code 带进安装包。
+Debug ad-hoc helper 只用于双架构、Hardened Runtime、stdio 与 L0 检测验证，不携带 data-protection Keychain 所需的受限 entitlement。模型选择器和本地开发工具共用这个组件。Profile 和 Release 均要求嵌入经过 Developer ID 签名的 Bridge，关闭嵌入会使构建失败。
 
-F31 入口（头像弹框「本地开发工具」）2026-09-11 起在桌面端默认显示，`--dart-define=LOCAL_CODING_TOOLS_ENABLED=false` 才隐藏；两个 profile version 默认 `2026.09.07.1`（与 Bus 同值）。要让 Release 包里真的带上可用的 Bridge，`zhiban package / upload`（`apps/zhiban-cli`）会自动完成：profile 用仓库里的 `macos/LocalCodingBridge/ZhibanLocalBridge-DeveloperID.provisionprofile`（只含公开信息，2044 年到期），构建前选择本 Team 钥匙串内有效且获该 profile 授权的 Developer ID Application 身份，导出后校验 helper 签名、embedded.provisionprofile 与 keychain-access-groups；发版机需安装 **Go**（`brew install go`）及获 profile 授权的证书和私钥。只有相同 Team/证书名称仍可能不匹配，详见 [证书与 profile 不匹配排查](../../docs/pitfalls/macos-data-protection-keychain-requires-bundled-helper.md)。手工跑 `xcodebuild archive` 时要自己传：
+构建机需要安装 Go、该 helper 的 provisioning profile 和获授权的 Developer ID Application 签名身份。通过本机 xcconfig 或 Xcode 构建设置提供以下参数。
 
 ```text
 LOCAL_CODING_BRIDGE_EMBED=YES
