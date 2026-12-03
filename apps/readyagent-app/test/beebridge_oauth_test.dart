@@ -274,7 +274,7 @@ void main() {
             transportFactory: () => transport,
             timeout: const Duration(milliseconds: 30))
         .begin();
-    await expectLater(attempt.result, throwsA(isA<BeeBridgeOAuthFailure>()));
+    await expectLater(attempt.result, throwsA(isA<BeeBridgeAuthorizationTimedOut>()));
     expect(transport.closed, isTrue);
     await expectLater(callback(attempt), throwsA(isA<SocketException>()));
   });

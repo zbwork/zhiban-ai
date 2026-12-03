@@ -126,6 +126,10 @@ class BeeBridgeOAuthFailure implements Exception {
   String toString() => 'BeeBridge authorization did not complete';
 }
 
+class BeeBridgeAuthorizationTimedOut extends BeeBridgeOAuthFailure {
+  const BeeBridgeAuthorizationTimedOut();
+}
+
 class BeeBridgeConsentDeclined extends BeeBridgeOAuthFailure {
   const BeeBridgeConsentDeclined();
 }
@@ -334,7 +338,7 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
         host: '127.0.0.1',
         port: server.port,
         path: '/beebridge/callback');
-    _timer = Timer(timeout, cancel);
+    _timer = Timer(timeout, () => _abort(const BeeBridgeAuthorizationTimedOut()));
     server.listen((request) => unawaited(_callback(request)),
         onError: (Object _) => cancel());
   }
@@ -554,10 +558,12 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
   }
 
   @override
-  void cancel() {
+  void cancel() => _abort(const BeeBridgeOAuthFailure());
+
+  void _abort(BeeBridgeOAuthFailure reason) {
     if (_closed) return;
     if (!_completion.isCompleted) {
-      _completion.completeError(const BeeBridgeOAuthFailure());
+      _completion.completeError(reason);
     }
     _dispose();
   }

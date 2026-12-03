@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:readyagent_client/routes/route_paths.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
@@ -47,15 +49,16 @@ class Attempt implements BeeBridgeAuthorizationAttempt {
 }
 
 class Auth implements BeeBridgeAuthorization {
-  final Attempt attempt;
+  Attempt attempt;
   Auth(this.attempt, {this.upgradeAttempt});
   final Attempt? upgradeAttempt;
   int begins = 0;
+  BeeBridgeSession? savedSession;
   @override
-  Future<BeeBridgeSession?> restore() async => null;
+  Future<BeeBridgeSession?> restore() async => savedSession;
+  List<BeeBridgeKey> keys = [const BeeBridgeKey(42, '测试 Key', 'default', '不限额度')];
   @override
-  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession s) async =>
-      [const BeeBridgeKey(42, '测试 Key', 'default', '不限额度')];
+  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession s) async => keys;
   @override
   Future<BeeBridgeAuthorizationResult> configure(
           BeeBridgeSession s, int id) async =>
@@ -95,7 +98,7 @@ class Store extends ModelServiceStore {
 
 Future<void> pumpDialog(WidgetTester tester, BeeBridgeAuthorization auth,
     Future<void> Function(BeeBridgeAuthorizationResult) save,
-    {bool preview = false}) async {
+    {bool preview = false, String configuredAccountId = '', int? configuredKeyId}) async {
   await tester.pumpWidget(MaterialApp(
       home: Builder(
           builder: (context) => Scaffold(
@@ -105,6 +108,8 @@ Future<void> pumpDialog(WidgetTester tester, BeeBridgeAuthorization auth,
                       builder: (_) => BeeBridgeAuthorizationDialog(
                           authorization: auth,
                           preview: preview,
+                          configuredAccountId: configuredAccountId,
+                          configuredKeyId: configuredKeyId,
                           onAuthorized: save)),
                   child: const Text('open'))))));
   await tester.tap(find.text('open'));
@@ -225,7 +230,7 @@ void main() {
     attempt.completer.completeError(const BeeBridgeConsentDeclined());
     await tester.pumpAndSettle();
     expect(find.byType(BeeBridgeAuthorizationDialog), findsNothing);
-    expect(find.text('连接未完成'), findsNothing);
+    expect(find.text('蜂桥授权未完成'), findsNothing);
     expect(attempt.cancelled, isTrue);
     expect(saves, 0);
   });
@@ -297,6 +302,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('蜂桥账号已连接'), findsOneWidget);
   });
+  for (final openTools in [true, false]) {
+    testWidgets('saved connection can ${openTools ? 'open tools' : 'dismiss'}',
+        (tester) async {
+      final auth = Auth(Attempt())..savedSession = session;
+      final router = GoRouter(
+        initialLocation: RoutePaths.modelService,
+        routes: [
+          GoRoute(
+            path: RoutePaths.modelService,
+            builder: (_, __) => Scaffold(body: BeeBridgeAccountCard(
+              onAuthorized: (_) async {},
+              onManualConfiguration: () => fail('Unexpected manual setup'),
+            )),
+          ),
+          GoRoute(path: RoutePaths.localCodingTools,
+              builder: (_, __) => const Scaffold(body: Text('本地开发工具'))),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(ProviderScope(overrides: [
+        beeBridgeAuthorizationProvider.overrideWithValue(auth),
+      ], child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('使用蜂桥账号登录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('请选择模型 Key'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('测试 Key (#42)').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('使用所选 Key'));
+      await tester.pumpAndSettle();
+      expect(find.text(session.name), findsOneWidget);
+      expect(find.text('完成'), findsNothing);
+      await tester.tap(openTools ? find.text('前往本地开发工具') : find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BeeBridgeAuthorizationDialog), findsNothing);
+      expect(router.routeInformationProvider.value.uri.path,
+          openTools ? RoutePaths.localCodingTools : RoutePaths.modelService);
+    });
+  }
+
+  testWidgets('saved Key is preselected and only a change enables saving', (tester) async {
+    final auth = Auth(Attempt())..savedSession = session;
+    // The saved Key is second; order must never determine the selection.
+    auth.keys.insert(0, const BeeBridgeKey(43, '备用', '', ''));
+    await pumpDialog(tester, auth, (_) async {}, configuredAccountId: session.accountId, configuredKeyId: 42);
+    FilledButton save() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存更改'));
+    expect(find.text('当前使用的 Key'), findsOneWidget);
+    expect(find.text('测试 Key (#42)'), findsOneWidget);
+    expect(save().onPressed, isNull);
+    await tester.tap(find.text('测试 Key (#42)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备用 (#43)').last);
+    await tester.pumpAndSettle();
+    expect(save().onPressed, isNotNull);
+    await tester.tap(find.text('备用 (#43)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试 Key (#42)').last);
+    await tester.pumpAndSettle();
+    expect(save().onPressed, isNull);
+    await tester.tap(find.text('切换账号'));
+    await tester.pump();
+    auth.attempt.completer.complete(BeeBridgeSession('other', session.name, 'fixture',
+        session.scopes, session.expiresAt));
+    await tester.pumpAndSettle();
+    expect(find.text('请选择模型 Key'), findsOneWidget);
+    expect(save().onPressed, isNull);
+  });
+
+  testWidgets('unavailable saved Key leaves available alternatives unselected', (tester) async {
+    final auth = Auth(Attempt())..savedSession = session;
+    await pumpDialog(tester, auth, (_) async {}, configuredAccountId: session.accountId, configuredKeyId: 99);
+    expect(find.text('原 Key 已不可用，请重新选择。'), findsOneWidget);
+    expect(find.text('请选择模型 Key'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存更改')).onPressed, isNull);
+  });
+
   testWidgets('an unavailable embedded browser can retry inside the dialog',
       (tester) async {
     final attempt = Attempt();
@@ -307,17 +389,72 @@ void main() {
     expect(find.byType(BeeBridgeAuthorizationBrowser), findsOneWidget);
     attempt.completer.completeError(StateError('secret-fixture'));
     await tester.pumpAndSettle();
-    expect(find.text('连接未完成'), findsOneWidget);
+    expect(find.text('蜂桥授权未完成'), findsOneWidget);
     expect(find.textContaining('secret-fixture'), findsNothing);
   });
   testWidgets('waiting authorization expires and releases the attempt',
       (tester) async {
     final attempt = Attempt();
-    await pumpDialog(tester, Auth(attempt), (_) async {});
+    final auth = Auth(attempt);
+    await pumpDialog(tester, auth, (_) async {});
     await tester.pump(const Duration(minutes: 5));
     await tester.pumpAndSettle();
-    expect(find.text('连接未完成'), findsOneWidget);
+    expect(find.text('蜂桥授权已超时'), findsOneWidget);
+    expect(find.byTooltip('关闭'), findsOneWidget);
+    expect(find.text('关闭'), findsNothing);
+    expect(find.text('重新登录蜂桥'), findsNothing);
     expect(attempt.cancelled, isTrue);
+    auth.attempt = Attempt();
+    await tester.tap(find.text('检查已有连接'));
+    await tester.pumpAndSettle();
+    expect(auth.begins, 1);
+    expect(find.text('本机没有可恢复的蜂桥连接'), findsOneWidget);
+    await tester.tap(find.text('发起授权'));
+    await tester.pumpAndSettle();
+    expect(auth.begins, 2);
+    expect(find.byType(BeeBridgeAuthorizationBrowser), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    auth.attempt.completer.complete(session);
+    await tester.pump();
+  });
+
+  testWidgets('recovering a saved connection skips duplicate first authorization',
+      (tester) async {
+    final auth = Auth(Attempt());
+    await pumpDialog(tester, auth, (_) async {});
+    auth.attempt.completer.completeError(const BeeBridgeAuthorizationTimedOut());
+    await tester.pumpAndSettle();
+    auth.savedSession = session;
+    await tester.tap(find.text('检查已有连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择模型 Key'), findsOneWidget);
+    expect(auth.begins, 1);
+  });
+
+  testWidgets('failed save returns to the selected Key without another login',
+      (tester) async {
+    final auth = Auth(Attempt());
+    var saves = 0;
+    await pumpDialog(tester, auth, (_) async {
+      if (++saves == 1) throw StateError('fixture');
+    });
+    auth.attempt.completer.complete(session);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('请选择模型 Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试 Key (#42)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用所选 Key'));
+    await tester.pumpAndSettle();
+    expect(find.text('模型配置未保存'), findsOneWidget);
+    await tester.tap(find.text('返回 Key 列表'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用所选 Key'));
+    await tester.pumpAndSettle();
+    expect(find.text('蜂桥账号已连接'), findsOneWidget);
+    expect(auth.begins, 1);
+    expect(saves, 2);
   });
   for (final fail in [false, true]) {
     test(
