@@ -180,6 +180,19 @@ func (d *MacOSDiscoverer) resolveCandidate(targetID, candidatePath string) (Cand
 	if err != nil || !filepath.IsAbs(realPath) {
 		return Candidate{}, false
 	}
+	// A desktop app can put its private Codex binary on PATH. It belongs to
+	// the app bundle and must not block installing a standalone employee CLI.
+	if targetID == TargetCodexCLI {
+		for _, apps := range []string{d.SystemApplicationsDir, d.UserApplicationsDir} {
+			for _, name := range []string{"ChatGPT.app", "Codex.app"} {
+				resources := filepath.Join(apps, name, "Contents", "Resources")
+				if realPath == filepath.Join(resources, "codex") ||
+					realPath == filepath.Join(resources, "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex") {
+					return Candidate{}, false
+				}
+			}
+		}
+	}
 	info, err := d.Stat(realPath)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || info.Mode().Perm()&0o002 != 0 {
 		return Candidate{}, false

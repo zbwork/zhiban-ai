@@ -186,7 +186,7 @@ class _WorkBuddyToolRowState extends ConsumerState<_WorkBuddyToolRow> {
                   ? null
                   : installed
                       ? () => _run(_service.open)
-                      : () => _installDesktopTargets(context, ref,
+                      : () => _installToolTargets(context, ref,
                           const [LocalCodingTarget.workBuddyDesktop]),
           child: Text(installing ? '查看进度' : missing ? '安装桌面端' : '打开桌面端'),
         ));

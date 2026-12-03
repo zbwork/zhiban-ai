@@ -41,7 +41,7 @@ class LocalWorkspaceApp extends StatefulWidget {
 }
 
 class _LocalWorkspaceAppState extends State<LocalWorkspaceApp> {
-  late final _router = GoRouter(initialLocation: RoutePaths.chat, routes: [
+  late final _router = GoRouter(initialLocation: RoutePaths.chat, observers: [BotToastNavigatorObserver()], routes: [
     ShellRoute(
         builder: (context, state, child) {
           final content = Material(

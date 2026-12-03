@@ -1,9 +1,9 @@
 import type { DesktopTurn, TurnOutcome } from './turn.js';
 import { execFile, spawn } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, glob, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { constants, renameSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
@@ -13,34 +13,53 @@ import type { ZapFrame } from '../translate/sse.js';
 type Vendor = 'codex' | 'claude';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+const runFile = promisify(execFile);
+
+// Finder and Windows app aliases may put a private desktop executable on
+// PATH. Only accept independent CLIs, including when reached via a symlink.
+function desktopPrivateBinary(path: string) {
+  const normalized = path.replaceAll('\\', '/');
+  return /\/(?:ChatGPT|Codex|Claude)\.app\/Contents\//i.test(normalized) ||
+    /\/WindowsApps\/(?:OpenAI\.(?:Codex|ChatGPT)|AnthropicPBC\.Claude|Claude)_/i.test(normalized) ||
+    /\/Microsoft\/WindowsApps\/(?:codex|claude)\.exe$/i.test(normalized) ||
+    /\/(?:Claude|Claude-3p)\/claude-code\//i.test(normalized);
+}
+
 export async function launcher(vendor: Vendor): Promise<string[]> {
   const home = homedir();
   const windows = process.platform === 'win32';
+  let bridgeTarget: string | undefined;
   if (windows) {
     // Use the same shim parser and source classification as the tool page.
     // Spawn the versioned executable directly; the prompt remains on stdin.
     const bridge = process.env.READYAGENT_LOCAL_BRIDGE ||
       join(dirname(process.execPath), '..', '..', 'zhiban-local-bridge.exe');
     try {
-      const { stdout } = await promisify(execFile)(bridge, ['resolve-employee-cli', vendor], {
+      const { stdout } = await runFile(bridge, ['resolve-employee-cli', vendor], {
         windowsHide: true, timeout: 5000, encoding: 'utf8',
       });
       const target = stdout.trimEnd();
-      if (isAbsolute(target)) return [target];
+      if (isAbsolute(target)) bridgeTarget = target;
     } catch {
       // No managed launcher. Preserve native and npm installations.
     }
   }
   const dirs = [
-    ...(process.env.PATH ?? '').split(delimiter),
     join(home, '.local', 'bin'),
+    ...(process.env.PATH ?? '').split(delimiter),
     ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin']),
   ].filter((dir) => isAbsolute(dir));
   const candidates = dirs.map((dir) => [join(dir, windows ? vendor + '.exe' : vendor)]);
-  if (vendor === 'codex' && process.platform === 'darwin') {
-    for (const app of ['Codex', 'ChatGPT']) {
-      const root = '/Applications/' + app + '.app/Contents/Resources';
-      candidates.push([join(root, 'codex')], [join(root, 'codex-cli/CodexCLI.app/Contents/MacOS/codex')]);
+  if (windows) {
+    // The bridge's .cmd shim points to the retained executable. Launch the
+    // binary directly so prompts and session arguments never pass through cmd.
+    const bin = join(home, '.local', 'bin');
+    try {
+      const shim = await readFile(join(bin, vendor + '.cmd'), 'utf8');
+      const target = managedWindowsExecutable(bin, vendor, shim);
+      if (target) candidates.unshift([target]);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
   if (windows && process.env.APPDATA) {
@@ -57,15 +76,94 @@ export async function launcher(vendor: Vendor): Promise<string[]> {
       /* Native installs are checked separately. */
     }
   }
-  for (const argv of candidates) {
+  const tried = new Set<string>();
+  async function runnable(argv: string[]) {
+    const path = argv.at(-1)!;
+    if (tried.has(path)) return false;
+    tried.add(path);
     try {
-      await access(argv.at(-1)!, constants.X_OK);
-      return argv;
-    } catch {
-      /* Try next installation. */
+      if (desktopPrivateBinary(path) || desktopPrivateBinary(await realpath(path))) return false;
+      await access(path, constants.X_OK);
+      const child = runFile(argv[0]!, [...argv.slice(1), '--version'], {
+        windowsHide: true, timeout: 3000, killSignal: 'SIGKILL',
+        env: { ...process.env, PATH: cliPath(argv[0]!) },
+      });
+      child.child.stdin?.end();
+      const { stdout } = await child;
+      return vendor === 'claude' ? /^\d+\.\d+\.\d+.*\(Claude Code\)/im.test(stdout)
+        : /^codex(?:-cli)?\s+\d+\.\d+/im.test(stdout);
+    } catch { return false; }
+  }
+  if (bridgeTarget) candidates.unshift([bridgeTarget]);
+  for (const argv of candidates) {
+    if (await runnable(argv)) return argv;
+  }
+  // GUI applications may not inherit a terminal's Node version-manager PATH.
+  // Cover the user installs recognized by the macOS bridge detector as well.
+  if (process.platform === 'darwin') {
+    const bins = [
+      '.npm-global/bin', '.volta/bin', 'Library/pnpm', '.bun/bin', '.yarn/bin',
+      '.nvm/versions/node/*/bin', '.asdf/installs/nodejs/*/bin',
+      '.local/share/mise/installs/node/*/bin',
+      'Library/Application Support/fnm/node-versions/*/installation/bin',
+      '.fnm/node-versions/*/installation/bin', '.local/share/fnm/node-versions/*/installation/bin',
+      '.volta/tools/image/packages/' + (vendor === 'codex' ? '@openai/codex' : '@anthropic-ai/claude-code') + '/bin',
+    ];
+    if (vendor === 'claude') bins.push('.claude/local/node_modules/.bin');
+    for await (const entry of glob(bins.map(dir => dir + '/' + vendor), { cwd: home })) {
+      const argv = [join(home, entry)];
+      if (await runnable(argv)) return argv;
     }
   }
-  throw new LocalError('请先在本机安装并登录 ' + (vendor === 'codex' ? 'Codex CLI' : 'Claude Code CLI'));
+  throw new LocalError('请在「本地开发工具」安装或修复 ' + (vendor === 'codex' ? 'Codex' : 'Claude Code') + ' 命令行');
+}
+
+// Match the relative format produced by detect.LauncherShim and only the two
+// version layouts installed by install.Manager. Never interpret batch code.
+export function managedWindowsExecutable(bin: string, vendor: Vendor, shim: string) {
+  const [header, marker, target, command, exit, ...tail] = shim.split(/\r?\n/);
+  if (header !== '@echo off' || marker !== 'rem zhiban-local-bridge launcher v1' ||
+      !target?.startsWith('rem target=') || exit !== 'exit /b %ERRORLEVEL%' || tail.some(Boolean)) return;
+  const ref = target.slice('rem target='.length);
+  const layout = vendor === 'codex'
+    ? /^\.\.\\\.\.\\\.codex\\packages\\standalone\\[\da-z][\w.-]*\\bin\\codex\.exe$/i
+    : /^\.\.\\share\\claude\\versions\\[\da-z][\w.-]*\.exe$/i;
+  if (!layout.test(ref) || command !== '"%~dp0' + ref + '" %*') return;
+  return win32.resolve(bin, ref);
+}
+
+export async function employeeCliReadiness(vendor: Vendor, official: boolean) {
+  let argv: string[];
+  try {
+    argv = await launcher(vendor);
+    if (!official) return { status: 'ready' };
+  } catch (error) {
+    if (error instanceof LocalError) return { status: 'missing' };
+    throw error;
+  }
+  const args = vendor === 'codex' ? ['login', 'status'] : ['auth', 'status'];
+  const result = await new Promise<{ code: unknown; stdout: string; stderr: string }>((resolve) => {
+    const child = execFile(argv[0]!, [...argv.slice(1), ...args], {
+      windowsHide: true, timeout: 10000, killSignal: 'SIGKILL', maxBuffer: 128 * 1024, env: { ...process.env, PATH: cliPath(argv[0]!) },
+    }, (err, stdout, stderr) => resolve({ code: err ? (err.code ?? -1) : 0, stdout, stderr }));
+    child.stdin?.end();
+  });
+  let needsLogin = false;
+  if (vendor === 'claude') {
+    try {
+      const auth = JSON.parse(result.stdout);
+      if (auth.loggedIn === true && result.code === 0) return { status: 'ready' };
+      needsLogin = auth.loggedIn === false;
+    } catch { /* Older or broken CLIs can return non-JSON diagnostics. */ }
+  } else {
+    if (result.code === 0) return { status: 'ready' };
+    needsLogin = /not logged in|not signed in/i.test(result.stderr + result.stdout);
+  }
+  if (!needsLogin) return { status: 'error' };
+  // The desktop app may locate a CLI outside the interactive shell's PATH.
+  const windows = process.platform === 'win32';
+  const quoted = argv.map(arg => "'" + arg.replaceAll("'", windows ? "''" : "'\\''") + "'").join(' ');
+  return { status: 'login', command: (windows ? '& ' : '') + quoted + (vendor === 'codex' ? ' login' : ' auth login') };
 }
 
 function cliPath(executable: string) {

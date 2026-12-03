@@ -1,3 +1,4 @@
+import 'package:zhiban_client/pages/local_workspace/employee_engine_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,7 @@ Future<void> _mount(WidgetTester tester, Widget page, bool compact) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
     overrides: [
+      employeeEngineCheckProvider.overrideWithValue((_) async => null),
       chatServiceProvider.overrideWithValue(_Chat()),
       skillsServiceProvider.overrideWithValue(_Skills())
     ],

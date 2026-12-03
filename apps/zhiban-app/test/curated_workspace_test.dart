@@ -1,3 +1,4 @@
+import 'package:zhiban_client/pages/local_workspace/employee_engine_select.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'dart:io';
@@ -191,6 +192,7 @@ void main() {
       await c.refresh();
     });
     await tester.pumpWidget(ProviderScope(overrides: [
+      employeeEngineCheckProvider.overrideWithValue((_) async => null),
       localWorkspaceProvider.overrideWith((ref) async => c),
     ], child: const MaterialApp(home: Scaffold(body: LocalWorkspacePage(section: '/digital-employee')))));
     await tester.pumpAndSettle();

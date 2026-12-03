@@ -1,3 +1,4 @@
+import 'package:zhiban_client/pages/local_workspace/services/employee_tool_setup.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_model_provider.dart';
 import 'package:zhiban_ui/themes/night_style.dart';
 import 'package:zhiban_client/config/appearance_colors.dart';
@@ -35,8 +36,7 @@ import 'package:zhiban_ui/widgets/ui_sheet_header.dart';
 
 part 'workbuddy_tool_row.dart';
 
-/// 每个厂商一张桌面应用卡。页面操作仅作用于桌面端；底层保留命令行
-/// 检测与共享配置兼容性检查，不从这里安装或管理命令行工具。
+/// 厂商卡展示桌面端及服务状态，安装时一并补齐员工使用的命令行。
 enum _RowState {
   notInstalled, // 未安装
   installedOfficial, // 已安装 · 官方服务
@@ -63,15 +63,56 @@ class LocalCodingToolsPage extends ConsumerStatefulWidget {
       _LocalCodingToolsPageState();
 }
 
-class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> {
+Future<void> _restoreDetectedTools(WidgetRef ref, LocalCodingToolsPageData data,
+    {LocalCodingVendor? only, bool desktopPreviouslyInstalled = false}) async {
+  final managed = await LocalCodingToolsNotifier.installedPairs();
+  for (final vendor in only == null ? LocalCodingVendor.profileVendors : [only]) {
+    if (!ref.context.mounted) return;
+    final desktop = data.snapshot.tools[vendor.desktopTarget];
+    final cli = data.snapshot.tools[vendor.cliTarget];
+    if (desktop == null || cli == null || desktop.resultUnreadable || cli.resultUnreadable) continue;
+    final cliMissing = cli.uiState == LocalCodingToolUiState.notInstalled ||
+        cli.uiState == LocalCodingToolUiState.repairable;
+    final desktopMissing = desktop.uiState == LocalCodingToolUiState.notInstalled ||
+        desktop.uiState == LocalCodingToolUiState.repairable;
+    final restore = (desktop.installedVersion.isNotEmpty && cliMissing) ||
+        ((managed.contains(vendor) || desktopPreviouslyInstalled) && (desktopMissing || cliMissing));
+    if (!restore || data.hasRunningBatch(vendor)) continue;
+    try {
+      await ref.read(ensureEmployeeToolsProvider)(vendor.name);
+    } catch (error) {
+      if (ref.context.mounted) BotToast.showText(text: error.toString());
+    }
+  }
+}
+
+class _LocalCodingToolsPageState extends ConsumerState<LocalCodingToolsPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    // v1.7 §12 · 页面挂载后触发一次静默刷新;keepAlive 已在,provider 里保留
-    // 的上一份快照会先显示,后台 inspect 完成后无缝切到最新数据。
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(localCodingToolsProvider.notifier).refreshQuiet();
+      if (mounted) unawaited(_refreshAndRestore());
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshAndRestore());
+  }
+
+  Future<void> _refreshAndRestore() async {
+    await ref.read(localCodingToolsProvider.notifier).refreshQuiet();
+    if (!mounted) return;
+    final data = await ref.read(localCodingToolsProvider.future)
+        .then<LocalCodingToolsPageData?>((value) => value, onError: (_, __) => null);
+    if (mounted && data != null) await _restoreDetectedTools(ref, data);
   }
 
   @override
@@ -430,11 +471,15 @@ class _VendorCard extends ConsumerWidget {
           if (source.snapshot.hasTarget(target))
             _rowView(source, target, batch),
     ];
+    final cli = source != null && source.snapshot.hasTarget(vendor.cliTarget)
+        ? _rowView(source, vendor.cliTarget, batch)
+        : null;
     final cardState = _resolveCardState(rows);
     if (source != null && !inspecting) {
       final tool = source.snapshot.tools[vendor.desktopTarget];
       if (tool != null && !tool.resultUnreadable && tool.uiState != LocalCodingToolUiState.busy) {
         TaskGuideScope.report(context, 'install.${vendor.name}',
+          cli != null && cli.installed && !cli.needsRepair && cli.state != _RowState.unsupported &&
           tool.uiState != LocalCodingToolUiState.notInstalled &&
           (tool.uiState != LocalCodingToolUiState.unsupported || tool.installedVersion.isNotEmpty));
       }
@@ -454,7 +499,7 @@ class _VendorCard extends ConsumerWidget {
                 ]);
               }
               return ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 84),
+                constraints: const BoxConstraints(minHeight: 104),
                 child: _ToolColumns(
                   identity: _toolIdentity(context, _brand(vendor),
                       const _Fact('检测中', _DotColor.muted),
@@ -473,6 +518,7 @@ class _VendorCard extends ConsumerWidget {
               vendor: vendor,
               rows: rows,
               cardState: cardState,
+              cli: cli,
               switchingService: ref.watch(_serviceSwitchesProvider.select((active) => active.contains(vendor))),
               apiSettingsSessionFactory: apiSettingsSessionFactory,
               snapshot: source.snapshot,
@@ -930,6 +976,7 @@ class _CardBody extends ConsumerStatefulWidget {
     required this.vendor,
     required this.rows,
     required this.cardState,
+    required this.cli,
     required this.snapshot,
     required this.switchingService,
     required this.data,
@@ -941,6 +988,7 @@ class _CardBody extends ConsumerStatefulWidget {
   final LocalCodingVendor vendor;
   final List<_RowView> rows;
   final _RowState cardState;
+  final _RowView? cli;
   final bool switchingService;
   final LocalCodingToolsSnapshot snapshot;
   final LocalCodingToolsPageData data;
@@ -953,13 +1001,18 @@ class _CardBody extends ConsumerStatefulWidget {
 }
 
 class _CardBodyState extends ConsumerState<_CardBody> {
+  bool _checkingInstall = false;
   bool get _switchingService => widget.switchingService;
   LocalCodingVendor get vendor => widget.vendor;
   List<_RowView> get rows => widget.rows;
   LocalCodingToolsSnapshot get snapshot => widget.snapshot;
 
   List<_RowView> get _installedRows => rows.where((r) => r.installed).toList();
-  List<_RowView> get _missingRows => rows.where((r) => !r.installed).toList();
+  List<LocalCodingTarget> get _missingTargets => [
+    for (final target in [vendor.desktopTarget, vendor.cliTarget])
+      if (snapshot.tools[target]?.uiState == LocalCodingToolUiState.notInstalled)
+        target,
+  ];
   List<_RowView> get _openableRows => rows.where((r) => r.openable).toList();
 
   /// F31 §3.2.1 · 「重新配置 / 修复配置」作用的形态:未安装、走官方服务、
@@ -1016,7 +1069,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   List<_RowView> get _upgradableRows =>
       rows.where((r) => r.upgradable).toList();
 
-  bool get _processing => _switchingService || widget.cardState == _RowState.processing;
+  bool get _processing => _switchingService || widget.data.batchFor(vendor)?.done == false || widget.cardState == _RowState.processing;
 
   bool get _inspecting => widget.progress != null;
 
@@ -1054,7 +1107,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
           final note = notice ?? _note();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 84),
+              constraints: const BoxConstraints(minHeight: 104),
               child: _ToolColumns(
                 identity: _toolIdentity(context, meta, software,
                   opticalScale: vendor == LocalCodingVendor.codex ? 1.25 : 1,
@@ -1068,6 +1121,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
                         Text('新版本 ${version.upgradeTo}', style: TextStyle(fontSize: 13, color: scheme.primary)),
                     ],
                     ...versionActions,
+                    _cliStatus(context),
                   ])),
                 service: _ToolCardHeader(
                   vendor: vendor, selectorOnly: true,
@@ -1118,6 +1172,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
             value: versions.isEmpty ? const Text('—') : _VersionValue(versions),
             actions: versionActions,
           ),
+          _InfoRow(label: '命令行', wide: wide, value: _cliStatus(context), actions: const []),
           _InfoRow(
             label: '服务连接',
             wide: wide,
@@ -1346,6 +1401,18 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       onPressed: _recheckPressed(context),
       key: null,
     );
+    final missing = _missingTargets;
+    if (missing.contains(vendor.desktopTarget) && !rows.any((r) => r.config.pathUnsafe && r.needsRepair)) {
+      return (
+        label: _checkingInstall ? '正在检查安装' :
+            missing.length == 2 ? '安装桌面端和命令行' : '安装桌面端',
+        icon: CupertinoIcons.arrow_down_to_line,
+        onPressed: !_checkingInstall && snapshot.canInstall &&
+            missing.every((t) => snapshot.configurations[t]?.pathUnsafe == false)
+            ? _installMissing : null,
+        key: null,
+      );
+    }
     switch (widget.cardState) {
       case _RowState.processing:
       case _RowState.unsupported:
@@ -1372,15 +1439,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
           key: null,
         );
       case _RowState.notInstalled:
-        return (
-          label: '安装桌面端',
-          icon: CupertinoIcons.arrow_down_to_line,
-          onPressed:
-              snapshot.canInstall && !rows.any((r) => r.config.pathUnsafe)
-                  ? () => _installDesktop(context)
-                  : null,
-          key: null,
-        );
+        return null;
       case _RowState.switched:
       case _RowState.configured:
       case _RowState.installedOfficial:
@@ -1389,11 +1448,38 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     }
   }
 
+  Future<void> _installMissing() async {
+    if (_checkingInstall) return;
+    setState(() => _checkingInstall = true);
+    try {
+      final targets = await ref.read(localCodingToolsProvider.notifier).inspectInstallTargets(vendor);
+      if (!mounted) return;
+      if (targets.isEmpty) {
+        BotToast.showText(text: '已重新检测，请查看最新安装状态');
+        return;
+      }
+      await _installToolTargets(context, ref, targets);
+    } catch (error) {
+      if (mounted) BotToast.showText(text: _userMessage(error));
+    } finally {
+      if (mounted) setState(() => _checkingInstall = false);
+    }
+  }
+
   /// 「重新检测」:读本机状态 + 已切换形态验证服务连接,进度都在卡片里(2026-09-15,
   /// 此前已切换卡片弹进度弹框)。结果用顶部浮动通知。
   VoidCallback _recheckPressed(BuildContext context) {
     final notifier = ref.read(localCodingToolsProvider.notifier);
-    return () => notifier.recheckVendor(vendor, desktopOnly: true);
+    return () async {
+      final selectedVendor = vendor;
+      final hadDesktop = snapshot.tools[vendor.desktopTarget]?.installedVersion.isNotEmpty ?? false;
+      await notifier.recheckVendor(selectedVendor);
+      if (!mounted) return;
+      final data = ref.read(localCodingToolsProvider).value;
+      if (data != null) {
+        await _restoreDetectedTools(ref, data, only: selectedVendor, desktopPreviouslyInstalled: hadDesktop);
+      }
+    };
   }
 
   Widget _diagnosticsLink(BuildContext context) => _RowLink(
@@ -1432,8 +1518,31 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     ];
   }
 
+  Widget _cliStatus(BuildContext context) {
+    final cli = widget.cli;
+    final status = cli == null ? '未检测' : switch (cli.state) {
+      _RowState.processing => '处理中',
+      _RowState.notInstalled => '未安装',
+      _RowState.unsupported => cli.tool.resultUnreadable ? '检测异常' : '暂不支持',
+      _RowState.needsAttention => cli.tool.uiState == LocalCodingToolUiState.repairable
+          ? '安装损坏' : _CardFacts(rows: [cli], cardState: cli.state).connection().value,
+      _RowState.switchedUnverified => '服务待检测',
+      _RowState.switched => '服务正常',
+      _ => cli.tool.installedVersion.isEmpty ? '已安装' : 'v${cli.tool.installedVersion}',
+    };
+    final standaloneMissing = cli?.state == _RowState.notInstalled;
+    final label = standaloneMissing ? '独立 CLI 未安装' : 'CLI $status';
+    return Text(label, style: Theme.of(context).textTheme.bodySmall);
+  }
+
   Widget _connectionStatus(BuildContext context, _CardFacts facts) {
-    final fact = facts.connection();
+    final desktop = facts.connection();
+    final cli = widget.cli;
+    final cliFact = cli == null ? null : _CardFacts(rows: [cli], cardState: cli.state).connection();
+    final incomplete = cli != null && (!cli.installed || cli.tool.uiState == LocalCodingToolUiState.repairable);
+    final fact = _installedRows.isNotEmpty && incomplete
+        ? const _Fact('命令行未就绪', _DotColor.warning)
+        : desktop.tone == _DotColor.success && cliFact != null ? cliFact : desktop;
     final busy = _inspecting || _processing;
     final abnormal = fact.tone == _DotColor.error || fact.tone == _DotColor.warning;
     final details = <String>{
@@ -1588,7 +1697,7 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       if (restored) {
         notifier.dismissBatch(vendor);
         ref.invalidate(_toolServiceInfoProvider);
-        await notifier.recheckVendor(vendor, desktopOnly: true);
+        await notifier.recheckVendor(vendor, formFactor: LocalCodingFormFactor.desktop);
       }
     });
   }
@@ -1665,9 +1774,6 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       ),
     );
   }
-
-  Future<void> _installDesktop(BuildContext context) => _installDesktopTargets(
-      context, ref, _missingRows.map((r) => r.target).toList());
 
   Future<void> _selectService(String? value) async {
     if (value == null || _processing || _inspecting) return;
@@ -1746,9 +1852,11 @@ class _CardBodyState extends ConsumerState<_CardBody> {
   }
 }
 
-Future<void> _installDesktopTargets(BuildContext context, WidgetRef ref,
+Future<void> _installToolTargets(BuildContext context, WidgetRef ref,
     List<LocalCodingTarget> targets) async {
-  if (targets.isEmpty || !await _checkInstallation(context, targets) || !context.mounted) return;
+  if (targets.isEmpty) return;
+  final initialTargets = targets.length > 1 ? targets.where((t) => t.isDesktop).toList() : targets;
+  if (!await _checkInstallation(context, initialTargets) || !context.mounted) return;
   final run = ref.read(localCodingToolsProvider.notifier).installTargets(targets);
   final dialog = _showBatchDialog(context, targets.first.vendor);
   final error = await run;
@@ -1868,7 +1976,7 @@ Widget _actionButton(
         Icon(icon, size: 16),
         const SizedBox(width: 6),
       ],
-      Text(label),
+      Flexible(child: Text(label, textAlign: TextAlign.center)),
       if (icon == CupertinoIcons.chevron_down) ...[
         const SizedBox(width: 4),
         const Icon(CupertinoIcons.chevron_down, size: 14),

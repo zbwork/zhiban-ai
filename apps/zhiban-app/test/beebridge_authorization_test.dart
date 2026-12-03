@@ -10,6 +10,7 @@ import 'package:zhiban_client/pages/model_service/models/ai_provider_config.dart
 import 'package:zhiban_client/pages/model_service/models/ai_endpoint_type.dart';
 import 'package:zhiban_client/pages/model_service/models/catalog_entry.dart';
 import 'package:zhiban_client/pages/model_service/services/beebridge_authorization.dart';
+import 'package:zhiban_client/pages/model_service/services/beebridge_oauth.dart';
 import 'package:zhiban_client/pages/model_service/services/model_catalog_loader.dart';
 import 'package:zhiban_client/pages/model_service/services/model_service_store.dart';
 import 'package:zhiban_client/pages/model_service/providers/model_service_providers.dart';
@@ -179,7 +180,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('模拟同意授权'));
     await tester.pump();
-    await tester.tap(find.text('取消授权'));
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('授权演示完成'), findsNothing);
@@ -210,10 +212,22 @@ void main() {
     expect(find.text('模拟同意授权'), findsNothing);
     expect(auth.begins, 1);
     expect(saves, 0);
-    await tester.tap(find.text('取消授权'));
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     auth.attempt.completer.complete(session);
     await tester.pump();
+  });
+  testWidgets('declining on the provider page quietly closes the authorization dialog', (tester) async {
+    final attempt = Attempt();
+    var saves = 0;
+    await pumpDialog(tester, Auth(attempt), (_) async => saves++);
+    attempt.completer.completeError(const BeeBridgeConsentDeclined());
+    await tester.pumpAndSettle();
+    expect(find.byType(BeeBridgeAuthorizationDialog), findsNothing);
+    expect(find.text('连接未完成'), findsNothing);
+    expect(attempt.cancelled, isTrue);
+    expect(saves, 0);
   });
   testWidgets('cancel discards a late authorization result', (tester) async {
     final attempt = Attempt();
@@ -221,7 +235,8 @@ void main() {
     await pumpDialog(tester, Auth(attempt), (_) async {
       saves++;
     });
-    await tester.tap(find.text('取消授权'));
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     expect(attempt.cancelled, isTrue);
     attempt.completer.complete(session);
@@ -253,7 +268,8 @@ void main() {
                 find.byType(BeeBridgeAuthorizationBrowser))
             .attempt,
         same(upgrade));
-    await tester.tap(find.text('取消授权'));
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     expect(upgrade.cancelled, isTrue);
     upgrade.completer.complete(session);

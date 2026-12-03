@@ -1,3 +1,5 @@
+import 'package:zhiban_client/pages/local_workspace/employee_engine_select.dart';
+import 'package:zhiban_client/pages/local_workspace/services/employee_model_catalog.dart';
 import 'package:zhiban_client/pages/skills/widgets/skill_example_sheet.dart';
 import 'package:zhiban_client/pages/chat/widgets/prompt_input/selected_skill_tag.dart';
 import 'package:flutter/cupertino.dart';
@@ -300,6 +302,7 @@ void main() {
     c.dispose();
     await tester.runAsync(() => store.db.close());
     await tester.pumpWidget(ProviderScope(
+        overrides: [employeeEngineCheckProvider.overrideWithValue((_) async => null)],
         child: MaterialApp(
             home: Scaffold(
                 body: CreateAgentDialog(
@@ -520,7 +523,9 @@ class _AcceptingController extends LocalWorkspaceController {
       List<LocalAttachment> attachments = const [],
       CommunityApproval? approve,
       void Function()? onAccepted,
-      CancelToken? executionToken}) async {
+      CancelToken? executionToken,
+      EmployeeModelChoice? modelChoice,
+      bool useChatDefault = false}) async {
     selections.add(List.of(selectedSkillIds));
     onAccepted?.call();
     return null;

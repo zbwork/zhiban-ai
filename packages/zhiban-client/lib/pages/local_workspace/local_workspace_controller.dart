@@ -1,4 +1,5 @@
 import 'services/employee_model_catalog.dart';
+import 'services/employee_tool_setup.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'services/local_task_service.dart';
@@ -36,7 +37,7 @@ final localWorkspaceProvider = FutureProvider<LocalWorkspaceController>((
   final store = await LocalWorkspaceStore.open();
   await store.ensureBuiltinEmployee();
   if (!ref.mounted) throw StateError('本地工作区已关闭');
-  final controller = LocalWorkspaceController(store);
+  final controller = LocalWorkspaceController(store, ensureTools: ref.read(ensureEmployeeToolsProvider));
   ref.onDispose(controller.dispose);
   await controller.refresh();
   // Listen without rebuilding the workspace/controller when configuration changes.
@@ -80,9 +81,14 @@ class LocalWorkspaceController extends ChangeNotifier {
           toolResult: item['result'] as String?,
         );
       }).toList();
-  LocalWorkspaceController(this.store, {LocalModelClient? modelClient})
+  LocalWorkspaceController(this.store, {LocalModelClient? modelClient, this.ensureTools})
       : _client = modelClient ?? LocalModelClient(),
         _runtime = modelClient == null ? CommunityRuntime() : null;
+  final Future<void> Function(String)? ensureTools;
+  Future<EmployeeModelCatalog> loadEmployeeModels(String engine) async {
+    await ensureTools?.call(engine);
+    return EmployeeModelCatalog.load(engine);
+  }
   final LocalWorkspaceStore store;
   LocalTaskService? _tasks;
   CommunityApproval? taskApproval;
@@ -466,6 +472,8 @@ class LocalWorkspaceController extends ChangeNotifier {
       if (_runtime != null) {
         final meta = jsonDecode(employee['metadata'] as String? ?? '{}') as Map;
         final engine = EmployeeCli.from(meta['local_engine']);
+        await ensureTools?.call(engine);
+        if (cancel.isCancelled) throw cancel.cancelError!;
         final catalog = await EmployeeModelCatalog.managedCatalog(engine);
         if (catalog != null) {
           if (modelChoice != null && !catalog.contains(modelChoice)) {
@@ -475,14 +483,7 @@ class LocalWorkspaceController extends ChangeNotifier {
           if (cliModel == null) {
             throw const LocalModelException('当前模型服务没有适用于该引擎的已启用文本模型');
           }
-          final service = catalog.claudeService;
-          if (service != null) {
-            final key = await const ModelServiceStore().getApiKey(service.providerId);
-            if (key == null || key.isEmpty) {
-              throw const LocalModelException('所选模型服务缺少 API Key，请检查模型服务配置');
-            }
-            claudeRoute = (baseUrl: service.baseUrl, apiKey: key);
-          }
+          claudeRoute = await catalog.claudeRoute();
         } else if (modelChoice != null) {
           final menu = await CommunityRuntime.officialModels(engine);
           if (modelChoice.source != '$engine:cli' || !menu.models.containsKey(modelChoice.id)) {

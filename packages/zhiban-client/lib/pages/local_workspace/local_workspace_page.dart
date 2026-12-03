@@ -60,6 +60,7 @@ import 'local_chat_model_control.dart';
 import 'employee_chat_model_picker.dart';
 import 'services/employee_model_catalog.dart';
 import 'services/employee_cli.dart';
+import 'employee_engine_select.dart';
 import 'custom_employee_card.dart';
 import 'local_workspace_controller.dart';
 import 'services/local_model_client.dart';
@@ -489,13 +490,12 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                       .firstOrNull;
                   if (employee == null) return const SizedBox.shrink();
                   final meta = _metadata(employee);
-                  return UiSelect<String>(
-                    key: const ValueKey('builtin-engine-select'),
+                  return EmployeeEngineSelect(
+                    selectKey: const ValueKey('builtin-engine-select'),
                     value: EmployeeCli.from(meta['local_engine']),
-                    options: EmployeeCli.options,
                     enabled: !c.busy(BuiltinEmployee.id),
-                    onChanged: (value) {
-                      if (value == null || value == meta['local_engine']) return;
+                    onReady: (value) {
+                      if (value == EmployeeCli.from(meta['local_engine']) || c.busy(BuiltinEmployee.id)) return;
                       _action(() => c.saveEmployee({
                         ...employee,
                         'metadata': jsonEncode({...meta, 'local_engine': value}),
@@ -1216,6 +1216,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                 ),
                                 runtimeControls: LocalChatModelControl(
                                   modelPicker: EmployeeChatModelPicker(
+                                    load: c.loadEmployeeModels,
                                     key: ValueKey(_modelKey(e)),
                                     engine: _modelKey(e).$2,
                                     choice: _chatModels[_modelKey(e)],

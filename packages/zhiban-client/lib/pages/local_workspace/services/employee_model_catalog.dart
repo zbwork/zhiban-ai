@@ -28,6 +28,28 @@ class EmployeeModelCatalog {
     return EmployeeModelCatalog('$engine:cli', menu.models, menu.defaultModel);
   }
 
+  static Future<String?> checkEngine(String engine) async {
+    final managed = await managedCatalog(engine);
+    final login = await CommunityRuntime.checkEngine(engine, official: managed == null);
+    if (managed != null) {
+      if (managed.defaultModel == null) {
+        throw const LocalModelException('请在「模型服务」启用适用于该引擎的文本模型。');
+      }
+      await managed.claudeRoute();
+    }
+    return login;
+  }
+
+  Future<({String baseUrl, String apiKey})?> claudeRoute() async {
+    final service = claudeService;
+    if (service == null) return null;
+    final key = await const ModelServiceStore().getApiKey(service.providerId);
+    if (key == null || key.trim().isEmpty) {
+      throw const LocalModelException('所选模型服务缺少 API Key，请检查模型服务配置');
+    }
+    return (baseUrl: service.baseUrl, apiKey: key);
+  }
+
   static Future<EmployeeModelCatalog?> managedCatalog(String engine) async {
     final vendor = LocalCodingVendor.values.byName(engine);
     try {
@@ -62,6 +84,9 @@ class EmployeeModelCatalog {
         throw const LocalModelException('请先在本地开发工具中应用模型服务');
       }
       info = await session.byokSettings(target: vendor.cliTarget);
+      if (info['key_configured'] != true) {
+        throw const LocalModelException('所选模型服务缺少 API Key，请在本地开发工具中重新应用服务。');
+      }
     } finally {
       await session.close();
     }

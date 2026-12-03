@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexwork/pages/local_coding_tools/local_coding_tools_page.dart';
 import 'package:zhiban_client/pages/local_coding_tools/models/local_coding_models.dart';
+import 'package:zhiban_client/pages/local_workspace/services/employee_tool_setup.dart';
 import 'package:zhiban_client/pages/local_coding_tools/providers/local_coding_tools_provider.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_bridge_client.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_tools_service.dart';
@@ -57,6 +58,86 @@ void main() {
     expect(find.text('写入 ReadyAgent 配置'), findsNothing);
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  for (final missing in [LocalCodingTarget.codexDesktop, LocalCodingTarget.claudeCli]) {
+    test('员工使用时自动恢复 ${missing.id}，并发操作等待一次安装', () async {
+      final vendor = missing.vendor;
+      late final _FakeOperations service;
+      bool present(LocalCodingTarget target) =>
+          target != missing || service.installedTargets.contains(target);
+      service = _FakeOperations(inspect: () async => _snapshot(
+          authorized: false,
+          desktopUiState: present(vendor.desktopTarget)
+              ? LocalCodingToolUiState.installedUnmanaged : LocalCodingToolUiState.notInstalled,
+          toolUiState: present(vendor.cliTarget)
+              ? LocalCodingToolUiState.installedUnmanaged : LocalCodingToolUiState.notInstalled,
+          supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'}));
+      service.startInstallResponse = _operation(target: missing, kind: LocalCodingOperationKind.install,
+          state: LocalCodingOperationState.running, stage: 'downloading');
+      service.pollResponse = _operation(target: missing, kind: LocalCodingOperationKind.install,
+          state: LocalCodingOperationState.succeeded, stage: 'detecting');
+      var opened = 0, closed = 0;
+      final container = ProviderContainer(overrides: [
+        localCodingToolsServiceProvider.overrideWithValue(service),
+        employeeInstallationProbeProvider.overrideWithValue((v) async => present(v.desktopTarget)),
+        employeeEngineProbeProvider.overrideWithValue((v) async => present(v.cliTarget)),
+        employeeRepairLoadingProvider.overrideWithValue((_) {
+          opened++;
+          return () { closed++; };
+        }),
+      ]);
+      addTearDown(container.dispose);
+      final ensure = container.read(ensureEmployeeToolsProvider);
+      await Future.wait([ensure(vendor.name), ensure(vendor.name)]);
+      await ensure(vendor.name);
+      expect(service.installedTargets, [missing]);
+      expect([opened, closed], [1, 1]);
+    });
+  }
+
+  test('安装程序报告成功但独立 CLI 未能运行时不继续原操作，并关闭进度', () async {
+    final service = _FakeOperations(inspect: () async => _snapshot(
+        authorized: false, toolUiState: LocalCodingToolUiState.notInstalled,
+        supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'}));
+    service.startInstallResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.running, stage: 'downloading');
+    service.pollResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.succeeded, stage: 'detecting');
+    var closed = false;
+    final container = ProviderContainer(overrides: [
+      localCodingToolsServiceProvider.overrideWithValue(service),
+      employeeInstallationProbeProvider.overrideWithValue((_) async => true),
+      employeeEngineProbeProvider.overrideWithValue((_) async => false),
+      employeeRepairLoadingProvider.overrideWithValue((_) => () { closed = true; }),
+    ]);
+    addTearDown(container.dispose);
+    await expectLater(container.read(ensureEmployeeToolsProvider)('codex'),
+        throwsA(predicate((error) => error.toString().contains('命令行安装后仍无法启动'))));
+    expect(closed, isTrue);
+    expect(container.read(localCodingToolsProvider).requireValue.batchFor(LocalCodingVendor.codex)!.allSucceeded, isFalse);
+  });
+
+  testWidgets('再次打开本地工具会弹出进度并自动补装曾安装的命令行', (tester) async {
+    SharedPreferences.setMockInitialValues({'readyagent.local_tools.installed_pair.codex': true});
+    late final _FakeOperations service;
+    bool installed() => service.installedTargets.contains(LocalCodingTarget.codexCli);
+    service = _FakeOperations(inspect: () async => _snapshot(authorized: false,
+        targetStates: {LocalCodingTarget.codexCli: installed() ? LocalCodingToolUiState.installedUnmanaged : LocalCodingToolUiState.notInstalled},
+        supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'}));
+    service.startInstallResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.running, stage: 'downloading');
+    service.pollResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.succeeded, stage: 'detecting');
+    await _pumpPage(tester, service, installationProbe: (_) async => installed(),
+        engineProbe: (_) async => installed());
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('正在恢复 Codex'), findsOneWidget);
+    expect(service.installedTargets, [LocalCodingTarget.codexCli]);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('正在恢复 Codex'), findsNothing);
+  });
+
   testWidgets('统一工具列表在桌面和窄窗口保留入口且无溢出', (tester) async {
     final service = _FakeOperations(inspect: () async => _snapshot(authorized: false));
     await _pumpPage(tester, service);
@@ -1048,7 +1129,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
     await tester.pumpAndSettle();
-    expect(service.verifiedTargets, [LocalCodingTarget.codexDesktop]);
+    expect(service.verifiedTargets, [LocalCodingTarget.codexDesktop, LocalCodingTarget.codexCli]);
     expect(find.text('需要处理'), findsNothing);
     expect(find.text('修复配置'), findsOneWidget);
 
@@ -1166,7 +1247,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
     await tester.pumpAndSettle();
-    expect(service.verifiedTargets, [LocalCodingTarget.claudeDesktop]);
+    expect(service.verifiedTargets, [LocalCodingTarget.claudeDesktop, LocalCodingTarget.claudeCli]);
     expect(find.text('需要处理'), findsNothing);
     // 主按钮仍是修复配置;恢复官方配置是多出来的一条退路。
     expect(find.text('修复配置'), findsOneWidget);
@@ -1185,35 +1266,43 @@ void main() {
     expect(service.switchCalls, 0);
   });
 
-  testWidgets('只装了桌面端:显示已配置并直接打开,不提供补装命令行', (tester) async {
-    final service = _FakeOperations(
-      inspect: () async => _snapshot(
-        authorized: true,
-        toolUiState: LocalCodingToolUiState.notInstalled,
-        currentService: LocalCodingCurrentService.zhiban,
-        desktopGlobalVerificationLevel: 'l2',
-        supportedMethods: const {'install.execute', 'verify.execute'},
-      ),
-    );
-    await _pumpPage(tester, service);
-    await tester.pumpAndSettle();
-
-    expect(find.text('正常'), findsNWidgets(2));
-    expect(find.text('运行正常'), findsNothing);
-    expect(find.text('正常'), findsNWidgets(2));
-    expect(find.text('已安装'), findsNWidgets(2));
-    expect(find.text('未安装'), findsNothing);
-    // 只装了一种形态 → 「打开」不下拉,直接写明形态。
-    expect(find.text('打开桌面端'), findsNWidgets(2));
-    expect(find.text('打开 CLI'), findsNothing);
-    expect(find.text('恢复官方配置'), findsNothing);
-    expect(find.text('安装命令行'), findsNothing);
-    expect(find.text('下载安装'), findsNothing);
-    expect(find.text('查看系统要求'), findsNothing);
-  });
+  for (final vendor in LocalCodingVendor.profileVendors) {
+    for (final initial in [LocalCodingToolUiState.notInstalled, LocalCodingToolUiState.repairable]) {
+      testWidgets('${vendor.name} 桌面端无安装记录，检测到 ${initial.name} 直接补装', (tester) async {
+        final target = vendor.cliTarget;
+        late final _FakeOperations service;
+        bool ready() => service.installedTargets.contains(target);
+        service = _FakeOperations(inspect: () async => _snapshot(
+          authorized: false,
+          targetStates: {target: ready() ? LocalCodingToolUiState.installedUnmanaged : initial},
+          supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'},
+        ));
+        service.startInstallResponse = _operation(target: target, kind: LocalCodingOperationKind.install,
+            state: LocalCodingOperationState.running, stage: 'downloading');
+        service.pollResponse = _operation(target: target, kind: LocalCodingOperationKind.install,
+            state: LocalCodingOperationState.succeeded, stage: 'detecting');
+        await _pumpPage(tester, service,
+            installationProbe: (v) async => v != vendor || ready(),
+            engineProbe: (v) async => v != vendor || ready());
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining('正在恢复 ${vendor.displayName}'), findsOneWidget);
+        expect(find.text('安装独立命令行'), findsNothing);
+        expect(find.text('修复命令行'), findsNothing);
+        expect(service.installedTargets, [target]);
+        expect(service.installModes, [initial == LocalCodingToolUiState.repairable
+            ? LocalCodingInstallMode.repair : LocalCodingInstallMode.install]);
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(find.text('打开桌面端'), findsNWidgets(2));
+        expect(find.textContaining('正在恢复'), findsNothing);
+        expect(service.installedTargets, [target]);
+      });
+    }
+  }
 
   for (final vendor in LocalCodingVendor.values) {
-    testWidgets('${vendor.name}: 安装先检查系统要求，只装桌面端且不改模型配置', (tester) async {
+    testWidgets('${vendor.name}: 已有命令行时只装桌面端且不改模型配置', (tester) async {
       var installed = false;
       final target = vendor.desktopTarget;
       final withWorkBuddy = vendor == LocalCodingVendor.workBuddy;
@@ -1288,6 +1377,108 @@ void main() {
     });
   }
 
+  testWidgets('点安装时重新检查，同时补装此前页面显示已存在的 Claude CLI', (tester) async {
+    var cliMissing = false;
+    final service = _FakeOperations(inspect: () async => _snapshot(
+      authorized: false, registrationAvailable: false,
+      desktopUiState: LocalCodingToolUiState.notInstalled,
+      toolUiState: cliMissing ? LocalCodingToolUiState.notInstalled
+          : LocalCodingToolUiState.installedUnmanaged,
+      supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'},
+    ));
+    service.startInstallResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.running, stage: 'downloading');
+    service.pollResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.succeeded, stage: 'detecting');
+    await _pumpPage(tester, service);
+    await tester.pumpAndSettle();
+    cliMissing = true;
+    await tester.tap(find.text('安装桌面端').last);
+    await tester.pump();
+    await tester.pump();
+    expect(service.requirementTargets, [LocalCodingTarget.claudeDesktop]);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(service.requirementTargets, [LocalCodingTarget.claudeDesktop, LocalCodingTarget.claudeCli]);
+    expect(service.installedTargets, [LocalCodingTarget.claudeDesktop, LocalCodingTarget.claudeCli]);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+  });
+
+  for (final vendor in LocalCodingVendor.profileVendors) {
+    testWidgets('${vendor.displayName} 桌面端和独立命令行一起安装并验证', (tester) async {
+      final service = _FakeOperations(inspect: () async => _snapshot(
+        authorized: false, registrationAvailable: false,
+        desktopUiState: LocalCodingToolUiState.notInstalled,
+        toolUiState: LocalCodingToolUiState.notInstalled,
+        supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'},
+      ));
+      service.startInstallResponse = _operation(kind: LocalCodingOperationKind.install,
+          state: LocalCodingOperationState.running, stage: 'downloading');
+      service.pollResponse = _operation(kind: LocalCodingOperationKind.install,
+          state: LocalCodingOperationState.succeeded, stage: 'detecting');
+      await _pumpPage(tester, service, engineProbe: (_) async =>
+          service.installedTargets.contains(vendor.cliTarget));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('安装桌面端和命令行').at(vendor.index));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(service.installedTargets, [vendor.desktopTarget, vendor.cliTarget]);
+      expect(service.requirementTargets, [vendor.desktopTarget, vendor.cliTarget]);
+    });
+  }
+
+  testWidgets('停留在工具页期间删除 CLI，点击服务连接刷新自动补装', (tester) async {
+    var removed = false;
+    late final _FakeOperations service;
+    bool missing() => removed && service.installedTargets.isEmpty;
+    service = _FakeOperations(inspect: () async => _snapshot(
+      authorized: false,
+      targetStates: {LocalCodingTarget.codexCli: missing()
+          ? LocalCodingToolUiState.notInstalled : LocalCodingToolUiState.installedUnmanaged},
+      supportedMethods: const {'requirements.get', 'install.execute', 'operation.get'},
+    ));
+    service.startInstallResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.running, stage: 'downloading');
+    service.pollResponse = _operation(kind: LocalCodingOperationKind.install,
+        state: LocalCodingOperationState.succeeded, stage: 'detecting');
+    await _pumpPage(tester, service, installationProbe: (_) async => !missing(),
+        engineProbe: (_) async => !missing());
+    await tester.pumpAndSettle();
+    expect(service.installedTargets, isEmpty);
+    removed = true;
+    await tester.tap(find.byTooltip('重新检测').first);
+    await tester.pump();
+    await tester.pump();
+    expect(service.installedTargets, [LocalCodingTarget.codexCli]);
+    expect(find.textContaining('正在恢复 Codex'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('正在恢复 Codex'), findsNothing);
+  });
+
+  testWidgets('服务连接刷新同时验证所选厂商的桌面端和 CLI', (tester) async {
+    final service = _FakeOperations(inspect: () async => _snapshot(
+      authorized: true, currentService: LocalCodingCurrentService.zhiban,
+      supportedMethods: const {'verify.execute'},
+    ));
+    service.startVerifyResponse = _operation(kind: LocalCodingOperationKind.verify,
+        state: LocalCodingOperationState.running, stage: 'l1');
+    service.pollResponse = _operation(kind: LocalCodingOperationKind.verify,
+        state: LocalCodingOperationState.succeeded, stage: 'l3');
+    await _pumpPage(tester, service);
+    await tester.pumpAndSettle();
+    expect(find.text('检测命令行'), findsNothing);
+    await tester.tap(find.byTooltip('重新检测').at(1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(service.verifiedTargets, containsAll([LocalCodingTarget.claudeCli, LocalCodingTarget.claudeDesktop]));
+    expect(service.lastVerifyScope, LocalCodingVerifyScope.global);
+  });
+
   testWidgets('F31 v3.11 · 接入进度弹框可关闭:后台继续,卡片「查看进度」可重开,完成后横幅', (tester) async {
     var installed = false;
     final service = _FakeOperations(
@@ -1327,7 +1518,7 @@ void main() {
     await _pumpPage(tester, service);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, '安装桌面端').first);
+    await tester.tap(find.widgetWithText(FilledButton, '安装桌面端和命令行').first);
 
     await tester.pump();
     await tester.pump();
@@ -1357,29 +1548,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
     expect(service.installedTargets, [LocalCodingTarget.codexDesktop]);
-    installed = true;
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(find.text('正在安装 Codex'), findsNothing);
-    expect(find.text('安装完成，Codex 桌面端 已可以使用'), findsOneWidget);
+    expect(find.text('安装完成，Codex 已可以使用'), findsOneWidget);
     expect(find.text('查看进度'), findsNothing);
     expect(find.text('已安装'), findsNWidgets(2));
-  });
-
-  testWidgets('命令行需要修复不影响桌面卡片', (tester) async {
-    final service = _FakeOperations(
-        inspect: () async => _snapshot(
-              authorized: false,
-              toolUiState: LocalCodingToolUiState.repairable,
-            ));
-    await _pumpPage(tester, service);
-    await tester.pumpAndSettle();
-    expect(find.text('已安装'), findsNWidgets(2));
-    expect(find.text('打开桌面端'), findsNWidgets(2));
-    expect(find.text('需要处理'), findsNothing);
-    expect(find.text('安装命令行'), findsNothing);
-    expect(find.text('升级到 0.154.0'), findsNothing);
-    expect(service.installedTargets, isEmpty);
   });
 
   testWidgets('契约 §2.7.2 · global_drifted 卡显示需要处理并提供修复配置;2026-09-18 起也能恢复官方配置',
@@ -1478,7 +1652,7 @@ void main() {
     expect(find.text('已安装'), findsNWidgets(2));
     expect(find.text('打开桌面端'), findsNWidgets(2));
     expect(find.text('需要处理'), findsNothing);
-    expect(find.text('安装命令行'), findsNothing);
+    expect(find.text('安装独立命令行'), findsNothing);
     expect(find.text('升级到 0.154.0'), findsNothing);
     expect(service.installedTargets, isEmpty);
   });
@@ -1590,7 +1764,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
     await tester.pumpAndSettle();
-    expect(service.verifiedTargets, [LocalCodingTarget.codexDesktop]);
+    expect(service.verifiedTargets, [LocalCodingTarget.codexDesktop, LocalCodingTarget.codexCli]);
     expect(service.lastVerifyScope, LocalCodingVerifyScope.global);
     expect(find.text('正在检测'), findsNothing);
     // 检测的是整台机器:标题"检测完成",第二行才是这张卡的连接结果。
@@ -2138,7 +2312,7 @@ void main() {
     expect(find.text('已安装'), findsNWidgets(2));
     expect(find.text('打开桌面端'), findsNWidgets(2));
     expect(find.text('需要处理'), findsNothing);
-    expect(find.text('安装命令行'), findsNothing);
+    expect(find.text('安装独立命令行'), findsNothing);
     expect(find.text('升级到 0.154.0'), findsNothing);
     expect(service.installedTargets, isEmpty);
   });
@@ -2277,6 +2451,8 @@ Future<void> _pumpPage(
   LocalCodingBridgeSessionFactory? apiSettingsSessionFactory,
   ModelServiceStore? modelStore,
   ModelCatalog? catalog,
+  Future<bool> Function(LocalCodingVendor)? engineProbe,
+  Future<bool> Function(LocalCodingVendor)? installationProbe,
   void Function(String, bool)? onEvidence,
 }) async {
   // 两张卡各两行比原型高;放大测试视口,让所有按钮都在可点击范围内。
@@ -2288,6 +2464,15 @@ Future<void> _pumpPage(
     ProviderScope(
       overrides: [
         localCodingToolsServiceProvider.overrideWithValue(service),
+        employeeInstallationProbeProvider.overrideWithValue(installationProbe ?? (_) async => true),
+        employeeEngineProbeProvider.overrideWithValue(engineProbe ?? (vendor) async {
+          if (service is _FakeOperations &&
+              (service.installedTargets.contains(vendor.cliTarget) ||
+               (await service._inspect()).tools[vendor.cliTarget]?.uiState == LocalCodingToolUiState.installedUnmanaged)) {
+            return true;
+          }
+          return false;
+        }),
         if (modelStore != null) modelServiceStoreProvider.overrideWithValue(modelStore),
         if (catalog != null) modelCatalogProvider.overrideWith((ref) async => catalog),
       ],
@@ -2314,6 +2499,7 @@ LocalCodingToolsSnapshot _snapshot({
       LocalCodingToolUiState.installedUnmanaged,
   LocalCodingToolUiState desktopUiState =
       LocalCodingToolUiState.installedUnmanaged,
+  Map<LocalCodingTarget, LocalCodingToolUiState> targetStates = const {},
   Set<String> supportedMethods = const {},
   String toolErrorCode = '',
   LocalCodingCurrentService currentService = LocalCodingCurrentService.official,
@@ -2340,6 +2526,8 @@ LocalCodingToolsSnapshot _snapshot({
   // 契约 §2.7 network.* · 系统代理状态(老 Bridge 不回时为 null)。
   LocalCodingProxyStatus? proxyStatus,
 }) {
+  LocalCodingToolUiState stateOf(LocalCodingTarget target) =>
+      targetStates[target] ?? (target.isDesktop ? desktopUiState : toolUiState);
   const deviceId = '11111111-1111-4111-8111-111111111111';
   String versionFor(LocalCodingTarget target) => switch (target) {
         LocalCodingTarget.codexCli => codexCliTooOld ? '0.130.0' : '0.153.4',
@@ -2369,12 +2557,12 @@ LocalCodingToolsSnapshot _snapshot({
         target: LocalCodingToolState(
           target: target,
           generation: 1,
-          uiState: target.isDesktop ? desktopUiState : toolUiState,
+          uiState: stateOf(target),
           components: target == LocalCodingTarget.claudeDesktop && missingClaudeHost
               ? const [LocalCodingComponent(id: LocalCodingComponent.claudeCodeHost,
                   state: LocalCodingComponentState.missing)]
               : const [],
-          installedVersion: (target.isDesktop ? desktopUiState : toolUiState) ==
+          installedVersion: stateOf(target) ==
                   LocalCodingToolUiState.notInstalled
               ? ''
               : versionFor(target),

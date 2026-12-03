@@ -126,6 +126,10 @@ class BeeBridgeOAuthFailure implements Exception {
   String toString() => 'BeeBridge authorization did not complete';
 }
 
+class BeeBridgeConsentDeclined extends BeeBridgeOAuthFailure {
+  const BeeBridgeConsentDeclined();
+}
+
 class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
   PkceBeeBridgeAuthorization(
     this.config, {
@@ -465,10 +469,8 @@ class _PkceAttempt implements BeeBridgeAuthorizationAttempt {
     try {
       _ensureActive();
       if (errors != null) {
-        throw BeeBridgeOAuthFailure(
-            message: errors.single == 'access_denied'
-                ? '你已拒绝本次授权。'
-                : '蜂桥未完成授权，请重新连接。');
+        if (errors.single == 'access_denied') throw const BeeBridgeConsentDeclined();
+        throw const BeeBridgeOAuthFailure(message: '蜂桥未完成授权，请重新连接。');
       }
       final token = await transport.request(
         config.issuer.resolve('/oauth/token'),

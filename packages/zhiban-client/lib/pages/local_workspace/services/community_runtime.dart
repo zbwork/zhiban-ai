@@ -31,19 +31,45 @@ class CommunityRuntime {
   }
 
   static Future<({Map<String, String> models, String? defaultModel})> officialModels(String engine) async {
-    final process = await _startComponent(['--employee-models', engine]);
-    await process.stdin.close();
+    final data = await _queryComponent(['--employee-models', engine],
+        '无法读取引擎的模型列表，请检查本机引擎版本和登录状态');
+    return (models: Map<String, String>.from(data['models'] as Map),
+        defaultModel: data['defaultModel'] as String?);
+  }
+
+  static Future<bool> standaloneCliAvailable(String engine) async {
+    final result = await _queryComponent(
+        ['--employee-check', engine, 'managed'], '无法检测数字员工引擎');
+    return switch (result['status']) {
+      'ready' => result['source'] != 'desktop',
+      'missing' || 'error' => false,
+      _ => throw const LocalModelException('无法检测数字员工引擎'),
+    };
+  }
+
+  /// Returns a terminal login command only when the native CLI reports signed out.
+  static Future<String?> checkEngine(String engine, {required bool official}) async {
+    final data = await _queryComponent(
+        ['--employee-check', engine, official ? 'official' : 'managed'], '无法检查本地引擎，请重新检测');
+    switch (data['status']) {
+      case 'ready': return null;
+      case 'login': return data['command'] as String;
+      case 'missing': throw const LocalModelException('请到「本地开发工具」安装对应的命令行，然后重新检测。');
+      default: throw const LocalModelException('命令行状态检测失败，请在「本地开发工具」检查安装后重试。');
+    }
+  }
+
+  static Future<Map> _queryComponent(List<String> args, String failure) async {
+    final process = await _startComponent(args);
     try {
+      await process.stdin.close();
       final results = await Future.wait<Object>([
         process.stdout.transform(utf8.decoder).join(),
         process.stderr.drain<void>().then((_) => ''),
         process.exitCode,
       ]).timeout(const Duration(seconds: 22));
-      if (results[2] == 0) {
-        final data = jsonDecode(results.first as String) as Map;
-        return (models: Map<String, String>.from(data['models'] as Map), defaultModel: data['defaultModel'] as String?);
-      }
-      throw const LocalModelException('无法读取引擎的模型列表，请检查本机引擎版本和登录状态');
+      if (results[2] != 0) throw LocalModelException(failure);
+      return jsonDecode(results.first as String) as Map;
     } finally {
       process.kill();
     }

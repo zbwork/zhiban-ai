@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
@@ -6,6 +7,13 @@ import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:zhiban_client/pages/local_coding_tools/models/local_coding_models.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_bridge_client.dart';
 import 'package:zhiban_client/pages/local_coding_tools/services/local_coding_tools_service.dart';
+
+import '../../local_workspace/services/community_runtime.dart';
+
+final employeeEngineProbeProvider =
+    Provider<Future<bool> Function(LocalCodingVendor)>(
+  (_) => (vendor) => CommunityRuntime.standaloneCliAvailable(vendor.name),
+);
 
 final localCodingToolsServiceProvider = Provider<LocalCodingToolsOperations>(
   (_) => LocalCodingToolsService(),
@@ -175,7 +183,7 @@ class LocalCodingBatch {
   /// [LocalCodingBatchKind.connect] · 每个形态的接入计划(其余种类为空)。
   final Map<LocalCodingTarget, LocalCodingConnectPlan> plans;
 
-  /// 执行顺序:CLI 在前、桌面端在后(与卡内两行一致)。
+  /// 执行顺序。安装时先装桌面端，再按需补命令行。
   final List<LocalCodingTarget> targets;
   final Map<LocalCodingTarget, LocalCodingBatchItem> items;
 
@@ -208,6 +216,7 @@ class LocalCodingBatch {
           .every((i) => i.status == LocalCodingBatchItemStatus.succeeded);
 
   LocalCodingBatch copyWith({
+    List<LocalCodingTarget>? targets,
     Map<LocalCodingTarget, LocalCodingBatchItem>? items,
     Map<LocalCodingTarget, LocalCodingBatchItem>? components,
     bool? done,
@@ -215,7 +224,7 @@ class LocalCodingBatch {
     return LocalCodingBatch(
       vendor: vendor,
       kind: kind,
-      targets: targets,
+      targets: targets ?? this.targets,
       items: items ?? this.items,
       components: components ?? this.components,
       componentOnly: componentOnly,
@@ -859,15 +868,80 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
       state.value?.snapshot.tools[LocalCodingTarget.codexCli]?.versionTooOld ??
       false;
 
-  /// 单独安装应用及其运行组件，保留用户当前的模型服务配置。
-  Future<Object?> installTargets(List<LocalCodingTarget> targets) =>
-      _changeVersion(
-        targets,
-        kind: LocalCodingBatchKind.install,
-        mode: LocalCodingInstallMode.install,
-        versionOf: (_) => '',
-        banner: (names) => '安装完成，$names 已可以使用',
-      );
+  /// Use a fresh detection when the install button is pressed. Another installer
+  /// may have added or removed either form since the page was opened.
+  Future<List<LocalCodingTarget>> inspectInstallTargets(LocalCodingVendor vendor, {bool cliNeedsRepair = false}) async {
+    final snap = await _service.inspect();
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(current.copyWith(snapshot: snap, lastDetectedAt: DateTime.now()));
+    }
+    bool eligible(LocalCodingTarget target) => snap.hasTarget(target) &&
+        !snap.configurationFor(target).pathUnsafe &&
+        !snap.configurationFor(target).policyConflict;
+    bool needsInstall(LocalCodingTarget target) =>
+        snap.tools[target]?.uiState == LocalCodingToolUiState.notInstalled ||
+        snap.tools[target]?.uiState == LocalCodingToolUiState.repairable;
+    final installingDesktop = eligible(vendor.desktopTarget) && needsInstall(vendor.desktopTarget);
+    final targets = vendor.targets.where((target) {
+      if (!eligible(target)) return false;
+      if (needsInstall(target)) return true;
+      // Re-check even a previously installed CLI after desktop setup. Only
+      // repair it if the independent executable cannot be started.
+      return target.isCli && (installingDesktop || cliNeedsRepair) && const {
+        LocalCodingToolUiState.installedUnmanaged,
+        LocalCodingToolUiState.configuredUnverified,
+        LocalCodingToolUiState.ready,
+      }.contains(snap.stateFor(target).uiState);
+    }).toList();
+    if (installingDesktop && LocalCodingVendor.profileVendors.contains(vendor) &&
+        !targets.contains(vendor.cliTarget)) {
+      throw const LocalCodingToolsException('cli_unavailable',
+          '独立命令行的安装状态异常或受策略限制，无法完成整套安装。');
+    }
+    return targets;
+  }
+
+  // Remember which pairs ReadyAgent set up, so revisiting the tools page can
+  // restore a removed component without installing unrelated vendors' tools.
+  static String _installedKey(LocalCodingVendor vendor) =>
+      'readyagent.local_tools.installed_pair.${vendor.name}';
+  static Future<List<LocalCodingVendor>> installedPairs() async {
+    final prefs = await SharedPreferences.getInstance();
+    return LocalCodingVendor.profileVendors
+        .where((vendor) => prefs.getBool(_installedKey(vendor)) == true)
+        .toList();
+  }
+
+  final _installRuns = <LocalCodingVendor, Future<Object?>>{};
+
+  Future<Object?> installTargets(List<LocalCodingTarget> targets) {
+    if (targets.isEmpty) return Future.value(null);
+    final vendor = targets.first.vendor;
+    final currentRun = _installRuns[vendor];
+    if (currentRun != null) return currentRun;
+    if (state.value == null || state.value!.hasRunningBatch(vendor) || targets.any(_isBusy)) {
+      return Future.value(const LocalCodingToolsException('install_busy', '工具正在执行其他操作'));
+    }
+    return _installRuns.putIfAbsent(vendor, () async {
+      try {
+        final error = await _changeVersion(
+          targets,
+          kind: LocalCodingBatchKind.install,
+          mode: LocalCodingInstallMode.install,
+          versionOf: (_) => '',
+          banner: (names) => '安装完成，$names 已可以使用',
+        );
+        if (error == null && targets.any((t) => t.isCli)) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_installedKey(vendor), true);
+        }
+        return error;
+      } finally {
+        _installRuns.remove(vendor);
+      }
+    });
+  }
 
   /// 契约 §2.7.4 · 卡级「升级」:对每个形态依次 换版本 →(Claude 桌面端补运行
   /// 组件)→ 已切换态再做一次全局验证。弹框复用安装四步 + 检测服务连接。
@@ -890,6 +964,8 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
     final snap = state.value?.snapshot;
     String versionFor(LocalCodingTarget target) => versionOf(snap?.tools[target]);
 
+    final installPair = mode == LocalCodingInstallMode.install &&
+        targets.any((t) => t.isDesktop) && targets.any((t) => t.isCli);
     final ordered = List<LocalCodingTarget>.from(targets)
       ..sort((a, b) => a.formFactor.index.compareTo(b.formFactor.index));
     final names = ordered.map((target) {
@@ -901,7 +977,18 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
       kind,
       targets,
       (target) async {
-        final error = await startInstall(target, mode: mode);
+        if (installPair && target.isCli) {
+          final check = await requirements(target);
+          if (check == null || !check.satisfied || check.issues.isNotEmpty) {
+            return _failure(const LocalCodingToolsException('cli_requirements',
+                '桌面端已安装。命令行安装条件未满足，请在工具页查看并重试。'));
+          }
+        }
+        final needsRepair = mode == LocalCodingInstallMode.install &&
+            (snap?.tools[target]?.uiState == LocalCodingToolUiState.repairable ||
+             (target.isCli && snap?.tools[target]?.uiState != LocalCodingToolUiState.notInstalled));
+        final error = await startInstall(target,
+            mode: needsRepair ? LocalCodingInstallMode.repair : mode);
         if (error != null) return _failure(error);
         final outcome = await _awaitOperationOutcome(target);
         if (outcome.status != LocalCodingBatchItemStatus.succeeded) {
@@ -917,6 +1004,11 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
             }
           }
         }
+        if (mode == LocalCodingInstallMode.install && target.isCli &&
+            !await ref.read(employeeEngineProbeProvider)(target.vendor)) {
+          return _failure(const LocalCodingToolsException('cli_not_runnable',
+              '命令行安装后仍无法启动，请重新检测或修复命令行。'));
+        }
         // 已切换为自定义模型 API 的形态:换了版本要重新确认能连上。
         if (!_switchedToZhiban(target)) return outcome;
         final verifyError =
@@ -924,9 +1016,13 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
         if (verifyError != null) return _failure(verifyError);
         return _awaitOperationOutcome(target);
       },
+      needsCliAfterDesktop: installPair
+          ? () async => snap?.tools[targets.first.vendor.cliTarget]?.uiState == LocalCodingToolUiState.repairable ||
+              !await ref.read(employeeEngineProbeProvider)(targets.first.vendor)
+          : null,
       onAllSucceeded: (_) => LocalCodingPageBanner(
         kind: LocalCodingPageBannerKind.installComplete,
-        text: banner(names),
+        text: banner(installPair ? targets.first.vendor.displayName : names),
       ),
     );
   }
@@ -1023,10 +1119,11 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
   /// 全局验证(命令行真实请求 / 桌面端配置与凭证)。验证作为追加步骤接在同一份检测
   /// 进度后面,显示在卡片里,不弹进度弹框;成功 / 失败都用顶部浮动通知。
   Future<Object?> recheckVendor(LocalCodingVendor vendor,
-      {bool desktopOnly = false}) async {
-    final vendorTargets = vendor.targets
-        .where((target) => !desktopOnly || target.isDesktop)
-        .toList();
+      {LocalCodingFormFactor? formFactor}) async {
+    final vendorTargets = [
+      vendor.desktopTarget,
+      if (LocalCodingVendor.profileVendors.contains(vendor)) vendor.cliTarget,
+    ].where((target) => formFactor == null || target.formFactor == formFactor).toList();
     if (state.isLoading || _inspecting) return null;
     final data = state.value;
     if (data == null) return null;
@@ -1240,6 +1337,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
     List<LocalCodingTarget> targets,
     Future<LocalCodingBatchItem> Function(LocalCodingTarget target) runOne, {
     LocalCodingPageBanner Function(LocalCodingVendor vendor)? onAllSucceeded,
+    Future<bool> Function()? needsCliAfterDesktop,
     bool componentOnly = false,
     // 每项已把最新快照上屏的批处理(恢复)成功收尾不再全量检测,横幅立即出现。
     bool refreshOnSuccess = true,
@@ -1254,9 +1352,10 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
     final data = state.value;
     if (data == null) return null;
     if (data.hasRunningBatch(vendor) || targets.any(_isBusy)) return null;
-    // 处理顺序固定:CLI 在前、桌面端在后。
     final ordered = List<LocalCodingTarget>.from(targets)
-      ..sort((a, b) => a.formFactor.index.compareTo(b.formFactor.index));
+      ..sort((a, b) => needsCliAfterDesktop == null && kind != LocalCodingBatchKind.verify
+          ? a.formFactor.index.compareTo(b.formFactor.index)
+          : b.formFactor.index.compareTo(a.formFactor.index));
     _setBatch(
         vendor,
         LocalCodingBatch(
@@ -1275,6 +1374,14 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
               status: LocalCodingBatchItemStatus.running));
       LocalCodingBatchItem outcome;
       try {
+        if (target.isCli && needsCliAfterDesktop != null &&
+            (state.value?.batchFor(vendor)?.itemFor(vendor.desktopTarget).status !=
+                LocalCodingBatchItemStatus.succeeded || !await needsCliAfterDesktop())) {
+          final batch = state.requireValue.batchFor(vendor)!;
+          _setBatch(vendor, batch.copyWith(targets: [vendor.desktopTarget],
+              items: Map.of(batch.items)..remove(target)));
+          continue;
+        }
         outcome = await runOne(target);
       } catch (error) {
         outcome = _failure(error);
@@ -1288,6 +1395,7 @@ class LocalCodingToolsNotifier extends AsyncNotifier<LocalCodingToolsPageData> {
           outcome.errorCode.isEmpty ? 'UNKNOWN' : outcome.errorCode,
           outcome.status == LocalCodingBatchItemStatus.cancelled
               ? '${localCodingTargetName(target)} 已取消'
+              : outcome.errorMessage.isNotEmpty ? outcome.errorMessage
               : '${localCodingTargetName(target)} 未完成：${outcome.errorCode}',
         );
       } else if (componentFailed) {

@@ -1,3 +1,4 @@
+import 'package:zhiban_client/pages/local_workspace/employee_engine_select.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
@@ -153,6 +154,7 @@ void main() {
     await HttpOverrides.runWithHttpOverrides(() async {
       await tester.binding.setSurfaceSize(const Size(1200, 820));
       await tester.pumpWidget(ProviderScope(overrides: [
+        employeeEngineCheckProvider.overrideWithValue((_) async => null),
         localWorkspaceProvider.overrideWith((ref) async => controller),
         localAttachmentPickerProvider
             .overrideWithValue(() async => [attachmentFile.path]),

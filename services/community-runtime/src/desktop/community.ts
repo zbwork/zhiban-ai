@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { DesktopBroker } from './broker.js';
-import { EmployeeCliEngine, employeeCliModels } from './employee-cli.js';
+import { EmployeeCliEngine, employeeCliModels, employeeCliReadiness } from './employee-cli.js';
 import { fingerprint, LocalError, LocalLedger, type LocalTask } from './ledger.js';
 import { LocalSupervisor } from './supervisor.js';
 import { LocalWorkspaces } from './workspaces.js';
@@ -228,6 +228,9 @@ export async function runCommunity(): Promise<void> {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const action = process.argv[2] === '--employee-models'
     ? Promise.resolve().then(() => employeeCliModels(z.enum(['codex', 'claude']).parse(process.argv[3]))).then(output)
+    : process.argv[2] === '--employee-check'
+      ? Promise.resolve().then(() => employeeCliReadiness(z.enum(['codex', 'claude']).parse(process.argv[3]),
+          z.enum(['official', 'managed']).parse(process.argv[4]) === 'official')).then(output)
     : process.argv.includes('--self-check') ? communityComponentCheck().then(output) : runCommunity();
   void action.catch(() => { output({ type: 'error', code: 'local.helper_unavailable' }); process.exitCode = 1; });
 }

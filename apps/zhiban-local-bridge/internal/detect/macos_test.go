@@ -300,3 +300,27 @@ func mustSymlink(t *testing.T, target, link string) {
 		t.Fatalf("Symlink: %v", err)
 	}
 }
+
+func TestDesktopBundledCodexDoesNotBlockStandaloneInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("macOS bundle layout")
+	}
+	t.Parallel()
+	home := t.TempDir()
+	d := NewMacOSDiscoverer(home)
+	d.SystemCandidates = nil
+	bundled := filepath.Join(d.UserApplicationsDir, "ChatGPT.app", "Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex")
+	mustWriteExecutable(t, bundled, "#!/bin/sh\nexit 0\n")
+	d.LookPath = func(string) (string, error) { return bundled, nil }
+	candidates, err := d.Discover(context.Background(), TargetCodexCLI)
+	if err != nil || len(candidates) != 0 {
+		t.Fatalf("bundled executable counted as standalone: %+v, %v", candidates, err)
+	}
+	standalone := filepath.Join(d.HomeDir, ".codex", "packages", "standalone", "1.0.0", "bin", "codex")
+	mustWriteExecutable(t, standalone, "#!/bin/sh\nexit 0\n")
+	mustSymlink(t, standalone, filepath.Join(home, ".local", "bin", "codex"))
+	candidates, err = d.Discover(context.Background(), TargetCodexCLI)
+	if err != nil || len(candidates) != 1 || candidates[0].RealPath != standalone || candidates[0].Source != SourceOfficial {
+		t.Fatalf("standalone not detected: %+v, %v", candidates, err)
+	}
+}

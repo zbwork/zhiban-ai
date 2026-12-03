@@ -8,6 +8,7 @@ import 'package:zhiban_client/config/app_config.dart';
 import 'package:zhiban_client/network/api_image_auth.dart';
 import 'package:zhiban_core/chat/chat_models.dart';
 import '../../local_workspace/services/employee_cli.dart';
+import '../../local_workspace/employee_engine_select.dart';
 import 'package:zhiban_client/pages/chat/providers/chat_providers.dart';
 import 'package:zhiban_core/knowledge/knowledge_models.dart';
 import 'package:zhiban_client/pages/knowledge/services/knowledge_service.dart';
@@ -144,6 +145,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
   bool _allowInternetAccess = true;
   late String _executionLocus;
   late String _localEngine;
+  bool _engineReady = false;
   List<RuntimeEnvironmentOption> _runtimeEnvironments = [];
   bool _loadingRuntimeEnvironments = true;
   String? _runtimeLoadError;
@@ -899,7 +901,15 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
         ),
       ],
     ];
-    final engineSelect = UiSelect<String>(
+    final engineSelect = widget.localOptions != null ? EmployeeEngineSelect(
+      selectKey: const ValueKey('local-engine-select'),
+      value: _localEngine,
+      onChecking: () => setState(() => _engineReady = false),
+      onReady: (value) => setState(() {
+        _localEngine = value;
+        _engineReady = true;
+      }),
+    ) : UiSelect<String>(
       key: const ValueKey('local-engine-select'),
       value: _localEngine,
       enabled: (widget.localOptions != null ||
@@ -1263,7 +1273,7 @@ class _CreateAgentEditorState extends ConsumerState<CreateAgentEditor> {
                     width: 180,
                     child: _PrimaryGradientButton(
                       label: widget.submitLabel,
-                      onPressed: _submit,
+                      onPressed: widget.localOptions != null && !_engineReady ? null : _submit,
                     ),
                   ),
                 ],
@@ -1669,7 +1679,7 @@ class _PrimaryGradientButton extends StatefulWidget {
   const _PrimaryGradientButton({required this.label, required this.onPressed});
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   State<_PrimaryGradientButton> createState() => _PrimaryGradientButtonState();
@@ -1681,7 +1691,7 @@ class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      cursor: widget.onPressed == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -1695,7 +1705,7 @@ class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
             gradient: LinearGradient(
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
-              colors: _hover
+              colors: widget.onPressed == null ? [Theme.of(context).disabledColor, Theme.of(context).disabledColor] : _hover
                   ? const [Color(0xFF5B95FF), Color(0xFF2C6FFF)]
                   : const [Color(0xFF4080FF), Color(0xFF165DFF)],
             ),

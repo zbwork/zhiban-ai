@@ -248,8 +248,18 @@ class _BeeBridgeAuthorizationDialogState
     }
   }
 
+  void _cancelConsent() {
+    _revision++;
+    _attempt?.cancel();
+    Navigator.of(context).pop();
+  }
+
   void _failed(Object e, int revision) {
     if (!_active(revision)) return;
+    if (e is BeeBridgeConsentDeclined) {
+      _cancelConsent();
+      return;
+    }
     setState(() {
       _failure = e is BeeBridgeOAuthFailure ? e.message : null;
       _stage = _Stage.failed;
@@ -303,18 +313,14 @@ class _BeeBridgeAuthorizationDialogState
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             UiSheetHeader(
-                title: '蜂桥账号授权', onClose: () => Navigator.of(context).pop()),
-            Text(attempt.authorizationUri.origin,
-                style: Theme.of(context).textTheme.bodySmall),
+              title: '蜂桥账号授权',
+              subtitle: attempt.authorizationUri.origin,
+              onClose: _cancelConsent,
+            ),
             const SizedBox(height: 12),
             Expanded(
                 child: BeeBridgeAuthorizationBrowser(
                     key: ObjectKey(attempt), attempt: attempt)),
-            Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消授权'))),
           ]),
         ),
       );
@@ -364,7 +370,7 @@ class _BeeBridgeAuthorizationDialogState
               UiSheetHeader(
                 title: title,
                 closeEnabled: !saving,
-                onClose: () => Navigator.of(context).pop(),
+                onClose: _cancelConsent,
               ),
               if (_preview) ...[
                 const SizedBox(height: 12),
@@ -411,48 +417,44 @@ class _BeeBridgeAuthorizationDialogState
                     ],
                     onChanged: (value) => setState(() => _selected = value)),
               ],
-              const SizedBox(height: 24),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  if (_stage == _Stage.previewConsent)
-                    FilledButton(
-                      onPressed: _approvePreview,
-                      child: const Text('模拟同意授权'),
-                    ),
-                  if (_stage == _Stage.selecting && _keys.isNotEmpty)
-                    FilledButton(
-                        onPressed: _selected == null ? null : _enableKey,
-                        child: const Text('使用所选 Key')),
-                  if (_stage == _Stage.failed ||
-                      _stage == _Stage.selecting && _keys.isEmpty)
-                    FilledButton(
-                        onPressed: () => _start(),
-                        child:
-                            Text(_stage == _Stage.failed ? '重试' : '刷新 Key 列表')),
-                  if (_stage == _Stage.selecting || _stage == _Stage.failed)
-                    TextButton(
-                        onPressed: () => _start(switchAccount: true),
-                        child: const Text('重新登录蜂桥')),
-                  if (_stage == _Stage.unavailable)
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: const Text('使用 API Key 配置'),
-                    ),
-                  OutlinedButton(
-                    onPressed:
-                        saving ? null : () => Navigator.of(context).pop(),
-                    child: Text(
-                      busy || _stage == _Stage.previewConsent
-                          ? '取消授权'
-                          : _stage == _Stage.success
-                              ? '完成'
-                              : '关闭',
-                    ),
-                  ),
-                ],
-              ),
+              if (!busy) ...[
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    if (_stage == _Stage.previewConsent)
+                      FilledButton(
+                        onPressed: _approvePreview,
+                        child: const Text('模拟同意授权'),
+                      ),
+                    if (_stage == _Stage.selecting && _keys.isNotEmpty)
+                      FilledButton(
+                          onPressed: _selected == null ? null : _enableKey,
+                          child: const Text('使用所选 Key')),
+                    if (_stage == _Stage.failed ||
+                        _stage == _Stage.selecting && _keys.isEmpty)
+                      FilledButton(
+                          onPressed: () => _start(),
+                          child:
+                              Text(_stage == _Stage.failed ? '重试' : '刷新 Key 列表')),
+                    if (_stage == _Stage.selecting || _stage == _Stage.failed)
+                      TextButton(
+                          onPressed: () => _start(switchAccount: true),
+                          child: const Text('重新登录蜂桥')),
+                    if (_stage == _Stage.unavailable)
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: const Text('使用 API Key 配置'),
+                      ),
+                    if (_stage != _Stage.previewConsent)
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(_stage == _Stage.success ? '完成' : '关闭'),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -329,7 +329,7 @@ void main() {
       'iss': config.issuerId,
       'error': 'access_denied'
     });
-    await expectLater(upgrade.result, throwsA(isA<BeeBridgeOAuthFailure>()));
+    await expectLater(upgrade.result, throwsA(isA<BeeBridgeConsentDeclined>()));
     expect(
         (await service.restore())!.scopes, isNot(contains('api_key:reveal')));
     transport.revoked = true;
