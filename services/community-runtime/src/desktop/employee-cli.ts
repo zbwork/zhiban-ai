@@ -6,15 +6,31 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
 import { LocalError, type LocalTask } from './ledger.js';
 import type { ZapFrame } from '../translate/sse.js';
 
 type Vendor = 'codex' | 'claude';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-async function launcher(vendor: Vendor): Promise<string[]> {
+export async function launcher(vendor: Vendor): Promise<string[]> {
   const home = homedir();
   const windows = process.platform === 'win32';
+  if (windows) {
+    // Use the same shim parser and source classification as the tool page.
+    // Spawn the versioned executable directly; the prompt remains on stdin.
+    const bridge = process.env.READYAGENT_LOCAL_BRIDGE ||
+      join(dirname(process.execPath), '..', '..', 'zhiban-local-bridge.exe');
+    try {
+      const { stdout } = await promisify(execFile)(bridge, ['resolve-employee-cli', vendor], {
+        windowsHide: true, timeout: 5000, encoding: 'utf8',
+      });
+      const target = stdout.trimEnd();
+      if (isAbsolute(target)) return [target];
+    } catch {
+      // No managed launcher. Preserve native and npm installations.
+    }
+  }
   const dirs = [
     ...(process.env.PATH ?? '').split(delimiter),
     join(home, '.local', 'bin'),
@@ -120,7 +136,11 @@ export async function employeeCliModels(vendor: Vendor) {
     }
     return { models: Object.fromEntries(models), defaultModel };
   } finally {
-    await rm(cwd, { recursive: true, force: true });
+    // Claude's Windows helpers can briefly retain the working directory
+    // after the CLI has returned a valid catalog.
+    await rm(cwd, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }).catch(error => {
+      if (process.platform !== 'win32' || error.code !== 'EBUSY') throw error;
+    });
   }
 }
 

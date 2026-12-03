@@ -195,6 +195,18 @@ func (d *WindowsDiscoverer) resolveCandidate(targetID, candidatePath string) (Ca
 	}, true
 }
 
+// ManagedEmployeeCLI resolves only the one-click installer's active launcher.
+// Do not select a retained version by sorting its installation directory.
+func ManagedEmployeeCLI(home, vendor string) (string, bool) {
+	target, ok := map[string]string{"codex": TargetCodexCLI, "claude": TargetClaudeCLI}[vendor]
+	if !ok {
+		return "", false
+	}
+	d := NewWindowsDiscoverer(home)
+	c, ok := d.resolveCandidate(target, filepath.Join(d.HomeDir, ".local", "bin", vendor+".cmd"))
+	return c.RealPath, ok && c.Source == SourceOfficial && strings.EqualFold(filepath.Ext(c.RealPath), ".exe")
+}
+
 func (d *WindowsDiscoverer) classifySource(targetID, realPath string) InstallSource {
 	real := strings.ToLower(filepath.Clean(realPath))
 	// npm global install: the shim lives in %APPDATA%\npm, or the resolved

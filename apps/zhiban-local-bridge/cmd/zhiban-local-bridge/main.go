@@ -93,6 +93,14 @@ func main() {
 		_, _ = fmt.Fprintln(os.Stderr, "bridge initialization failed")
 		os.Exit(1)
 	}
+	if len(arguments) == 2 && arguments[0] == "resolve-employee-cli" {
+		path, ok := detect.ManagedEmployeeCLI(homeDir, arguments[1])
+		if !ok {
+			os.Exit(1)
+		}
+		fmt.Println(path)
+		return
+	}
 	detector, err := detect.NewSystemDetector(homeDir)
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "bridge initialization failed")

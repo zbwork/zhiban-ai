@@ -78,6 +78,9 @@ class CommunityRuntime {
             if (Platform.environment[key] != null)
               key: Platform.environment[key]!,
           'LANG': 'en_US.UTF-8',
+          if (Platform.isWindows)
+            'READYAGENT_LOCAL_BRIDGE':
+                '${File(Platform.resolvedExecutable).parent.path}/zhiban-local-bridge.exe',
         });
   }
 

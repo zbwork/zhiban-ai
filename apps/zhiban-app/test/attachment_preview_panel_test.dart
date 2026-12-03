@@ -8,10 +8,18 @@ import 'package:zhiban_client/pages/chat/widgets/attachment_preview_dialog.dart'
 import 'package:nexwork/pages/chat/widgets/file_preview/attachment_preview_host.dart';
 import 'package:zhiban_client/pages/chat/widgets/file_preview/attachment_preview_loader.dart';
 import 'package:zhiban_client/pages/chat/widgets/file_preview/attachment_preview_target.dart';
+import 'package:zhiban_client/pages/chat/widgets/file_preview/preview_webview_environment.dart';
 
 class _LoopbackHttpOverrides extends HttpOverrides {}
 
 void main() {
+  test('Windows preview opens the viewer packaged by the client library', () {
+    final viewer = Uri.parse(PreviewWebViewEnvironment.viewerFileUrl!);
+    expect(viewer.scheme, 'file');
+    expect(viewer.path, endsWith(
+        '/data/flutter_assets/packages/zhiban_client/assets/file_preview/viewer.html'));
+  }, skip: !Platform.isWindows);
+
   test(
       'archived local file falls back to authenticated cloud preview when helper is offline',
       () => HttpOverrides.runWithHttpOverrides(() async {

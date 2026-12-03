@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:zhiban_client/config/client_assets.dart';
 
 /// Win32's default WebView2 cache sits beside the executable, which is not
 /// writable after installation in Program Files. All preview panels share this
@@ -9,7 +10,7 @@ class PreviewWebViewEnvironment {
   static const viewerAsset = 'assets/file_preview/viewer.html';
   static String? get viewerFileUrl => Platform.isWindows
       ? File('${File(Platform.resolvedExecutable).parent.path}'
-              '${Platform.pathSeparator}data/flutter_assets/$viewerAsset')
+              '${Platform.pathSeparator}data/flutter_assets/${ClientAssets.path(viewerAsset)}')
           .uri
           .toString()
       : null;

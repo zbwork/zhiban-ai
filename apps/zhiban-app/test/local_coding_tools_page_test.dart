@@ -25,6 +25,37 @@ import 'package:zhiban_client/pages/model_service/providers/model_service_provid
 import 'local_coding_api_settings_test.dart' show FakeFactory, FakeSession;
 
 void main() {
+  testWidgets('Claude 官方账号缺少宿主时只修复运行组件', (tester) async {
+    var hostMissing = true;
+    final service = _FakeOperations(inspect: () async => _snapshot(
+      authorized: false, registrationAvailable: false,
+      supportedMethods: const {'install.execute', 'operation.get'}, missingClaudeHost: hostMissing,
+    ));
+    service.startInstallResponse = _operation(
+      target: LocalCodingTarget.claudeDesktop,
+      kind: LocalCodingOperationKind.install,
+      state: LocalCodingOperationState.running, stage: 'downloading',
+    );
+    service.pollResponse = _operation(
+      target: LocalCodingTarget.claudeDesktop,
+      kind: LocalCodingOperationKind.install,
+      state: LocalCodingOperationState.succeeded, stage: 'detecting',
+    );
+    await _pumpPage(tester, service);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('修复组件'));
+    await tester.pump();
+    await tester.pump();
+    hostMissing = false;
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.text('修复组件'), findsNothing);
+    expect(service.installedComponents, ['claude_desktop:claude_code_host']);
+    expect(service.registerCalls, 0);
+    expect(service.switchedTargets, isEmpty);
+    expect(service.verifiedTargets, isEmpty);
+    expect(find.text('写入 ReadyAgent 配置'), findsNothing);
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('统一工具列表在桌面和窄窗口保留入口且无溢出', (tester) async {
     final service = _FakeOperations(inspect: () async => _snapshot(authorized: false));
@@ -2276,6 +2307,7 @@ Future<void> _pumpPage(
 LocalCodingToolsSnapshot _snapshot({
   required bool authorized,
   bool registrationAvailable = true,
+  bool missingClaudeHost = false,
   WorkBuddyStatus? workBuddy,
   LocalCodingTarget? policyConflictTarget,
   LocalCodingToolUiState toolUiState =
@@ -2338,6 +2370,10 @@ LocalCodingToolsSnapshot _snapshot({
           target: target,
           generation: 1,
           uiState: target.isDesktop ? desktopUiState : toolUiState,
+          components: target == LocalCodingTarget.claudeDesktop && missingClaudeHost
+              ? const [LocalCodingComponent(id: LocalCodingComponent.claudeCodeHost,
+                  state: LocalCodingComponentState.missing)]
+              : const [],
           installedVersion: (target.isDesktop ? desktopUiState : toolUiState) ==
                   LocalCodingToolUiState.notInstalled
               ? ''

@@ -340,6 +340,12 @@ class _RowView {
   bool get needsRepair =>
       state == _RowState.needsAttention || state == _RowState.componentMissing;
 
+  bool get repairHostOnly =>
+      target == LocalCodingTarget.claudeDesktop &&
+      state == _RowState.componentMissing &&
+      config.currentService == LocalCodingCurrentService.official &&
+      !config.pathUnsafe;
+
   /// 卡级「恢复官方配置」可作用的形态:配置仍指向知办的,需要处理的也算
   /// (2026-09-18)。知办线路出问题时用户最想退回官方;只恢复状态正常的形态,
   /// Claude 命令行(配置与桌面端分开)会一直指向知办,只装了一个形态时连入口都没有。
@@ -1351,6 +1357,14 @@ class _CardBodyState extends ConsumerState<_CardBody> {
       case _RowState.needsAttention:
       case _RowState.componentMissing:
         if (_recheckOnly) return recheck;
+        if (_attentionRows.length == 1 && _attentionRows.first.repairHostOnly) {
+          return (
+            label: '修复组件',
+            icon: CupertinoIcons.wrench_fill,
+            onPressed: snapshot.canInstall ? () => _repairHost(context) : null,
+            key: null,
+          );
+        }
         return (
           label: '修复配置',
           icon: CupertinoIcons.wrench_fill,
@@ -1613,6 +1627,15 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     await _connect(context, rows, confirm: confirm);
   }
 
+  Future<void> _repairHost(BuildContext context) async {
+    final run = ref.read(localCodingToolsProvider.notifier)
+        .installComponent(LocalCodingTarget.claudeDesktop);
+    final dialog = _showBatchDialog(context, vendor);
+    final error = await run;
+    if (error != null && context.mounted) BotToast.showText(text: _userMessage(error));
+    await dialog;
+  }
+
   /// v1.7 §2.2 · 「查看原因」把 detect / config 里的 LCT 错误码翻译成中文。
   /// 企业策略冲突(§7.3)取自 config.policy_conflict + LCT-*-CONFIG-POLICY_CONFLICT。
   Future<void> _showUnsupportedReason(
@@ -1792,7 +1815,8 @@ String? _rowHint(_RowView row) {
       return '$name 安装已损坏，点「修复配置」按锁定版本重新安装';
     case _RowState.componentMissing:
       final version = row.tool.hostComponent?.version ?? '';
-      return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「修复配置」即可下载安装。';
+      final action = row.repairHostOnly ? '修复组件' : '修复配置';
+      return '$name 还缺少 Claude Code 运行组件${version.isEmpty ? '' : '（$version）'}，点「$action」即可下载安装。';
     case _RowState.unsupported:
       if (row.tool.resultUnreadable) {
         return '$name 检测异常：ReadyAgent 没能读懂这一项的检测结果，点击「查看原因」了解详情；不影响你在终端或应用里照常使用。';

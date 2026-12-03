@@ -3,7 +3,24 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
-import { EmployeeCliEngine } from '../dist/desktop/employee-cli.js';
+import { EmployeeCliEngine, employeeCliModels, launcher } from '../dist/desktop/employee-cli.js';
+import { homedir } from 'node:os';
+import { win32 } from 'node:path';
+
+// Opt in after installing both CLIs in an isolated profile using the Bridge.
+// An unrelated global installation must never make this acceptance test pass.
+test('one-click Windows engines load real model menus', {
+  skip: process.platform !== 'win32' || process.env.READYAGENT_TEST_MANAGED_CLI !== '1',
+}, async () => {
+  for (const vendor of ['codex', 'claude']) {
+    const shim = join(homedir(), '.local', 'bin', vendor + '.cmd');
+    const reference = /^rem target=(.+)$/m.exec(await readFile(shim, 'ascii'))?.[1];
+    assert.ok(reference);
+    assert.deepEqual(await launcher(vendor), [win32.resolve(win32.dirname(shim), reference.trimEnd())]);
+    const {models} = await employeeCliModels(vendor);
+    assert.ok(Object.keys(models).length > 0, vendor);
+  }
+});
 
 test(
   'each employee resumes its one binding after restart and never resumes another employee',

@@ -18,9 +18,12 @@ dependencies:
   flutter_svg: "^2.2.3"
   go_router: 17.2.0
   path_provider_windows: ^2.3.0
+  path_provider_platform_interface: ^2.1.2
   package_info_plus: "^9.0.1"
   qr_flutter: "^4.1.0"
   shared_preferences: 2.5.5
+  shared_preferences_windows: ^2.4.1
+  shared_preferences_platform_interface: ^2.4.2
   url_launcher: "^6.3.2"
   visibility_detector: "^0.4.0+2"
   xml: "^6.6.1"
