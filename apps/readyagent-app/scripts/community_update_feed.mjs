@@ -28,7 +28,7 @@ try {
   } else {
     const plist = join(app, 'macos/Runner/Info.plist');
     const rawPublic = execFileSync('plutil', ['-extract', 'SUPublicEDKey', 'raw', '-o', '-', plist], {encoding:'utf8'}).trim();
-    signature = execFileSync(join(app, 'macos/Pods/Sparkle/bin/sign_update'), ['-p', ...(keyFile ? ['--ed-key-file', keyFile] : []), artifact], {encoding:'utf8'}).trim();
+    signature = execFileSync(join(app, 'macos/Pods/Sparkle/bin/sign_update'), ['-p', ...(keyFile ? ['--ed-key-file', keyFile] : ['--account', 'ReadyAgentCommunity']), artifact], {encoding:'utf8'}).trim();
     // Verify the Keychain identity against the public key embedded in the client.
     const publicKey = createPublicKey({ key: Buffer.concat([
       Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(rawPublic, 'base64'),

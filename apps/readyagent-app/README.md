@@ -229,18 +229,18 @@ node scripts/community_update_feed.mjs .\ReadyAgent_1.0.6_windows_x64.exe C:\sig
 
 ### EdDSA 签名密钥迁移（新 Mac 首次配置）
 
-Sparkle 的 EdDSA 私钥存在 macOS Keychain 的「通用密码」项中，用 Sparkle 自带工具迁移：
+社区版从 1.0.6 起使用钥匙串账户 `ReadyAgentCommunity` 的 Sparkle Ed25519 私钥。发布脚本自动选择该账户。更换打包机时，使用 Sparkle 自带工具安全迁移同一把私钥：
 
 ```bash
 # === 在已有签名机上导出 ===
-./macos/Pods/Sparkle/bin/generate_keys -x sparkle-private-key.txt
+./macos/Pods/Sparkle/bin/generate_keys --account ReadyAgentCommunity -x sparkle-private-key.txt
 # 通过 AirDrop / U盘 传输到新 Mac
 
 # === 在新 Mac 上导入 ===
-./macos/Pods/Sparkle/bin/generate_keys -f sparkle-private-key.txt
+./macos/Pods/Sparkle/bin/generate_keys --account ReadyAgentCommunity -f sparkle-private-key.txt
 
 # 验证：能输出签名即成功
-./macos/Pods/Sparkle/bin/sign_update 任意文件.dmg
+./macos/Pods/Sparkle/bin/sign_update --account ReadyAgentCommunity 任意文件.dmg
 
 # 传输完成后立即删除私钥文件
 rm sparkle-private-key.txt
@@ -279,7 +279,7 @@ create-dmg \
   "ReadyAgent.app/"
 
 # 5. 生成 EdDSA 签名（用于 Sparkle 自动更新验签）
-./macos/Pods/Sparkle/bin/sign_update ReadyAgent_release_1.0.0_10012_macos.dmg
+./macos/Pods/Sparkle/bin/sign_update --account ReadyAgentCommunity ReadyAgent_release_1.0.0_10012_macos.dmg
 # 输出: sparkle:edSignature="xxxx" length="12345678"
 
 # 6. 在 Admin 后台「客户端版本」创建版本记录
