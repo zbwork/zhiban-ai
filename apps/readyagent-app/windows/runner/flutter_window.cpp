@@ -45,7 +45,7 @@ bool FlutterWindow::OnCreate() {
 #endif
 #ifdef HAVE_WINSPARKLE
   // F18 Update: register com.lightarrives.readyagent/update (WinSparkle available only).
-  WinSparkleBridgeRegister(flutter_controller_->engine());
+  WinSparkleBridgeRegister(flutter_controller_->engine(), GetHandle());
 #endif
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 

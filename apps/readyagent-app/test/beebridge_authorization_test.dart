@@ -134,12 +134,26 @@ void main() {
   test('the auth webview accepts the issuer and the current loopback callback',
       () {
     final attempt = Attempt();
-    bool allowed(String url) =>
-        BeeBridgeAuthorizationBrowser.allowsNavigation(Uri.parse(url), attempt);
+    bool allowed(String url, {bool mainFrame = true}) =>
+        BeeBridgeAuthorizationBrowser.allowsNavigation(Uri.parse(url), attempt,
+            isSubframe: !mainFrame);
     expect(allowed('https://bee.example/oauth/consent'), isTrue);
     expect(allowed('${attempt.redirect}?code=fixture'), isTrue);
+    expect(allowed('${attempt.redirect}?code=fixture', mainFrame: false), isFalse);
+    for (final frame in [
+      'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/',
+      'about:blank',
+      'about:srcdoc',
+    ]) {
+      expect(allowed(frame, mainFrame: false), isTrue, reason: frame);
+      expect(allowed(frame), isFalse, reason: frame);
+    }
     for (final url in [
       'https://bee.example.other.test/',
+      'https://challenges.cloudflare.com.other.test/',
+      'https://challenges.cloudflare.com:8443/',
+      'http://challenges.cloudflare.com/',
+      'https://name@challenges.cloudflare.com/',
       'http://bee.example/',
       'http://127.0.0.1:1234/beebridge/callback',
       'http://127.0.0.1:54120/other',
@@ -148,6 +162,7 @@ void main() {
       'https://name@bee.example/'
     ]) {
       expect(allowed(url), isFalse);
+      expect(allowed(url, mainFrame: false), isFalse);
     }
   });
   test(

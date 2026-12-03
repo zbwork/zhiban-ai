@@ -38,6 +38,7 @@ import (
 const (
 	launcherShimHeader       = "@echo off"
 	launcherShimMarker       = "rem readyagent-local-bridge launcher v1"
+	legacyLauncherShimMarker = "rem zhiban-local-bridge launcher v1"
 	launcherShimTargetPrefix = "rem target="
 	launcherShimMaxBytes     = 4096
 )
@@ -117,7 +118,8 @@ func parseLauncherShim(shimPath string, content []byte) (string, bool) {
 	for i := range lines {
 		lines[i] = strings.TrimRight(lines[i], "\r")
 	}
-	if len(lines) < 3 || lines[0] != launcherShimHeader || lines[1] != launcherShimMarker {
+	if len(lines) < 3 || lines[0] != launcherShimHeader ||
+		(lines[1] != launcherShimMarker && lines[1] != legacyLauncherShimMarker) {
 		return "", false
 	}
 	for _, line := range lines[2:] {

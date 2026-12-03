@@ -51,7 +51,11 @@ class NewUserTasksNotifier extends AsyncNotifier<NewUserTasksState> {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(newUserTasksStorageKey) ?? [];
     final progress = NewUserTasksState(
-        evidence: {for (final id in taskEvidenceIds) id: saved.contains(id)},
+        evidence: {
+          for (final id in taskEvidenceIds)
+            if (!id.startsWith('install.') || saved.contains(id))
+              id: saved.contains(id),
+        },
         collapsed: saved.contains('collapsed'),
         dismissed: saved.contains('dismissed'));
     // Existing three-step users retain their progress and get the final launch step.

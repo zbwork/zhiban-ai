@@ -13,6 +13,11 @@ void main() {
         'https://api.beeaicloud.com/v1');
     expect(catalog.localToolBaseUrlFor(provider, AiEndpointType.anthropicMessages),
         'https://api.beeaicloud.com');
+    final legacy = provider.copyWith(baseUrl: 'https://api.airick.cn/v1/');
+    expect(catalog.localToolBaseUrlFor(legacy, AiEndpointType.anthropicMessages),
+        'https://api.airick.cn');
+    expect(catalog.localToolBaseUrlFor(legacy, AiEndpointType.openaiCompatible),
+        legacy.baseUrl);
     expect(catalog.localToolBaseUrlFor(provider.copyWith(baseUrl: 'https://other.example/v1'),
         AiEndpointType.anthropicMessages), isNull);
     expect(catalog.localToolBaseUrlFor(const AiProviderConfig(id: 'custom', name: 'custom',

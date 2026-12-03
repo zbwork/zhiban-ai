@@ -7,7 +7,7 @@
 
 // WinSparkle SDK 未配置：no-op。flutter_window.cpp 的调用点也在 HAVE_WINSPARKLE 下，
 // 正常构建不会走到这里；保留以防本文件被单独编译。
-void WinSparkleBridgeRegister(flutter::FlutterEngine* /*engine*/) {}
+void WinSparkleBridgeRegister(flutter::FlutterEngine* /*engine*/, HWND /*main_window*/) {}
 void WinSparkleBridgeCleanup() {}
 
 #else
@@ -43,7 +43,7 @@ std::atomic<bool> g_update_in_progress{false};
 std::string g_appcast_url = kDefaultAppcastUrl;
 std::shared_ptr<flutter::MethodChannel<EncodableValue>> g_channel;
 std::atomic<HWND> g_event_window{nullptr};
-constexpr UINT kShutdownEvent = WM_APP + 19;
+std::atomic<HWND> g_main_window{nullptr};
 constexpr UINT kUpdateEvent = WM_APP + 18;
 constexpr wchar_t kEventWindowClass[] = L"ReadyAgentUpdateEvents";
 
@@ -60,10 +60,6 @@ void Emit(UpdateEvent event) {
 
 LRESULT CALLBACK UpdateWindowProc(HWND window, UINT message, WPARAM value,
                                  LPARAM param) {
-  if (message == kShutdownEvent) {
-    PostQuitMessage(0);
-    return 0;
-  }
   if (message == kUpdateEvent && g_channel) {
     const char* events[] = {"cancelled", "failed", "notFound", "installerLaunched"};
     if (value < 4) {
@@ -94,8 +90,8 @@ void __cdecl OnUpdateError() {
 }
 void __cdecl OnUpdateDismissed() { Emit(UpdateEvent::cancelled); }
 void __cdecl OnShutdownRequested() {
-  if (const HWND window = g_event_window.load()) {
-    PostMessageW(window, kShutdownEvent, 0, 0);
+  if (const HWND window = g_main_window.load()) {
+    PostMessageW(window, WM_CLOSE, 0, 0);
   }
 }
 int __cdecl OnRunInstaller(const wchar_t*) {
@@ -161,7 +157,7 @@ std::string ReadFeedUrlArg(const EncodableValue* args) {
 
 }  // namespace
 
-void WinSparkleBridgeRegister(flutter::FlutterEngine* engine) {
+void WinSparkleBridgeRegister(flutter::FlutterEngine* engine, HWND main_window) {
   // 进程级单例：通道保活在静态变量里，注册一次。
   if (g_channel) {
     return;
@@ -175,6 +171,7 @@ void WinSparkleBridgeRegister(flutter::FlutterEngine* engine) {
     return;
   }
 
+  g_main_window = main_window;
   WNDCLASSW window_class = {};
   window_class.lpfnWndProc = UpdateWindowProc;
   window_class.hInstance = GetModuleHandleW(nullptr);
@@ -238,6 +235,7 @@ void WinSparkleBridgeRegister(flutter::FlutterEngine* engine) {
 }
 
 void WinSparkleBridgeCleanup() {
+  g_main_window = nullptr;
   if (g_initialized) {
     win_sparkle_cleanup();
     g_initialized = false;

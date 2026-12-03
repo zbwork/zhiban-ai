@@ -312,7 +312,7 @@ flutter build windows --release
 
 # 2. 准备 Microsoft 签名的 WebView2 Evergreen 在线安装引导程序（PowerShell）
 pwsh -File scripts/prepare_webview2_windows.ps1
-# 安装器检测系统级 WebView2 Runtime。缺少时，引导程序从微软下载并安装对应架构的 Runtime。
+# 安装和升级时检查系统级 WebView2。首次安装由微软 Evergreen 引导程序处理；已有版本低于随本版验证的版本时，安装器从微软下载 x64 更新包，校验 SHA-256 后静默升级。
 
 # 3. 打安装包（在 windows/packaging/ 目录下）
 iscc /DMyAppVersion=1.0.0 installer.iss

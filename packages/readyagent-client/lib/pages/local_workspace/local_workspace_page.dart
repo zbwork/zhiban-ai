@@ -136,7 +136,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
   final _composers = <String, RichPromptController>{};
   final _draftSkills = <String, String>{};
   final _openSkillPanels = <String>{};
-  final _preparingSkills = <String>{};
+  final _preparingSkills = <String, String>{};
   final _attachments = <String, LocalAttachment>{};
   final _reading = <String>{};
   RichPromptController _composer(String id) =>
@@ -216,7 +216,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
     _pruneAttachments();
     final id = e['id'] as String;
     final composer = _composer(id);
-    if (c.busy(id) || _reading.contains(id) || _preparingSkills.contains(id)) {
+    if (c.busy(id) || _reading.contains(id) || _preparingSkills.containsKey(id)) {
       return false;
     }
     final selected = composer.attachments
@@ -787,11 +787,11 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                 .firstOrNull;
     if (employee == null) return;
     final id = employee['id'] as String;
+    if (_preparingSkills.containsKey(id) || c.busy(id)) return;
+    setState(() => _selected = id);
+    context.go(RoutePaths.chat);
     try {
-      final selected = await _useSkill(c, id, skill, SkillExampleAction.select);
-      if (!selected || !mounted) return;
-      setState(() => _selected = id);
-      context.go(RoutePaths.chat);
+      await _useSkill(c, id, skill, SkillExampleAction.select);
     } catch (e) {
       BotToast.showText(text: e is StateError ? e.message.toString() : '准备技能失败，请重试');
     }
@@ -816,10 +816,13 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
     LocalRow skill,
     SkillExampleAction action,
   ) async {
-    if (_preparingSkills.contains(id) || c.busy(id)) return false;
-    setState(() => _preparingSkills.add(id));
+    if (_preparingSkills.containsKey(id) || c.busy(id)) return false;
+    final needsInstall = skill['executable'] != 1;
+    setState(() => _preparingSkills[id] = skill['name'] as String);
     try {
-      await c.installSkill(skill['id'] as String);
+      // Selecting a draft needs only the installed record. The runtime verifies
+      // the exact bytes it will use when it creates the execution snapshot.
+      if (needsInstall) await c.installSkill(skill['id'] as String);
       if (!mounted || !c.employees.any((e) => e['id'] == id)) return false;
       final composer = _composer(id);
       if (action == SkillExampleAction.replace &&
@@ -868,6 +871,14 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
   }
 
   Widget? _taskSkillSelection(LocalWorkspaceController c, String id) {
+    final preparing = _preparingSkills[id];
+    if (preparing != null) {
+      return Row(children: [
+        const Icon(CupertinoIcons.hourglass, size: 14),
+        const SizedBox(width: 6),
+        Flexible(child: Text('正在准备 $preparing', overflow: TextOverflow.ellipsis)),
+      ]);
+    }
     final skill =
         c.skills.where((s) => s['id'] == _draftSkills[id]).firstOrNull;
     if (skill == null) return null;
@@ -1206,7 +1217,7 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                                 controller: _composer(id),
                                 sendReady: !c.busy(id) &&
                                     !_reading.contains(id) &&
-                                    !_preparingSkills.contains(id),
+                                    !_preparingSkills.containsKey(id),
                                 sendGuard: () => _sendLocal(c, e),
                                 onOpenAttachment: (file) =>
                                     previewChatAttachment(

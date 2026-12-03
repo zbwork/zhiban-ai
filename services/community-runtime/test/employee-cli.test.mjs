@@ -132,6 +132,11 @@ test('bridge-installed Windows CLIs resolve to their retained executables', () =
     String.raw`C:\Users\员工 A\.codex\packages\standalone\0.154.0\bin\codex.exe`);
   assert.equal(managedWindowsExecutable(bin, 'claude', shim(claude)),
     String.raw`C:\Users\员工 A\.local\share\claude\versions\2.1.30.exe`);
+  for (const [vendor, ref] of [['codex', codex], ['claude', claude]]) {
+    const legacy = shim(ref).replace('readyagent-local-bridge', 'zhiban-local-bridge');
+    assert.equal(managedWindowsExecutable(bin, vendor, legacy), managedWindowsExecutable(bin, vendor, shim(ref)));
+    assert.equal(managedWindowsExecutable(bin, vendor, legacy + 'extra command'), undefined);
+  }
   assert.equal(managedWindowsExecutable(bin, 'claude', shim(codex)), undefined);
   assert.equal(managedWindowsExecutable(bin, 'codex', shim(codex.replace('0.154.0', '..'))), undefined);
   assert.equal(managedWindowsExecutable(bin, 'claude', shim(claude) + 'extra command'), undefined);

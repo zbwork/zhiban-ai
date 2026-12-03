@@ -24,9 +24,12 @@ class ModelCatalog {
     if (endpointTypeFor(provider) == protocol) return provider.baseUrl;
     if (protocol != AiEndpointType.anthropicMessages) return null;
     final entry = providers.where((p) => p.id == provider.catalogId).firstOrNull;
-    if (entry?.anthropicBasePath == null ||
-        provider.baseUrl.replaceFirst(RegExp(r'/+$'), '') !=
-            entry!.baseUrl.replaceFirst(RegExp(r'/+$'), '')) {
+    if (entry == null || entry.anthropicBasePath == null) return null;
+    final base = provider.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    // Older BeeBridge profiles keep their original origin and its paired key.
+    final legacyBeeBridge =
+        entry.id == 'beebridge' && base == 'https://api.airick.cn/v1';
+    if (!legacyBeeBridge && base != entry.baseUrl.replaceFirst(RegExp(r'/+$'), '')) {
       return null;
     }
     return Uri.parse(provider.baseUrl)

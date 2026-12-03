@@ -181,5 +181,17 @@ void main() {
       expect(await File('$runtimeDir/demo/${entry.key}').readAsBytes(),
           entry.value);
     }
+    final meta = (await store.installedSkill('real'))!;
+    await File("${meta['root']}/SKILL.md").writeAsString('changed');
+    var repairs = 0;
+    final repaired = await installer.prepareForRun('employee', 'retry', ['real'],
+        repair: (id) async {
+      repairs++;
+      await installer.install(id,
+          {'skill_uuid': 'real', 'code': 'demo', 'latest_version': '1.0.0'});
+    });
+    expect(repairs, 1);
+    expect(await File('$repaired/demo/SKILL.md').readAsString(), parsed['prompt']);
+
   });
 }

@@ -243,7 +243,7 @@ void main() {
 
   testWidgets('首次进入工具页即开始实际安装引导，完成后可进入模型服务', (tester) async {
     final setup = await mount(tester, firstLaunch: true);
-    expect(find.text('先安装 Codex，再安装 Claude'), findsOneWidget);
+    expect(find.text('检查桌面端安装状态'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '下一步')).onPressed, isNull);
     final progress = setup.container.read(newUserTasksProvider.notifier);
     await progress.record('install.codex', true);
@@ -425,7 +425,13 @@ void main() {
     await tester.pumpAndSettle();
     await openGuide(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('待安装'), findsNWidgets(2));
+    expect(find.text('待检测'), findsNWidgets(2));
+    final progress = setup.container.read(newUserTasksProvider.notifier);
+    await progress.record('install.codex', true);
+    await progress.record('install.claude', false);
+    await tester.pumpAndSettle();
+    expect(find.text('已安装'), findsOneWidget);
+    expect(find.text('待安装'), findsOneWidget);
     await tester.tap(find.text('安装 Claude'));
     await tester.pumpAndSettle();
     expect(claudeClicks, 1);

@@ -703,7 +703,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                     ? '安装开发工具'
                     : step == 3 ? '打开桌面端' : '应用模型服务')
             : step == 0
-                ? '先安装 Codex，再安装 Claude'
+                ? '检查桌面端安装状态'
                 : step == 1
                     ? (_manual ? '配置 API Key' : '使用蜂桥账号登录')
                     : step == 3 ? '打开桌面端' : '选择蜂桥模型服务';
@@ -717,7 +717,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
         : menu
             ? '点击左侧「${step == 1 ? '模型服务' : '本地开发工具'}」，继续配置。'
             : step == 0
-                ? '点击安装后自动检测系统要求，已安装的软件会自动识别。'
+                ? '会自动识别已安装的桌面端。提示待安装时，可点击对应工具的安装按钮。'
                 : step == 1
                     ? _manual
                         ? '填写请求地址和 API Key，并添加可用模型。'
@@ -762,10 +762,7 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
                           padding: const EdgeInsets.only(bottom: 7),
                           child: _checkRow(
                               tool,
-                              step,
-                              progress.evidence[
-                                      '${step == 0 ? 'install' : 'apply'}.${tool.toLowerCase()}'] ==
-                                  true)),
+                              progress.evidence['install.${tool.toLowerCase()}'])),
                   ],
                   if (!_replaying && step == 1 && !complete && !menu)
                     TextButton(
@@ -819,31 +816,32 @@ class _NewUserTasksLayerState extends ConsumerState<NewUserTasksLayer> {
         .toColor();
   }
 
-  Widget _checkRow(String tool, int step, bool done) => Row(children: [
-        Icon(
-            done ? CupertinoIcons.checkmark_square_fill : CupertinoIcons.square,
-            size: 16,
-            color: done ? _green : _muted),
-        const SizedBox(width: 8),
-        Text(step == 0 ? tool : '$tool ${done ? '已完成' : '待切换'}',
-            style: TextStyle(fontSize: 13, color: done ? _green : null)),
-        if (step == 0) ...[
-          const SizedBox(width: 8),
-          Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                  color: done
-                      ? _green.withValues(alpha: .1)
-                      : _installationStatusColor(background: true),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Text(done ? '已安装' : '待安装',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: done
-                          ? _green
-                          : _installationStatusColor(background: false)))),
-        ],
-      ]);
+  Widget _checkRow(String tool, bool? installed) {
+    final done = installed == true;
+    final label = switch (installed) {
+      true => '已安装',
+      false => '待安装',
+      null => '待检测',
+    };
+    return Row(children: [
+      Icon(done ? CupertinoIcons.checkmark_square_fill : CupertinoIcons.square,
+          size: 16, color: done ? _green : _muted),
+      const SizedBox(width: 8),
+      Text(tool, style: TextStyle(fontSize: 13, color: done ? _green : null)),
+      const SizedBox(width: 8),
+      Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+              color: done
+                  ? _green.withValues(alpha: .1)
+                  : _installationStatusColor(background: true),
+              borderRadius: BorderRadius.circular(12)),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: done ? _green : _installationStatusColor(background: false)))),
+    ]);
+  }
 }
 
 class _SpotlightClipper extends CustomClipper<Path> {

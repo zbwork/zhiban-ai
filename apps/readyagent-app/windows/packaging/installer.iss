@@ -116,7 +116,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 ; 更新器退出旧客户端后，在原用户的会话中启动新版。
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsUpdaterInstall
+; Launch from the interactive desktop after a silent updater installation.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Flags: nowait runasoriginaluser; Check: IsUpdaterInstall
 
 [Code]
 function IsUpdaterInstall: Boolean;
@@ -145,33 +146,59 @@ begin
     RaiseException('设置本地运行组件读取权限失败（' + IntToStr(ExitCode) + '），安装无法完成。');
 end;
 
-function HasWebView2: Boolean;
+const
+  { Keep the tested runtime version, immutable Microsoft URL and SHA-256 together. }
+  WebView2UpgradeUrl = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/58f85fae-b5f5-4443-9b8d-6d4cf627d6f6/MicrosoftEdgeWebView2RuntimeInstallerX64.exe';
+  WebView2UpgradeHash = '45769D66809A9652050F8A91AB5329881B65CC4123FE7C733841DEEFBEF91BF6';
+  WebView2UpgradeFile = 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe';
+
+function MachineWebView2Version: Int64;
 var
   Version: String;
-  ClientKey: String;
 begin
-  ClientKey := 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  { This is a machine-wide installer. HKCU could belong to the administrator
-    who approved elevation, rather than the user who will run the app. }
-  Result := RegQueryStringValue(HKLM32, ClientKey, 'pv', Version) and
-    (Version <> '') and (Version <> '0.0.0.0');
+  { HKCU could belong to a different account after elevation. }
+  Result := 0;
+  if RegQueryStringValue(HKLM32,
+      'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+      'pv', Version) then
+    if not StrToVersion(Version, Result) then Result := 0;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
+  Installed, Tested: Int64;
+  Installer: String;
   ExitCode: Integer;
 begin
   Result := '';
-  if HasWebView2 then Exit;
-  ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
-  if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'),
-      '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    Result := '无法启动 Microsoft Edge WebView2 安装程序，请重试。'
-  else if (ExitCode <> 0) and (ExitCode <> 3010) then
-    Result := 'Microsoft Edge WebView2 安装失败（' + IntToStr(ExitCode) + '），请检查网络或先安装 WebView2 Runtime 后重试。'
-  else begin
-    NeedsRestart := ExitCode = 3010;
-    if not HasWebView2 then
-      Result := '未检测到 Microsoft Edge WebView2 Runtime，安装已中止，请重试。';
+  Installed := MachineWebView2Version;
+  Tested := PackVersionComponents(158, 0, 4370, 45);
+  if ComparePackedVersion(Installed, Tested) >= 0 then Exit;
+  if Installed = 0 then begin
+    Installer := 'MicrosoftEdgeWebview2Setup.exe';
+    ExtractTemporaryFile(Installer);
+  end else begin
+    Installer := WebView2UpgradeFile;
+    WizardForm.PreparingLabel.Caption := '正在从 Microsoft 下载 WebView2 运行组件更新…';
+    try
+      DownloadTemporaryFile(WebView2UpgradeUrl, Installer, WebView2UpgradeHash, nil);
+    except
+      Result := '无法下载或校验 WebView2 更新，请检查网络后重试。' + #13#10 + GetExceptionMessage;
+      Exit;
+    end;
   end;
+  if not Exec(ExpandConstant('{tmp}\') + Installer, '/silent /install',
+      '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then begin
+    Result := '无法启动 Microsoft WebView2 安装程序，请重试。';
+    Exit;
+  end;
+  if ExitCode = 3010 then begin
+    NeedsRestart := True;
+    Result := 'WebView2 更新需要重启 Windows 后继续安装。';
+    Exit;
+  end;
+  { A concurrent Evergreen update can also have supplied the required version. }
+  if ComparePackedVersion(MachineWebView2Version, Tested) < 0 then
+    Result := 'WebView2 运行组件未更新完成（' + IntToStr(ExitCode) +
+              '），请检查网络或设备更新策略后重试安装。';
 end;

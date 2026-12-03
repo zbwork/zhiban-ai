@@ -124,7 +124,8 @@ export async function launcher(vendor: Vendor): Promise<string[]> {
 // version layouts installed by install.Manager. Never interpret batch code.
 export function managedWindowsExecutable(bin: string, vendor: Vendor, shim: string) {
   const [header, marker, target, command, exit, ...tail] = shim.split(/\r?\n/);
-  if (header !== '@echo off' || marker !== 'rem readyagent-local-bridge launcher v1' ||
+  if (header !== '@echo off' || (marker !== 'rem readyagent-local-bridge launcher v1' &&
+      marker !== 'rem zhiban-local-bridge launcher v1') ||
       !target?.startsWith('rem target=') || exit !== 'exit /b %ERRORLEVEL%' || tail.some(Boolean)) return;
   const ref = target.slice('rem target='.length);
   const layout = vendor === 'codex'

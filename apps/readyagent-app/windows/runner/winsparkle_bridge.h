@@ -9,11 +9,12 @@
 #ifndef RUNNER_WINSPARKLE_BRIDGE_H_
 #define RUNNER_WINSPARKLE_BRIDGE_H_
 
+#include <windows.h>
 #include <flutter/flutter_engine.h>
 
 // 在 FlutterWindow::OnCreate 内、RegisterPlugins 之后调用一次（平台线程）。
 // 注册 com.lightarrives.readyagent/update。仅 HAVE_WINSPARKLE 下有真实实现。
-void WinSparkleBridgeRegister(flutter::FlutterEngine* engine);
+void WinSparkleBridgeRegister(flutter::FlutterEngine* engine, HWND main_window);
 
 // 在 FlutterWindow::OnDestroy 调用：若已 init 则 win_sparkle_cleanup，避免退出期后台线程残留。
 void WinSparkleBridgeCleanup();

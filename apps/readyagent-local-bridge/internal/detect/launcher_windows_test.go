@@ -35,6 +35,10 @@ func TestLauncherShimRoundTrip(t *testing.T) {
 	if got, ok := parseLauncherShim(shim, content); !ok || got != target {
 		t.Fatalf("parseLauncherShim = %q, %v", got, ok)
 	}
+	legacy := strings.Replace(string(content), launcherShimMarker, "rem zhiban-local-bridge launcher v1", 1)
+	if got, ok := parseLauncherShim(shim, []byte(legacy)); !ok || got != target {
+		t.Fatalf("legacy launcher = %q, %v, want %q", got, ok, target)
+	}
 	// A target on another volume is written absolute and parsed back as is.
 	other := `D:\tools\claude.exe`
 	content, err = LauncherShim(shim, other)

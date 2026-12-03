@@ -28,7 +28,7 @@ class CommunitySkillInstaller {
     final installed = await store.installedSkill(id);
     if (installed != null) {
       try {
-        await verifiedFiles(installed);
+        await verify(installed);
         return;
       } on FileSystemException {
         // Recover missing files by downloading a fresh, verified package.
@@ -78,16 +78,20 @@ class CommunitySkillInstaller {
     }
   }
 
+  static Future<void> verify(Map<String, dynamic> metadata) =>
+      compute(_verifyOnly, metadata);
+
   static Future<Map<String, Uint8List>> verifiedFiles(
           Map<String, dynamic> metadata) =>
       compute(_verifiedSkillFiles, metadata);
 
   Future<String?> prepareForRun(
-      String employee, String run, Iterable<String> ids) async {
-    final packages = <Map<String, dynamic>>[];
+      String employee, String run, Iterable<String> ids,
+      {Future<void> Function(String id)? repair}) async {
+    final packages = <String, Map<String, dynamic>>{};
     for (final id in ids) {
       final installed = await store.installedSkill(id);
-      if (installed != null) packages.add(installed);
+      if (installed != null) packages[id] = installed;
     }
     if (packages.isEmpty) return null;
     final support = await getApplicationSupportDirectory();
@@ -95,10 +99,19 @@ class CommunitySkillInstaller {
         Directory('${support.path}/community-runtime/$employee/skills/$run');
     await target.create(recursive: true);
     try {
-      await compute(_prepareSkillFiles, <String, dynamic>{
-        'target': target.path,
-        'packages': packages,
-      });
+      for (final entry in packages.entries) {
+        Future<void> snapshot(Map<String, dynamic> metadata) =>
+            compute(_prepareSkillFiles, {'target': target.path, 'package': metadata});
+        try {
+          await snapshot(entry.value);
+        } on _InvalidSkillPackage {
+          if (repair == null) rethrow;
+          await repair(entry.key);
+          final restored = await store.installedSkill(entry.key);
+          if (restored == null) throw StateError('技能修复失败，请重新安装');
+          await snapshot(restored);
+        }
+      }
       return target.resolveSymbolicLinks();
     } catch (_) {
       await target.delete(recursive: true);
@@ -109,7 +122,12 @@ class CommunitySkillInstaller {
 
 // Filesystem work and hashing are intentionally kept off the UI isolate.
 // Validation is unchanged; only the execution strategy differs.
-Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
+void _verifyOnly(Map<String, dynamic> metadata) {
+  _verifiedSkillFiles(metadata, keepBytes: false);
+}
+
+Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata,
+    {bool keepBytes = true}) {
   final root = metadata['root'] as String;
   if (FileSystemEntity.typeSync(root, followLinks: false) !=
       FileSystemEntityType.directory) {
@@ -140,7 +158,7 @@ Map<String, Uint8List> _verifiedSkillFiles(Map<String, dynamic> metadata) {
     if (sha256.convert(bytes).toString() != entry.value) {
       throw StateError('技能文件已变化，请重新安装后使用');
     }
-    out[name] = bytes;
+    if (keepBytes) out[name] = bytes;
   }
   return out;
 }
@@ -154,16 +172,27 @@ String _nativeAbsolutePath(FileSystemEntity entity) => Platform.isWindows
 bool isDirectSkillFile(File file) =>
     file.resolveSymbolicLinksSync() == _nativeAbsolutePath(file);
 
+class _InvalidSkillPackage extends StateError {
+  _InvalidSkillPackage(Object cause) : super(cause.toString());
+}
+
 void _prepareSkillFiles(Map<String, dynamic> input) {
   final target = input['target'] as String;
-  for (final package in input['packages'] as List<Map<String, dynamic>>) {
-    final code = package['code'] as String;
-    _safeCode(code);
-    for (final entry in _verifiedSkillFiles(package).entries) {
-      final file = File('$target/$code/${entry.key}');
-      file.parent.createSync(recursive: true);
-      file.writeAsBytesSync(entry.value);
-    }
+  final package = input['package'] as Map<String, dynamic>;
+  final code = package['code'] as String;
+  _safeCode(code);
+  final Map<String, Uint8List> files;
+  try {
+    files = _verifiedSkillFiles(package);
+  } on FileSystemException catch (error) {
+    throw _InvalidSkillPackage(error);
+  } on StateError catch (error) {
+    throw _InvalidSkillPackage(error);
+  }
+  for (final entry in files.entries) {
+    final file = File('$target/$code/${entry.key}');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(entry.value);
   }
 }
 

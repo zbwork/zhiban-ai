@@ -481,13 +481,17 @@ class _VendorCard extends ConsumerWidget {
         ? _rowView(source, vendor.cliTarget, batch)
         : null;
     final cardState = _resolveCardState(rows);
-    if (source != null && !inspecting) {
+    if (source != null && (!inspecting || fresh != null)) {
       final tool = source.snapshot.tools[vendor.desktopTarget];
       if (tool != null && !tool.resultUnreadable && tool.uiState != LocalCodingToolUiState.busy) {
-        TaskGuideScope.report(context, 'install.${vendor.name}',
-          cli != null && cli.installed && !cli.needsRepair && cli.state != _RowState.unsupported &&
-          tool.uiState != LocalCodingToolUiState.notInstalled &&
-          (tool.uiState != LocalCodingToolUiState.unsupported || tool.installedVersion.isNotEmpty));
+        // The guide tracks the desktop installation. CLI repair and service
+        // readiness have their own status on the card.
+        if (tool.uiState == LocalCodingToolUiState.notInstalled) {
+          TaskGuideScope.report(context, 'install.${vendor.name}', false);
+        } else if (tool.uiState != LocalCodingToolUiState.unsupported ||
+            tool.installedVersion.isNotEmpty) {
+          TaskGuideScope.report(context, 'install.${vendor.name}', true);
+        }
       }
     }
     return TaskGuideTarget(id: 'tool.${vendor.name}.card', child: Container(
@@ -959,6 +963,9 @@ class _CardFacts {
         }
         return const _Fact('无法连接', _DotColor.error);
       case _RowState.unsupported:
+        if (_installedRows.any((row) => row.tool.errorCode.endsWith('-DETECT-UNTRUSTED_PATH'))) {
+          return const _Fact('安装路径未通过校验', _DotColor.warning);
+        }
         return _installedRows.every((r) => r.tool.resultUnreadable)
             ? const _Fact('未检测', _DotColor.muted)
             : const _Fact('不适用', _DotColor.muted);
@@ -1529,6 +1536,8 @@ class _CardBodyState extends ConsumerState<_CardBody> {
     final status = cli == null ? '未检测' : switch (cli.state) {
       _RowState.processing => '处理中',
       _RowState.notInstalled => '未安装',
+      _RowState.unsupported when cli.tool.errorCode.endsWith('-DETECT-UNTRUSTED_PATH') =>
+        '安装路径未通过校验',
       _RowState.unsupported => cli.tool.resultUnreadable ? '检测异常' : '暂不支持',
       _RowState.needsAttention => cli.tool.uiState == LocalCodingToolUiState.repairable
           ? '安装损坏' : _CardFacts(rows: [cli], cardState: cli.state).connection().value,

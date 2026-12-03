@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:readyagent_client/pages/task/models/task_models.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -56,6 +57,38 @@ void main() {
               const MethodChannel('plugins.flutter.io/path_provider'), null);
       await root.delete(recursive: true);
     });
+  });
+  test('message is durably visible while engine setup is pending', () async {
+    sqfliteFfiInit();
+    final store = await LocalWorkspaceStore.open(
+        factory: databaseFactoryFfi, path: inMemoryDatabasePath, skills: []);
+    final checking = Completer<void>();
+    final ready = Completer<void>();
+    final controller = LocalWorkspaceController(store, ensureTools: (_) {
+      checking.complete();
+      return ready.future;
+    });
+    await store.ensureBuiltinEmployee();
+    await controller.refresh();
+    final employee = controller.employees.single;
+    final id = employee['id'] as String;
+    var accepted = false;
+    final turn = controller.send(employee, '输入反馈测试',
+        onAccepted: () => accepted = true);
+    await checking.future.timeout(const Duration(seconds: 5));
+    expect(accepted, isTrue);
+    final rows = await store.messages(id);
+    expect(rows.map((m) => m['role']), ['user', 'assistant']);
+    expect(rows.first['content'], '输入反馈测试');
+    expect(rows.last['status'], 'pending');
+    expect(await controller.send(employee, '重复点击'), isNull);
+    ready.completeError(const LocalModelException('引擎检测失败'));
+    final reply = await turn;
+    expect(reply?['status'], 'failed');
+    expect(reply?['content'], '引擎检测失败');
+    expect(controller.busy(id), isFalse);
+    controller.dispose();
+    await store.db.close();
   });
   test('full access is the default and explicit permissions persist per employee',
       () async {

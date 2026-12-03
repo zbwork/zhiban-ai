@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:readyagent_client/pages/chat/widgets/chat_session_view.dart';
+import 'package:readyagent_client/pages/local_workspace/services/local_model_client.dart';
 import 'package:readyagent_client/pages/local_workspace/employee_engine_select.dart';
 import 'package:readyagent_client/pages/local_workspace/services/employee_model_catalog.dart';
 import 'package:readyagent_client/pages/skills/widgets/skill_example_sheet.dart';
@@ -82,6 +85,64 @@ void main() {
     c.dispose();
     await tester.runAsync(() => store.db.close());
   });
+  testWidgets('send shows the saved turn before the engine is ready',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1060, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = (await tester.runAsync(() => LocalWorkspaceStore.open(
+        factory: databaseFactoryFfi, path: inMemoryDatabasePath, skills: [])))!;
+    final started = Completer<void>();
+    final resume = Completer<void>();
+    final c = LocalWorkspaceController(store, ensureTools: (_) async {
+      started.complete();
+      await resume.future;
+      throw const LocalModelException('测试结束');
+    })..catalogAttempted = true;
+    await tester.runAsync(() async {
+      await store.ensureBuiltinEmployee();
+      await c.refresh();
+    });
+    final scope = ProviderContainer(
+        overrides: [localWorkspaceProvider.overrideWith((ref) async => c)]);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: scope, child: const LocalWorkspaceApp()));
+    await tester.pumpAndSettle();
+    final composer = tester.widget<PromptInput>(find.byType(PromptInput)).controller
+        as RichPromptController;
+    const text = '发送反馈验收';
+    composer.text = text;
+    await tester.pump();
+    final watch = Stopwatch()..start();
+    await tester.tap(find.byKey(const ValueKey('local-task-send-button')));
+    for (var i = 0; i < 50; i++) {
+      await tester.pump();
+      final messages = tester.widget<ChatSessionView>(find.byType(ChatSessionView)).state.messages;
+      if (messages.any((m) => m.content == text)) break;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
+    final session = tester.widget<ChatSessionView>(find.byType(ChatSessionView)).state;
+    expect(session.messages.any((m) => m.content == text), isTrue);
+    expect(session.isSending, isTrue);
+    expect(started.isCompleted, isTrue);
+    expect(composer.text, isEmpty);
+    debugPrint('发送点击至消息可见（Windows widget 测试，含测试驱动开销）: ${watch.elapsedMilliseconds} ms');
+    final done = Completer<void>();
+    final id = c.employees.single['id'] as String;
+    c.addListener(() {
+      if (!c.busy(id) && !done.isCompleted) done.complete();
+    });
+    resume.complete();
+    for (var i = 0; i < 100 && !done.isCompleted; i++) {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
+    expect(done.isCompleted, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    scope.dispose();
+    c.dispose();
+    await tester.runAsync(store.db.close);
+  });
+
   test('inserting and replacing a template keeps attachments and their order',
       () {
     final c = RichPromptController(text: '前半段');
@@ -321,8 +382,8 @@ void main() {
     final store = (await tester.runAsync(() => LocalWorkspaceStore.open(
         factory: databaseFactoryFfi,
         path: inMemoryDatabasePath,
-        skills: [sample])))!;
-    final c = LocalWorkspaceController(store)..catalogAttempted = true;
+        skills: [{...sample, 'executable': 0}])))!;
+    final c = _SlowSkillController(store)..catalogAttempted = true;
     await tester.runAsync(() async {
       await store.ensureBuiltinEmployee();
       await c.refresh();
@@ -338,10 +399,13 @@ void main() {
     await tester.pumpAndSettle();
     final card = tester.widget<SkillCard>(find.byType(SkillCard));
     expect(card.addLabel, '使用');
-    await tester.runAsync(() async {
-      card.onAdd!();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
+    card.onAdd!();
+    await tester.pump();
+    await tester.pump();
+    expect(router.routeInformationProvider.value.uri.path, '/chat');
+    expect(find.textContaining('正在准备'), findsOneWidget);
+    expect(find.byType(PromptInput), findsOneWidget);
+    c.ready.complete();
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(find.byType(SkillExampleSheet), findsNothing);
@@ -349,6 +413,10 @@ void main() {
     final draft = tester.widget<PromptInput>(find.byType(PromptInput)).controller
         as RichPromptController;
     expect(draft.textWithoutAttachmentTokens, isEmpty);
+    await tester.runAsync(() async {
+      await store.db.update('skills', {'executable': 1}, where: 'id = ?', whereArgs: ['skill']);
+      await c.refresh();
+    });
     draft.text = '保留已有草稿';
     router.go('/inspire');
     await tester.pumpAndSettle();
@@ -357,6 +425,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pumpAndSettle();
+    expect(c.installs, 1, reason: 'Selecting the installed skill must not scan it again');
     expect(draft.textWithoutAttachmentTokens, '保留已有草稿');
     expect(find.byType(SelectedSkillTag), findsOneWidget);
     expect(find.text('选择数字员工'), findsNothing);
@@ -530,4 +599,18 @@ class _AcceptingController extends LocalWorkspaceController {
     onAccepted?.call();
     return null;
   }
+}
+
+
+class _SlowSkillController extends LocalWorkspaceController {
+  _SlowSkillController(super.store);
+  final ready = Completer<void>();
+
+  @override
+  Future<void> installSkill(String id) {
+    installs++;
+    return ready.future;
+  }
+
+  int installs = 0;
 }

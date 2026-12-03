@@ -321,12 +321,29 @@ class LocalWorkspaceStore {
     });
   }
 
+  Future<({String user, String reply})> startTurn(String employee, String text,
+      {required String attachments, required List<Map<String, Object?>> blocks}) =>
+      db.transaction((txn) async {
+        final user = await _insertMessage(txn, employee, 'user', text,
+            attachments: attachments, blocks: blocks);
+        final reply = await _insertMessage(txn, employee, 'assistant', '', status: 'pending');
+        return (user: user, reply: reply);
+      });
+
   Future<String> addMessage(String employee, String role, String content,
+      {String status = 'complete',
+      String attachments = '[]',
+      List<Map<String, Object?>> blocks = const []}) =>
+      _insertMessage(db, employee, role, content,
+          status: status, attachments: attachments, blocks: blocks);
+
+  Future<String> _insertMessage(DatabaseExecutor executor, String employee,
+      String role, String content,
       {String status = 'complete',
       String attachments = '[]',
       List<Map<String, Object?>> blocks = const []}) async {
     final id = uuid.v4();
-    await db.insert('messages', {
+    await executor.insert('messages', {
       'id': id,
       'employee_id': employee,
       'role': role,

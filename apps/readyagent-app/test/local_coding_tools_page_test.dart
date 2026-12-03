@@ -848,6 +848,24 @@ void main() {
     });
   }
 
+  testWidgets('guide uses desktop detection independently of CLI readiness',
+      (tester) async {
+    final evidence = <String, bool>{};
+    final service = _FakeOperations(inspect: () async => _snapshot(
+      authorized: false,
+      toolErrorCode: 'LCT-CODEX_CLI-DETECT-UNTRUSTED_PATH',
+      targetStates: const {
+        LocalCodingTarget.codexCli: LocalCodingToolUiState.unsupported,
+        LocalCodingTarget.claudeCli: LocalCodingToolUiState.notInstalled,
+      },
+    ));
+    await _pumpPage(tester, service, onEvidence: (id, done) => evidence[id] = done);
+    await tester.pumpAndSettle();
+    expect(find.text('CLI 安装路径未通过校验'), findsOneWidget);
+    expect(evidence['install.codex'], isTrue);
+    expect(evidence['install.claude'], isTrue);
+  });
+
   testWidgets('inspection error provides a visible retry action',
       (tester) async {
     final service = _FakeOperations(
