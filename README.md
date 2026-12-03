@@ -8,17 +8,17 @@
 
 ReadyAgent 是一款桌面 AI 工作区，可以在「本地开发工具」安装和配置 Codex 与 Claude Code。你可以和内置数字员工「小知」聊天，把本地资料交给它整理，也可以选用演示技能制作 PPT，在对话里下载成品。启动后直接进入本地工作区。
 
-[下载最新版本](https://github.com/zbwork/zhiban-ai/releases/latest) · [安装与源码构建](docs/INSTALL.md) · [反馈问题](https://github.com/zbwork/zhiban-ai/issues)
+[下载最新版本](https://github.com/lightarrives/ReadyAgent/releases/latest) · [安装与源码构建](docs/INSTALL.md) · [反馈问题](https://github.com/lightarrives/ReadyAgent/issues)
 
 ## 从这里开始
 
 | 你的设备 | 安装包 |
 | --- | --- |
-| Apple Silicon Mac（M 系列） | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
-| Intel Mac | [下载 1.0.4 · DMG](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
-| Windows x64 | [下载 1.0.4 · EXE](https://github.com/zbwork/zhiban-ai/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_windows_x64.exe) |
+| Apple Silicon Mac（M 系列） | [下载 1.0.4 · DMG](https://github.com/lightarrives/ReadyAgent/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_arm64.dmg) |
+| Intel Mac | [下载 1.0.4 · DMG](https://github.com/lightarrives/ReadyAgent/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_macos_x64.dmg) |
+| Windows x64 | [下载 1.0.4 · EXE](https://github.com/lightarrives/ReadyAgent/releases/download/v1.0.4/ZhiBanAI_Community_1.0.4_windows_x64.exe) |
 
-1. **准备本机引擎。** 安装并登录 Codex CLI 或 Claude Code CLI，确认能在终端使用。进入 ReadyAgent 的本地工作区。
+1. **准备本机引擎。** 进入「本地开发工具」，一键安装 Codex 或 Claude Code 的桌面端和命令行。选择官方账号登录，或使用已配置的第三方模型服务。
 2. **和小知对话。** 在「对话」里直接提问。要为小知更换本地引擎，打开「数字员工 → 小知」。处理本地资料时，可以添加附件，或在输入框下方选择工作目录和访问权限。
 3. **制作第一份 PPT。** 进入「技能广场」，点击卡片上的「查看示例」翻阅成品和提示词。打开「使用」菜单，选择「在 ReadyAgent 中使用」，在聊天框写下自己的主题、听众、页数和资料，然后发送。
 
@@ -43,7 +43,7 @@ ReadyAgent 是一款桌面 AI 工作区，可以在「本地开发工具」安�
 | 做一份还要继续修改标题和正文的 PPTX | **ppt-master** |
 | 制作适合发布会、大屏播放的图片式 PPTX | **codex-ppt** |
 
-图片式 PPTX 每页是一张图，需要可用的生图服务。需要逐段编辑文字时，可选择可编辑 PPTX 技能，并在消息里写明要求。有现成模板时，可随消息附上模板文件。广场的「使用」菜单还提供 Codex 和 Claude Code 入口。[官方技能仓库](https://github.com/zbwork/skills)
+图片式 PPTX 每页是一张图，需要可用的生图服务。需要逐段编辑文字时，可选择可编辑 PPTX 技能，并在消息里写明要求。有现成模板时，可随消息附上模板文件。广场的「使用」菜单还提供 Codex 和 Claude Code 入口。[官方技能仓库](https://github.com/lightarrives/skills)
 
 ![技能广场以两行卡片展示六个演示技能，每张卡片列出适用场景、查看示例和使用入口](docs/images/screenshots/day/skill-gallery.png)
 
@@ -51,7 +51,7 @@ ReadyAgent 是一款桌面 AI 工作区，可以在「本地开发工具」安�
 
 ## 数字员工
 
-「全部」列表的第一张卡片是小知，第二张是「定制数字员工」，可以点击「联系商务」了解团队定制。点击右上角「新建数字员工」可设置名称、职责、人设和欢迎语。每位本地数字员工使用一个持续会话，手动对话和自动任务共享上下文；重启 ReadyAgent 后可以继续。自建员工从第三张卡片开始排列，也可以按名称搜索。[官方员工仓库](https://github.com/zbwork/agents)
+「全部」列表的第一张卡片是小知，第二张是「定制数字员工」，可以点击「联系商务」了解团队定制。点击右上角「新建数字员工」可设置名称、主要职责和本地引擎。每位本地数字员工使用一个持续会话，手动对话和自动任务共享上下文；重启 ReadyAgent 后可以继续。自建员工从第三张卡片开始排列，也可以按名称搜索。[官方员工仓库](https://github.com/lightarrives/agents)
 
 ![数字员工页：小知和定制数字员工并排显示，右上角有搜索框和新建入口](docs/images/screenshots/day/employees.png)
 
@@ -85,7 +85,7 @@ third_party/         随源码保留的第三方组件
 
 ## 参与社区
 
-欢迎通过 [GitHub Issues](https://github.com/zbwork/zhiban-ai/issues)反馈问题和提出建议。提交问题时请附系统版本、复现步骤和脱敏后的日志。代码及文档贡献政策见[贡献指南](CONTRIBUTING.md)。
+欢迎通过 [GitHub Issues](https://github.com/lightarrives/ReadyAgent/issues)反馈问题和提出建议。提交问题时请附系统版本、复现步骤和脱敏后的日志。代码及文档贡献政策见[贡献指南](CONTRIBUTING.md)。
 
 - [支持渠道](SUPPORT.md) · [安全漏洞私密报告](SECURITY.md)
 - [行为规范](CODE_OF_CONDUCT.md) · [维护流程](GOVERNANCE.md)
@@ -95,6 +95,6 @@ third_party/         随源码保留的第三方组件
 
 ReadyAgent 采用标准 [GNU Affero General Public License 第 3 版（AGPL-3.0）](LICENSE)，允许遵守适用条款的商业使用。第三方组件保留各自许可与归属。
 
-如需获得 AGPL 义务豁免，可另行协商商业授权，具体范围以双方协议为准。请访问[ReadyAgent 官网](https://www.zbwork.cn/)的“联系销售”入口。
+如需获得 AGPL 义务豁免，可另行协商商业授权，具体范围以双方协议为准。请访问[ReadyAgent 官网](https://lightarrives.com/)的“联系销售”入口。
 
-版权署名：知办团队。项目名称与标识不代表对第三方服务或衍生产品的背书。
+原版权署名：知办团队。项目名称与标识不代表对第三方服务或衍生产品的背书。
