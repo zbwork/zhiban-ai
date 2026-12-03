@@ -2,7 +2,7 @@
 
 ## 社区工具流程测试不能沿用商业版授权断言
 
-社区开发工具使用 API 设置和“一键配置工具”，按模型服务保存 BYOK；知办设备登录授权缺失不是社区配置失败。测试应保留安装、验证、恢复和错误边界，适配真实文案与能力判断，而非仅替换按钮文本或跳过失败。串联测试注入模拟 Bridge 工厂，模型凭据使用临时目录；真实文件 IO 在 tester.runAsync 内推进并有界等待，避免 fake async 阻止读写造成假失败。组件交互通过不代表真实服务商联调通过。
+社区开发工具使用 API 设置和“一键配置工具”，按模型服务保存 BYOK；ReadyAgent设备登录授权缺失不是社区配置失败。测试应保留安装、验证、恢复和错误边界，适配真实文案与能力判断，而非仅替换按钮文本或跳过失败。串联测试注入模拟 Bridge 工厂，模型凭据使用临时目录；真实文件 IO 在 tester.runAsync 内推进并有界等待，避免 fake async 阻止读写造成假失败。组件交互通过不代表真实服务商联调通过。
 
 ## 模型服务局部主题的中性色覆盖
 
@@ -36,7 +36,7 @@ macOS 原生编译随后发现本地 Go bridge 的 vendor 与 go.mod 不一致�
 
 数字员工列表即使复用 AgentCard，也不能自行换成固定两列或将列表宽度交给单张卡片决定。Column 默认不横向拉伸，SingleChildScrollView/Wrap 在只有一张卡片时可收缩并被水平居中；本地卡片区需撑满宽度且 Align.topLeft。卡宽复用原 desktopAgentCardWidth，12px 边距/间距保持原版。回归必须验证一项和多项的实际布局坐标。
 
-只复用卡片不足以保留页面：头像 onTap、技能 Tab/筛选栏/我的技能列表也必须沿用原交互。桌面组件被本地共享页使用时，提取纯展示组件到 zhiban-client，桌面旧路径仅 export，避免两份样式。移入的组件依赖也须移入共享包 pubspec。
+只复用卡片不足以保留页面：头像 onTap、技能 Tab/筛选栏/我的技能列表也必须沿用原交互。桌面组件被本地共享页使用时，提取纯展示组件到 readyagent-client，桌面旧路径仅 export，避免两份样式。移入的组件依赖也须移入共享包 pubspec。
 
 SingleChildScrollView 的子节点在滚动方向高度无界，Center 无法按视口垂直居中。列表空态通过 LayoutBuilder + ConstrainedBox(minHeight: viewportHeight) 填满可用区域，不能靠固定上边距补偿。
 
@@ -61,7 +61,7 @@ Bus匿名公开接口是广场唯一来源，不再分发官网或旧manifest快
 
 ## 从桌面 App 宿主运行共享包测试
 
-共享包 `flutter_test_config.dart` 不能无条件将 ClientAssets.packageName 置空：从 apps/zhiban-app 运行共享测试时，资源仍位于 packages/zhiban_client/，错误归零会导致模型目录和技能别名读取失败，进而产生技能目录空等连带失败。按当前测试根是否实际具有 model_catalog/providers.json 选择资源命名空间；不修改生产资源契约、不跳过断言。
+共享包 `flutter_test_config.dart` 不能无条件将 ClientAssets.packageName 置空：从 apps/readyagent-app 运行共享测试时，资源仍位于 packages/readyagent_client/，错误归零会导致模型目录和技能别名读取失败，进而产生技能目录空等连带失败。按当前测试根是否实际具有 model_catalog/providers.json 选择资源命名空间；不修改生产资源契约、不跳过断言。
 
 ## 先确认实际引擎再排查工具后中断
 

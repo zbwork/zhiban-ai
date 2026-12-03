@@ -22,10 +22,10 @@ test('skill ESM scripts resolve bundled packages but keep local resolution first
     }
     await writeFile(join(root, 'skill/script.mjs'), "import a from 'shared-dep'; import b from 'only-bundled'; console.log(a, b);");
     const hook = pathToFileURL(join(packageRoot, 'assets/bridge/esm-module-root.mjs')).href;
-    const { stdout } = await run(process.execPath, [join(root, 'skill/script.mjs')], { env: { PATH: process.env.PATH, ZHIBAN_MODULE_ROOT: join(bundled, 'node_modules'), NODE_OPTIONS: `--import="${hook}"` } });
+    const { stdout } = await run(process.execPath, [join(root, 'skill/script.mjs')], { env: { PATH: process.env.PATH, READYAGENT_MODULE_ROOT: join(bundled, 'node_modules'), NODE_OPTIONS: `--import="${hook}"` } });
     assert.equal(stdout.trim(), 'local only');
     // Missing relative imports still fail normally.
     await writeFile(join(root, 'skill/bad.mjs'), "import './missing.mjs';");
-    await assert.rejects(run(process.execPath, [join(root, 'skill/bad.mjs')], { env: { PATH: process.env.PATH, ZHIBAN_MODULE_ROOT: join(bundled, 'node_modules'), NODE_OPTIONS: `--import="${hook}"` } }), /ERR_MODULE_NOT_FOUND/);
+    await assert.rejects(run(process.execPath, [join(root, 'skill/bad.mjs')], { env: { PATH: process.env.PATH, READYAGENT_MODULE_ROOT: join(bundled, 'node_modules'), NODE_OPTIONS: `--import="${hook}"` } }), /ERR_MODULE_NOT_FOUND/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

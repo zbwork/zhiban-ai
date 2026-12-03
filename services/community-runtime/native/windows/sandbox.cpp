@@ -108,7 +108,7 @@ struct AclLock {
     check(GetTokenInformation(token.value, TokenUser, info.data(), size, &size));
     LPWSTR sid = nullptr;
     check(ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid, &sid));
-    const auto name = L"Global\\ZhiBan.Local.Acl." + std::wstring(sid); LocalFree(sid);
+    const auto name = L"Global\\ReadyAgent.Local.Acl." + std::wstring(sid); LocalFree(sid);
     mutex.value = CreateMutexW(nullptr, FALSE, name.c_str()); check(mutex.value != nullptr);
     const DWORD waited = WaitForSingleObject(mutex.value, 30000);
     check(waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED);
@@ -125,7 +125,7 @@ struct Profile {
     std::wstring restrictionName = L"S-1-4";
     for (DWORD word : words) restrictionName += L"-" + std::to_wstring(word);
     check(ConvertStringSidToSidW(restrictionName.c_str(), &restrictionSid));
-    name = L"ZhiBan.Local.";
+    name = L"ReadyAgent.Local.";
     for (wchar_t c : std::wstring(text)) if (c != L'{' && c != L'}') name += c;
     check(SUCCEEDED(CreateAppContainerProfile(name.c_str(), name.c_str(), L"Temporary local task", nullptr, 0, &sid)));
   }
@@ -191,7 +191,7 @@ struct Relay {
   Relay(PSID sid, PSID restrictionSid, int target) : port(target) {
     LPWSTR sidText = nullptr; check(ConvertSidToStringSidW(sid, &sidText));
     GUID id; check(SUCCEEDED(CoCreateGuid(&id))); wchar_t text[40]; StringFromGUID2(id, text, 40);
-    name = L"\\\\.\\pipe\\LOCAL\\ZhiBan-" + std::wstring(text);
+    name = L"\\\\.\\pipe\\LOCAL\\ReadyAgent-" + std::wstring(text);
     childName = name;
     // LOCAL is virtualized for the child. The desktop broker must create the
     // pipe in that container's namespace, not in its own literal LOCAL folder.
@@ -202,7 +202,7 @@ struct Relay {
     check(GetAppContainerNamedObjectPath(nullptr, sid, pathSize, objectPath.data(), &pathSize));
     DWORD sessionId = 0; check(ProcessIdToSessionId(GetCurrentProcessId(), &sessionId));
     name = L"\\\\.\\pipe\\Sessions\\" + std::to_wstring(sessionId) + L"\\" +
-        std::wstring(objectPath.data()) + L"\\ZhiBan-" + std::wstring(text);
+        std::wstring(objectPath.data()) + L"\\ReadyAgent-" + std::wstring(text);
     std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;" + std::wstring(sidText) + L")S:(ML;;NW;;;LW)";
     LPWSTR restrictionText = nullptr; check(ConvertSidToStringSidW(restrictionSid, &restrictionText));
     const auto mandatory = sddl.find(L"S:(ML;");

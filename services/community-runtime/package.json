@@ -1,5 +1,5 @@
 {
-  "name": "@zhiban/community-runtime",
+  "name": "@readyagent/community-runtime",
   "private": true,
   "type": "module",
   "engines": {

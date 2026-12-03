@@ -13,7 +13,7 @@ const { PDFDocument } = createRequire(join(root, 'package.json'))('pdf-lib');
 
 test('Windows package search metadata does not grant access to sibling files', { skip: process.platform !== 'win32' }, async () => {
   const { confineWindows } = await import(pathToFileURL(join(root, 'dist/desktop/confinement.js')));
-  const cwd = await mkdtemp(join(tmpdir(), 'zhiban-office-grants-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'readyagent-office-grants-'));
   try {
     const allowed = join(cwd, 'parser');
     await mkdir(allowed);
@@ -34,7 +34,7 @@ test('Windows package search metadata does not grant access to sibling files', {
 });
 
 test('Office worker returns document contents, empty PDF status and paginated text', async () => {
-  const cwd = await mkdtemp(join(tmpdir(), 'zhiban-office-read-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'readyagent-office-read-'));
   function invoke(operation, args) {
     const result = spawnSync(process.execPath, [worker], {
       cwd, input: JSON.stringify({ operation, args }), encoding: 'utf8', timeout: 30000,

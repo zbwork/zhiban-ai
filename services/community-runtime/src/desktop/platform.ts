@@ -16,8 +16,8 @@ export function desktopShell(command: string): string[] {
   const setup = [
     '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)',
     'try { Set-Location -LiteralPath $env:HOME -ErrorAction Stop } catch {',
-    'New-PSDrive -Name ZbWork -PSProvider FileSystem -Root $env:HOME -Scope Global -ErrorAction Stop | Out-Null',
-    "Set-Location -LiteralPath 'ZbWork:/' -ErrorAction Stop }",
+    'New-PSDrive -Name lightarrives -PSProvider FileSystem -Root $env:HOME -Scope Global -ErrorAction Stop | Out-Null',
+    "Set-Location -LiteralPath 'lightarrives:/' -ErrorAction Stop }",
   ].join('\n') + '\n';
   return [join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', setup + command];
 }

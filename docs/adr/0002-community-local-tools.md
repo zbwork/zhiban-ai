@@ -8,7 +8,7 @@
 
 数字员工调用本机已安装的 Codex CLI 或 Claude Code CLI。随应用分发的 Node 宿主向 CLI 提供 local MCP 文件、命令和 Office 工具，负责工作目录、审批和运行记录。员工使用各自的 CLI 会话。
 
-默认工作目录在用户文档目录的知办AI/community/device-local 下，每员工独立。只读与新增文件沿用 assist；覆盖、删除、shell 等沿用原审批策略，由原确认弹框展示真实操作后处理。拒绝、超时、停止均不得继续执行。文件访问及命令进程保留系统隔离，不能为免登录绕过 sandbox。生成文件留本地，不上传云盘。
+默认工作目录在用户文档目录的ReadyAgent/community/device-local 下，每员工独立。只读与新增文件沿用 assist；覆盖、删除、shell 等沿用原审批策略，由原确认弹框展示真实操作后处理。拒绝、超时、停止均不得继续执行。文件访问及命令进程保留系统隔离，不能为免登录绕过 sandbox。生成文件留本地，不上传云盘。
 
 每轮独立 helper，员工运行数据放在应用支持目录 community-runtime/<员工 UUID>，可并行隔离，结束关闭 helper。原输入区 AgentControlButton 选择模型/工作目录；目录通过系统选择器授权，创建/编辑保留该员工目录。未选择则使用独立默认目录。完整访问模式本轮不开放，默认 assist 不提升为 full。输出从已验证 ArtifactStore 复制到私有 outputs/<run> 快照，原消息附件组件打开；重写工作文件不破坏历史快照。SQLite v6 增加 timeline，重启仍保留工具调用状态。
 

@@ -5,13 +5,13 @@ const net = require('node:net');
 const original = net.Socket.prototype.connect;
 const pipe = process.env.LOCAL_AGENT_BROKER_PIPE;
 const port = Number(process.env.LOCAL_AGENT_BROKER_PORT);
-if (process.platform === 'win32' && pipe && pipe.startsWith('\\\\.\\pipe\\LOCAL\\ZhiBan-') && port > 0 && port <= 65535) {
+if (process.platform === 'win32' && pipe && pipe.startsWith('\\\\.\\pipe\\LOCAL\\ReadyAgent-') && port > 0 && port <= 65535) {
   const fs = require('node:fs');
   const fsp = require('node:fs/promises');
   const { URL, fileURLToPath, pathToFileURL } = require('node:url');
   const { Buffer } = require('node:buffer');
   const { resolve, toNamespacedPath } = require('node:path');
-  const native = require('../../native/zhiban-windows-path.node');
+  const native = require('../../native/readyagent-windows-path.node');
   const canonical = (path, options) => {
     const input = path instanceof URL ? fileURLToPath(path) : Buffer.isBuffer(path) ? path.toString() : path;
     if (typeof input !== 'string') throw new TypeError('path must be a string, Buffer or file URL');

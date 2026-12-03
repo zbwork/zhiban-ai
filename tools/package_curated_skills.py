@@ -10,8 +10,8 @@ from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / 'packages/zhiban-client/assets/community_skills'
-VERSION = '2026.11.30'
+DEST = ROOT / 'packages/readyagent-client/assets/community_skills'
+VERSION = '2026.12.03'
 SPECS = [
  ('baoyu-slide-deck', '宝玉 · 路演与提案', '适合融资路演、客户产品提案、产品发布会。生成图片式演示页，适合重视觉的展示。', '请根据我提供的产品资料，制作一份面向投资人的融资路演，先确认大纲与视觉风格。图片生成需要可用的生图服务。', 'https://github.com/JimLiu/baoyu-skills'),
  ('dashi-ppt', '大师 · 品牌与分享', '适合品牌宣讲、线下沙龙、校友会和行业分享会。交付可在浏览器播放和编辑的 HTML 演示。', '根据我的材料做一份 15 分钟的线下沙龙分享，先确认主题风格，交付 HTML 演示。需要 Node.js 20+，首次运行需安装依赖；也可按需导出 PPTX。', 'https://github.com/chuspeeism/dashi-ppt-skill'),
@@ -76,7 +76,7 @@ description: 使用用户提供的有权使用的 PPTX 模板制作新员工培�
 保留原模板与源文件，另存可编辑 PPTX；检查文本溢出、页数、数据一致性并交付真实文件。
 原始来源与授权说明见 LICENSE、NOTICE.md 和 UPSTREAM_SKILL.md。
 '''.encode()
-        files['ZHIBAN_INTEGRATION.md'] = f'''# ReadyAgent 集成说明
+        files['READYAGENT_INTEGRATION.md'] = f'''# ReadyAgent 集成说明
 来源：{upstream}
 快照版本：{VERSION}
 适用场景：{desc}

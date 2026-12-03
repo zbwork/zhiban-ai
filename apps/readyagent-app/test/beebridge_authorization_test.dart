@@ -1,0 +1,372 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:readyagent_client/pages/model_service/models/ai_model_config.dart';
+import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
+import 'package:readyagent_client/pages/model_service/models/ai_endpoint_type.dart';
+import 'package:readyagent_client/pages/model_service/models/catalog_entry.dart';
+import 'package:readyagent_client/pages/model_service/services/beebridge_authorization.dart';
+import 'package:readyagent_client/pages/model_service/services/beebridge_oauth.dart';
+import 'package:readyagent_client/pages/model_service/services/model_catalog_loader.dart';
+import 'package:readyagent_client/pages/model_service/services/model_service_store.dart';
+import 'package:readyagent_client/pages/model_service/providers/model_service_providers.dart';
+import 'package:readyagent_client/pages/model_service/widgets/beebridge_account_card.dart';
+import 'package:readyagent_client/pages/model_service/widgets/beebridge_authorization_browser.dart';
+
+const result = BeeBridgeAuthorizationResult(
+    accountId: 'account-fixture',
+    accountName: '测试账号',
+    keyId: 42,
+    apiBase: 'https://api.beeaicloud.com/v1',
+    apiKey: 'inference-fixture',
+    models: [
+      AiModelConfig(
+          id: 'remote', modelId: 'test-model', displayName: 'Test model'),
+    ]);
+
+final session = BeeBridgeSession('account-fixture', '测试账号', 'nap_fixture',
+    {'api_key:reveal'}, DateTime(2099));
+
+class Attempt implements BeeBridgeAuthorizationAttempt {
+  final completer = Completer<BeeBridgeSession>();
+  bool cancelled = false;
+  @override
+  Uri get redirect => Uri.parse('http://127.0.0.1:54120/beebridge/callback');
+  @override
+  Uri get authorizationUri => Uri.parse('https://bee.example/authorize');
+  @override
+  Future<BeeBridgeSession> get result => completer.future;
+  @override
+  void cancel() {
+    cancelled = true;
+  }
+}
+
+class Auth implements BeeBridgeAuthorization {
+  final Attempt attempt;
+  Auth(this.attempt, {this.upgradeAttempt});
+  final Attempt? upgradeAttempt;
+  int begins = 0;
+  @override
+  Future<BeeBridgeSession?> restore() async => null;
+  @override
+  Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession s) async =>
+      [const BeeBridgeKey(42, '测试 Key', 'default', '不限额度')];
+  @override
+  Future<BeeBridgeAuthorizationResult> configure(
+          BeeBridgeSession s, int id) async =>
+      result;
+  @override
+  Future<BeeBridgeAuthorizationAttempt> begin(
+      {BeeBridgeSession? upgrade}) async {
+    begins++;
+    return upgrade == null ? attempt : upgradeAttempt!;
+  }
+}
+
+class Store extends ModelServiceStore {
+  Store() : super(secureStorage: const FlutterSecureStorage());
+  List<AiProviderConfig> providers = [
+    const AiProviderConfig(
+        id: 'bee',
+        name: '蜂桥',
+        catalogId: 'beebridge',
+        baseUrl: 'https://old.example',
+        customHeaders: {
+          'X-Old': 'old'
+        },
+        models: [
+          AiModelConfig(id: 'old', modelId: 'old-model', displayName: 'Old')
+        ])
+  ];
+  bool failSave = false;
+  @override
+  Future<List<AiProviderConfig>> loadProviders() async => providers;
+  @override
+  Future<void> saveProviders(List<AiProviderConfig> next) async {
+    if (failSave) throw StateError('fixture failure');
+    providers = next;
+  }
+}
+
+Future<void> pumpDialog(WidgetTester tester, BeeBridgeAuthorization auth,
+    Future<void> Function(BeeBridgeAuthorizationResult) save,
+    {bool preview = false}) async {
+  await tester.pumpWidget(MaterialApp(
+      home: Builder(
+          builder: (context) => Scaffold(
+              body: TextButton(
+                  onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => BeeBridgeAuthorizationDialog(
+                          authorization: auth,
+                          preview: preview,
+                          onAuthorized: save)),
+                  child: const Text('open'))))));
+  await tester.tap(find.text('open'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    ModelServiceStore.clearApiKeyMemoryCache();
+  });
+  test('the auth webview accepts the issuer and the current loopback callback',
+      () {
+    final attempt = Attempt();
+    bool allowed(String url) =>
+        BeeBridgeAuthorizationBrowser.allowsNavigation(Uri.parse(url), attempt);
+    expect(allowed('https://bee.example/oauth/consent'), isTrue);
+    expect(allowed('${attempt.redirect}?code=fixture'), isTrue);
+    for (final url in [
+      'https://bee.example.other.test/',
+      'http://bee.example/',
+      'http://127.0.0.1:1234/beebridge/callback',
+      'http://127.0.0.1:54120/other',
+      'file:///local',
+      'custom://bee.example/',
+      'https://name@bee.example/'
+    ]) {
+      expect(allowed(url), isFalse);
+    }
+  });
+  testWidgets('unavailable auth exposes manual setup and never claims success',
+      (tester) async {
+    var saves = 0;
+    await pumpDialog(tester, const UnavailableBeeBridgeAuthorization(),
+        (_) async {
+      saves++;
+    });
+    expect(find.text('蜂桥登录配置不可用'), findsOneWidget);
+    expect(find.text('使用 API Key 配置'), findsOneWidget);
+    expect(saves, 0);
+  });
+  testWidgets('preview rehearses consent and sync without auth or persistence',
+      (tester) async {
+    final auth = Auth(Attempt());
+    var saves = 0;
+    await pumpDialog(tester, auth, (_) async {
+      saves++;
+    }, preview: true);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('模拟同意授权'), findsOneWidget);
+    expect(find.textContaining('交互演示'), findsOneWidget);
+    await tester.tap(find.text('模拟同意授权'));
+    await tester.pump();
+    expect(find.text('正在确认授权'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.text('正在同步配置'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.text('授权演示完成'), findsOneWidget);
+    expect(find.text('蜂桥账号已连接'), findsNothing);
+    expect(auth.begins, 0);
+    expect(saves, 0);
+    expect(find.byType(BeeBridgeAuthorizationBrowser), findsNothing);
+  });
+  testWidgets('preview cancellation discards pending animation',
+      (tester) async {
+    final auth = Auth(Attempt());
+    var saves = 0;
+    await pumpDialog(tester, auth, (_) async {
+      saves++;
+    }, preview: true);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('模拟同意授权'));
+    await tester.pump();
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('授权演示完成'), findsNothing);
+    expect(auth.begins, 0);
+    expect(saves, 0);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('login entry starts the browser authorization', (tester) async {
+    var saves = 0;
+    final auth = Auth(Attempt());
+    await tester.pumpWidget(ProviderScope(
+        overrides: [
+          beeBridgeAuthorizationProvider.overrideWithValue(auth),
+        ],
+        child: MaterialApp(
+            home: Scaffold(
+                body: BeeBridgeAccountCard(
+          onAuthorized: (_) async {
+            saves++;
+          },
+          onManualConfiguration: () {},
+        )))));
+    await tester.tap(find.text('使用蜂桥账号登录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(BeeBridgeAuthorizationBrowser), findsOneWidget);
+    expect(find.text('https://bee.example'), findsOneWidget);
+    expect(find.text('模拟同意授权'), findsNothing);
+    expect(auth.begins, 1);
+    expect(saves, 0);
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    auth.attempt.completer.complete(session);
+    await tester.pump();
+  });
+  testWidgets('declining on the provider page quietly closes the authorization dialog', (tester) async {
+    final attempt = Attempt();
+    var saves = 0;
+    await pumpDialog(tester, Auth(attempt), (_) async => saves++);
+    attempt.completer.completeError(const BeeBridgeConsentDeclined());
+    await tester.pumpAndSettle();
+    expect(find.byType(BeeBridgeAuthorizationDialog), findsNothing);
+    expect(find.text('连接未完成'), findsNothing);
+    expect(attempt.cancelled, isTrue);
+    expect(saves, 0);
+  });
+  testWidgets('cancel discards a late authorization result', (tester) async {
+    final attempt = Attempt();
+    var saves = 0;
+    await pumpDialog(tester, Auth(attempt), (_) async {
+      saves++;
+    });
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(attempt.cancelled, isTrue);
+    attempt.completer.complete(session);
+    await tester.pump();
+    expect(saves, 0);
+  });
+  testWidgets(
+      'selected Key opens a second embedded authorization and cancellation preserves the configuration',
+      (tester) async {
+    final first = Attempt();
+    final upgrade = Attempt();
+    final auth = Auth(first, upgradeAttempt: upgrade);
+    var saves = 0;
+    await pumpDialog(tester, auth, (_) async {
+      saves++;
+    });
+    first.completer.complete(BeeBridgeSession(session.accountId, session.name,
+        session.pat, {'api_key:read'}, session.expiresAt));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('请选择模型 Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试 Key (#42)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用所选 Key'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<BeeBridgeAuthorizationBrowser>(
+                find.byType(BeeBridgeAuthorizationBrowser))
+            .attempt,
+        same(upgrade));
+    expect(find.text('取消授权'), findsNothing);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(upgrade.cancelled, isTrue);
+    upgrade.completer.complete(session);
+    await tester.pump();
+    expect(saves, 0);
+  });
+  testWidgets('success is shown only after credential persistence completes',
+      (tester) async {
+    final attempt = Attempt();
+    final saved = Completer<void>();
+    await pumpDialog(tester, Auth(attempt), (_) => saved.future);
+    attempt.completer.complete(session);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('选择模型 Key'), findsOneWidget);
+    await tester.tap(find.text('请选择模型 Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试 Key (#42)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用所选 Key'));
+    await tester.pump();
+    expect(find.text('正在同步配置'), findsOneWidget);
+    expect(find.text('蜂桥账号已连接'), findsNothing);
+    saved.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('蜂桥账号已连接'), findsOneWidget);
+  });
+  testWidgets('an unavailable embedded browser can retry inside the dialog',
+      (tester) async {
+    final attempt = Attempt();
+    await pumpDialog(tester, Auth(attempt), (_) async {});
+    await tester.pump();
+    await tester.tap(find.text('重新加载授权页'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BeeBridgeAuthorizationBrowser), findsOneWidget);
+    attempt.completer.completeError(StateError('secret-fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text('连接未完成'), findsOneWidget);
+    expect(find.textContaining('secret-fixture'), findsNothing);
+  });
+  testWidgets('waiting authorization expires and releases the attempt',
+      (tester) async {
+    final attempt = Attempt();
+    await pumpDialog(tester, Auth(attempt), (_) async {});
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('连接未完成'), findsOneWidget);
+    expect(attempt.cancelled, isTrue);
+  });
+  for (final fail in [false, true]) {
+    test(
+        'account import ${fail ? 'rolls back on failed save' : 'uses existing provider and isolated key store'}',
+        () async {
+      final store = Store()..failSave = fail;
+      await store.setApiKey('bee', 'old-key-fixture');
+      final container = ProviderContainer(overrides: [
+        modelServiceStoreProvider.overrideWithValue(store),
+        modelCatalogProvider
+            .overrideWith((ref) async => const ModelCatalog(providers: [
+                  CatalogProviderEntry(
+                      id: 'beebridge',
+                      name: '蜂桥 BeeBridge',
+                      endpointType: AiEndpointType.openaiCompatible,
+                      baseUrl: 'https://api.bee.example/v1')
+                ], modelsByProviderId: {})),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(modelProvidersProvider.future);
+      final save = container
+          .read(modelProvidersProvider.notifier)
+          .connectBeeBridgeAccount(result);
+      if (fail) {
+        await expectLater(save, throwsStateError);
+        expect(await store.getApiKey('bee'), 'old-key-fixture');
+        expect(
+            container
+                .read(modelProvidersProvider)
+                .value!
+                .single
+                .authorizedAccountId,
+            isEmpty);
+        return;
+      }
+      expect(await save, 'bee');
+      expect(store.providers, hasLength(1));
+      final provider = store.providers.single;
+      expect(provider.enabled, isTrue);
+      expect(provider.baseUrl, 'https://api.beeaicloud.com/v1');
+      expect(provider.customHeaders, isEmpty);
+      expect(provider.models.single.modelId, 'test-model');
+      expect(provider.authorizedAccountId, 'account-fixture');
+      expect(AiProviderConfig.fromJson(provider.toJson()).authorizedAccountName,
+          '测试账号');
+      ModelServiceStore.clearApiKeyMemoryCache();
+      expect(await store.getApiKey('bee'), 'inference-fixture');
+      expect(
+          jsonEncode(provider.toJson()), isNot(contains('inference-fixture')));
+    });
+  }
+}

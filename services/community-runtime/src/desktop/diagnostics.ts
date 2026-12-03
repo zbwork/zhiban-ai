@@ -15,7 +15,7 @@ export async function communityComponentCheck(): Promise<{ node: string; checks:
   try { for (const dep of ['docx', 'exceljs', 'pptxgenjs', 'officeparser']) require.resolve(dep); checks.office = true; } catch { /* missing */ }
   checks.browser = !!desktopBrowser();
   if (process.platform === 'darwin' || process.platform === 'win32') {
-    const root = await mkdtemp(join(tmpdir(), 'zhiban-component-check-'));
+    const root = await mkdtemp(join(tmpdir(), 'readyagent-component-check-'));
     const broker = createServer((_req, response) => response.end('broker-ok'));
     const denied = createServer((_req, response) => response.end('forbidden'));
     try {

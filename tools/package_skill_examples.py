@@ -23,7 +23,7 @@ PAIRS = {
 
 def main():
     source = Path(sys.argv[1])
-    out = ROOT / 'packages/zhiban-client/assets/skill_examples'
+    out = ROOT / 'packages/readyagent-client/assets/skill_examples'
     out.mkdir(parents=True, exist_ok=True)
     meta = json.loads((ROOT / 'tools/curated_skill_presentation.json').read_text())
     manifest = {}

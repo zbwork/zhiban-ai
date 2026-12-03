@@ -1,6 +1,6 @@
 # Windows 本地执行组件
 
-社区版支持 Windows 10/11 x64，终端用户无需另装 Node、Python、Rust 或 Go。完整构建与验收记录见[社区版 Windows 1.0.0](../../../../docs/releases/community-windows-1.0.0.md)。
+社区版支持 Windows 10/11 x64，终端用户无需另装 Node、Python、Rust 或 Go。完整构建与验收记录见[社区版 Windows 1.0.0](https://github.com/lightarrives/ReadyAgent/blob/94cbbfc42b03ba8e7b3f74a2945d0950187e7f97/docs/releases/community-windows-1.0.0.md)。
 
 ## 构建
 
@@ -23,7 +23,7 @@ go version
 ### 2. 打包脚本单元测试
 
 ```powershell
-cd apps/zhiban-app/scripts
+cd apps/readyagent-app/scripts
 python -m unittest test_windows_bundle test_windows_cmake
 cd ../../..
 ```
@@ -31,7 +31,7 @@ cd ../../..
 ### 3. 构建客户端
 
 ```powershell
-cd apps/zhiban-app
+cd apps/readyagent-app
 flutter build windows --release
 cd ../..
 ```
@@ -43,13 +43,13 @@ cd ../..
 在普通用户的 PowerShell 中检查安装目录里的工具宿主、Office 和隔离能力。
 
 ```powershell
-./apps/zhiban-app/scripts/verify_windows_install.ps1 -InstallDir 'apps/zhiban-app/build/windows/x64/runner/Release'
+./apps/readyagent-app/scripts/verify_windows_install.ps1 -InstallDir 'apps/readyagent-app/build/windows/x64/runner/Release'
 ```
 
 ### 5. 打安装包与安装后验收
 
 ```powershell
-cd apps/zhiban-app/windows/packaging
+cd apps/readyagent-app/windows/packaging
 iscc /DMyAppVersion=<版本号> installer.iss
 cd ../../../..
 ```
@@ -57,7 +57,7 @@ cd ../../../..
 安装后以非提升权限执行，并在该权限下运行工具/续答测试；安装检查与构建检查分别记录：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File apps/zhiban-app/scripts/verify_windows_install.ps1 -InstallDir <安装目录>
+powershell -ExecutionPolicy Bypass -File apps/readyagent-app/scripts/verify_windows_install.ps1 -InstallDir <安装目录>
 ```
 
 ### 6. 真实技能端到端（可选，需要模型账号）

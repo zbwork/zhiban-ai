@@ -6,9 +6,9 @@ import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const root = process.env.ZHIBAN_MODULE_ROOT;
+const root = process.env.READYAGENT_MODULE_ROOT;
 if (root) {
-  const parentURL = pathToFileURL(join(root, '.zhiban-module-root.mjs')).href;
+  const parentURL = pathToFileURL(join(root, '.readyagent-module-root.mjs')).href;
   const bare = (specifier) => !/^(?:[./]|[a-zA-Z][a-zA-Z0-9+.-]*:)/.test(specifier);
   registerHooks({
     resolve(specifier, context, nextResolve) {

@@ -93,7 +93,7 @@ export class LocalWorkspaces {
     const safeName = [...name].map((c) => c.codePointAt(0)! < 32 ? '_' : c).join('').replace(/[\\/:*?"<>|]/g, '_').replace(/[. ]+$/, '').slice(0, 60) || '数字员工';
     const identity = this.opts.identity;
     const employeePath = join(identity.tenant, identity.account, `${[...safeName].slice(0, 20).join('')}-${employee}`);
-    const legacy = join(this.opts.documentsRoot, '知办AI', employeePath);
+    const legacy = join(this.opts.documentsRoot, 'ReadyAgent', employeePath);
     const old = this.choices.get(conversation);
     const workspace = old?.workspace === legacy || await stat(legacy).then(s => s.isDirectory(), error => {
       if (error.code === 'ENOENT') return false;

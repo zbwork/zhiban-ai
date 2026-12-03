@@ -17,7 +17,7 @@ const identity = { tenant: 't', account: 'a', device: 'd', loginSession: 's' };
 const requirement = { name: 'result.txt', mime: 'text/plain', min_bytes: 1, text_contains: ['完整内容'] };
 
 test('checkpoint completes the conversational turn; resumed delivery remains mandatory and validates content', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'zhiban-confirmation-'));
+  const dir = await mkdtemp(join(tmpdir(), 'readyagent-confirmation-'));
   const ledger = new LocalLedger(join(dir, 'tasks.sqlite'));
   const store = new ArtifactStore(join(dir, 'private'));
   const workspace = join(dir, 'workspace'); await mkdir(workspace);

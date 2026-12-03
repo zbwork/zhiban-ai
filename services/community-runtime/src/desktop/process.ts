@@ -34,7 +34,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 export async function runOwnedCommand(argv: string[], opts: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal; timeoutMs?: number; maxOutputBytes?: number; input?: string; onStdout?: (chunk: string) => void; limits?: CommandLimits; stopTimings?: StopTimings }): Promise<CommandResult> {
   opts.signal.throwIfAborted();
   // Windows argv must already be wrapped by our native AppContainer/Job broker.
-  if (process.platform === 'win32' && !argv[0]?.endsWith('zhiban-local-sandbox.exe')) throw new LocalError('local.process_backend_unavailable');
+  if (process.platform === 'win32' && !argv[0]?.endsWith('readyagent-local-sandbox.exe')) throw new LocalError('local.process_backend_unavailable');
   if (!argv[0]) throw new LocalError('local.invalid_command');
   const limits = opts.limits ?? COMMAND_LIMITS;
   const timings = opts.stopTimings ?? STOP_TIMINGS;

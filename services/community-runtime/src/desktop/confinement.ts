@@ -97,7 +97,7 @@ export function confineDesktop(argv: string[], grants: DesktopGrants, platform: 
 
 export function confineWindows(argv: string[], grants: DesktopGrants): string[] {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const helper = resolve(root, 'native/zhiban-local-sandbox.exe');
+  const helper = resolve(root, 'native/readyagent-local-sandbox.exe');
   const preload = resolve(root, 'assets/bridge/windows-broker.cjs');
   if (!existsSync(helper) || !existsSync(preload)) throw new LocalError('local.isolation_unavailable');
   if (!argv.length || !Number.isInteger(grants.brokerPort) || grants.brokerPort < 1 || grants.brokerPort > 65535) throw new LocalError('local.invalid_command');

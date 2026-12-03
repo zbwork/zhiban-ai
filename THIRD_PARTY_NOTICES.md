@@ -6,11 +6,11 @@
 
 | 组件及版本 | 公开来源 | 许可证 | 分发形式与位置 | 必须附带的声明/文本 |
 |---|---|---|---|---|
-| Claude / Codex 图标 | `packages/zhiban-client/assets/icons/providers/` 下的 `claude-app.png`、`codex-app.png` | 原权利人保留权利；发布负责人确认可分发 | 源码资源 | 标识用于识别对应工具，不表示背书；未另行推定图标许可证 |
-| 来电与回铃提示音 | `packages/zhiban-client/assets/sounds/` 下的 `rtc_incoming.wav`、`rtc_ringback.wav` | 发布负责人确认可分发 | 源码资源 | 本次确认未提供独立许可证名称，不作虚构 |
-| 预览测试视频 | `packages/zhiban-client/scripts/file-preview/test/fixtures/preview.mp4` | 发布负责人确认可分发 | 测试夹具 | 保留现有资源及归属 |
-| HarmonyOS Sans SC | https://developer.harmonyos.com/cn/design/resource | 保留华为原字体授权；发布负责人确认可分发 | `packages/zhiban-ui/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf` | 字体来源见同目录 README；不宣称字体适用项目 AGPL |
-| 文件预览内嵌组件 | `packages/zhiban-client/assets/file_preview/NOTICE.txt` | 各组件原许可证 | 预览资源 | 随源码保留该文件中的完整许可及版权文本 |
+| Claude / Codex 图标 | `packages/readyagent-client/assets/icons/providers/` 下的 `claude-app.png`、`codex-app.png` | 原权利人保留权利；发布负责人确认可分发 | 源码资源 | 标识用于识别对应工具，不表示背书；未另行推定图标许可证 |
+| 来电与回铃提示音 | `packages/readyagent-client/assets/sounds/` 下的 `rtc_incoming.wav`、`rtc_ringback.wav` | 发布负责人确认可分发 | 源码资源 | 本次确认未提供独立许可证名称，不作虚构 |
+| 预览测试视频 | `packages/readyagent-client/scripts/file-preview/test/fixtures/preview.mp4` | 发布负责人确认可分发 | 测试夹具 | 保留现有资源及归属 |
+| HarmonyOS Sans SC | https://developer.harmonyos.com/cn/design/resource | 保留华为原字体授权；发布负责人确认可分发 | `packages/readyagent-ui/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf` | 字体来源见同目录 README；不宣称字体适用项目 AGPL |
+| 文件预览内嵌组件 | `packages/readyagent-client/assets/file_preview/NOTICE.txt` | 各组件原许可证 | 预览资源 | 随源码保留该文件中的完整许可及版权文本 |
 | DingRTC macOS SDK 3.9.0 | https://help.aliyun.com/document_detail/2640158.html | 阿里云商业许可（本地 podspec 记录） | 源码仅含集成代码与官方下载脚本；SDK 二进制由构建者另行下载 | 下载和使用须遵守上游授权；不将 SDK 声明为 AGPL |
 
 本表不是全部直接和传递依赖的许可证审计报告。包管理器依赖以各模块锁文件确定版本，保留上游版权与许可；完整依赖清单、原生 SDK 和镜像底座的最终声明仍需在对应制品构建时整理。本候选未发布签名安装包或预构建镜像，不将源码资产授权确认表述为这些制品已经完成审查。
@@ -48738,11 +48738,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## 精选 PPT 技能快照（2026-11-28）
 
-本地客户端的六个技能包及宝玉生图依赖记录来源于 `packages/zhiban-client/assets/community_skills/catalog.json`，每包保留提供的上游授权文件与署名，详细清单、模板限制和依赖见 [精选工作区说明](docs/design/curated-community-workspace.md)。这些第三方内容不自动适用本项目许可证；未附独立许可文件的快照需在公开发布前补齐分发许可材料。Gorden 不随包分发上游限制商用的模板视觉资产。
+本地客户端的六个技能包及宝玉生图依赖记录来源于 `packages/readyagent-client/assets/community_skills/catalog.json`，每包保留提供的上游授权文件与署名，详细清单、模板限制和依赖见 [精选工作区说明](docs/design/curated-community-workspace.md)。这些第三方内容不自动适用本项目许可证；未附独立许可文件的快照需在公开发布前补齐分发许可材料。Gorden 不随包分发上游限制商用的模板视觉资产。
 
 ### 技能目录图标（2026-11-28）
 
-仅作为第三方项目或作者的来源标识，不表示原作者背书。图标离线保存在 `packages/zhiban-client/assets/images/skill-*.png`；未找到独立技能图标的项目使用原作者公开头像，`catalog.json` 的 `icon_kind` 区分 `project` 与 `author`。
+仅作为第三方项目或作者的来源标识，不表示原作者背书。图标离线保存在 `packages/readyagent-client/assets/images/skill-*.png`；未找到独立技能图标的项目使用原作者公开头像，`catalog.json` 的 `icon_kind` 区分 `project` 与 `author`。
 
 | 技能 | 类型 | 原始资源地址 |
 | --- | --- | --- |
@@ -48755,12 +48755,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### GitHub source-link mark
 
-`packages/zhiban-client/assets/images/skill-source-github.png` is the GitHub Mark from https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png, used to identify links to upstream GitHub repositories. GitHub trademarks remain the property of GitHub, Inc.
+`packages/readyagent-client/assets/images/skill-source-github.png` is the GitHub Mark from https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png, used to identify links to upstream GitHub repositories. GitHub trademarks remain the property of GitHub, Inc.
 
 
 ## GitHub Octicons mark-github
 
-`packages/zhiban-client/assets/images/skill-source-github.svg` is from https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg.
+`packages/readyagent-client/assets/images/skill-source-github.svg` is from https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg.
 
 MIT License
 

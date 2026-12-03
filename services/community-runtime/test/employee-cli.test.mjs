@@ -123,7 +123,7 @@ process.stdin.setEncoding('utf8').on('data', s => prompt += s).on('end', () => {
 test('bridge-installed Windows CLIs resolve to their retained executables', () => {
   const bin = String.raw`C:\Users\员工 A\.local\bin`;
   const shim = ref => [
-    '@echo off', 'rem zhiban-local-bridge launcher v1', 'rem target=' + ref,
+    '@echo off', 'rem readyagent-local-bridge launcher v1', 'rem target=' + ref,
     '"%~dp0' + ref + '" %*', 'exit /b %ERRORLEVEL%', '',
   ].join('\r\n');
   const codex = String.raw`..\..\.codex\packages\standalone\0.154.0\bin\codex.exe`;

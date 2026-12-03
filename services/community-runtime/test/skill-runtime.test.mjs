@@ -17,7 +17,7 @@ const { historyGuide } = await import(pathToFileURL(join(root,'dist/desktop/hist
 test('published files report contract mismatches before finalization and accept corrected content', async()=>{
   const {ArtifactStore}=await import(pathToFileURL(join(root,'dist/desktop/artifacts.js')));
   const {verifyLocalDeliverables}=await import(pathToFileURL(join(root,'dist/desktop/deliverables.js')));
-  const temp=await realpath(await mkdtemp(join(tmpdir(),'zhiban-publish-feedback-')));
+  const temp=await realpath(await mkdtemp(join(tmpdir(),'readyagent-publish-feedback-')));
   try {
     const workspace=join(temp,'workspace'),privateRoot=join(temp,'private');await mkdir(workspace);await mkdir(privateRoot);
     const artifacts=new ArtifactStore(join(privateRoot,'artifacts'));
@@ -39,7 +39,7 @@ test('published files report contract mismatches before finalization and accept 
 test('fixed Office renderer produces PDF through confinement and rejects unsafe paths and overwrite', {timeout:240000, skip:!['darwin', 'win32'].includes(process.platform) || !skillRuntime(root).pythonRoot}, async()=>{
   const {officeRenderTool}=await import(pathToFileURL(join(root,'dist/desktop/office-render.js')));
   const {execFileSync}=await import('node:child_process');
-  const temp=await realpath(await mkdtemp(join(tmpdir(),'zhiban-render-test-')));
+  const temp=await realpath(await mkdtemp(join(tmpdir(),'readyagent-render-test-')));
   try{
     const workspace=join(temp,'workspace'),state=join(temp,'private');await mkdir(workspace);await mkdir(state);
     execFileSync(join(skillRuntime(root).pythonRoot,process.platform==='win32'?'python.exe':'bin/python3'),['-c','from pptx import Presentation; import sys; p=Presentation(); s=p.slides.add_slide(p.slide_layouts[5]); s.shapes.title.text="Editable rendering test"; p.save(sys.argv[1])',join(workspace,'input.pptx')]);
@@ -64,7 +64,7 @@ test('community JSON history survives bootstrap', () => {
 });
 
 test('Windows workspace runs cmd, lists attachments and reads workbook cells with on-demand Python', { skip: !windows }, async () => {
-  const temp = await mkdtemp(join(tmpdir(), 'zhiban-workbook-'));
+  const temp = await mkdtemp(join(tmpdir(), 'readyagent-workbook-'));
   const workspace = join(temp, 'workspace');
   const privateRoot = join(temp, 'private');
   try {
@@ -98,7 +98,7 @@ test('Windows workspace runs cmd, lists attachments and reads workbook cells wit
 });
 
 test('complete skill package runs in actual confined shell without private-state access', async () => {
-  const temp=await mkdtemp(join(tmpdir(),'zhiban-skill-runtime-'));
+  const temp=await mkdtemp(join(tmpdir(),'readyagent-skill-runtime-'));
   try {
     const state=join(temp,'state'), source=join(state,'skills'), workspace=join(temp,'workspace');
     await mkdir(join(source,'demo','scripts'),{recursive:true});await mkdir(workspace);

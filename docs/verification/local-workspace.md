@@ -106,7 +106,7 @@ AppTheme Tooltip统一设置上下6/左右8内边距、1.4行高及even leading�
 
 ## 正式桌面客户端技能目录同步
 
-已打开 /Applications/知办AI.app 1.5.5，确认当前登录技能广场。使用其当前会话仅 GET 客户端 /skills 与 /skill-categories：共 86 项，平台 81、企业 5。未安装线上技能、创建员工或修改绑定。官网无登录展示仅 81 项且缺示例，不能替代正式客户端数据。
+已打开 /Applications/ReadyAgent.app 1.5.5，确认当前登录技能广场。使用其当前会话仅 GET 客户端 /skills 与 /skill-categories：共 86 项，平台 81、企业 5。未安装线上技能、创建员工或修改绑定。官网无登录展示仅 81 项且缺示例，不能替代正式客户端数据。
 
 社区资产补齐 81 项真实 code/版本/80 个使用示例，catalog.json 沿用稳定本地 ID；client-catalog.json 保存脱敏的平台字段，snapshot.json 保存 SHA256。81 行与正式响应逐字段一致；完整账号可见 86 行导出保存在仓库外的本机目录，不随社区版发行，不含认证信息或签名 URL。
 
@@ -144,8 +144,8 @@ flutter test --no-pub test/local_workspace/local_skill_catalog_test.dart：3 项
 | 全桌面逐像素对比、Windows、真实 API Key | not verified | 本轮无桌面交互工具；未使用用户密钥、未提供 Windows 环境 |
 
 验证命令：
-- packages/zhiban-client：flutter test --no-pub test/local_workspace test/digital_employee_gallery_layout_test.dart，15 项通过。
-- apps/zhiban-app：flutter test --no-pub test/local_workspace_shell_test.dart，1 项通过。
+- packages/readyagent-client：flutter test --no-pub test/local_workspace test/digital_employee_gallery_layout_test.dart，15 项通过。
+- apps/readyagent-app：flutter test --no-pub test/local_workspace_shell_test.dart，1 项通过。
 - 修改范围 flutter analyze（含页面回归用例）：No issues found。
 - python3 .github/scripts/check-community.py .、git diff --check：通过。
 
@@ -201,8 +201,8 @@ macOS：flutter build macos --debug --no-pub 成功，已结束旧社区版进�
 
 - 本地目录恢复为 149 项（144 项目录元数据、5 项可执行文本技能），四分类及名称/描述/code 搜索沿用原广场组件；缺少执行包的卡片显示“需技能包”，详情可滚动，添加入口和员工编辑均阻止绑定。左下角额外设置入口已删除，头像菜单设置保留。
 - SQLite schema v2 自动升级，原数据库文件名保持不变；启动同步内置目录，不清除员工、聊天或绑定。来源及元数据快照 SHA-256 记录在 assets/local_skills/README.md；未复制第三方执行包。
-- zhiban-client：flutter test --no-pub test/local_workspace test/prompt_input_layout_test.dart，22 项通过。新增完整目录计数/唯一性/分类/可执行边界、v1 升级及再次打开的数据保留、分类与 code 搜索、目录详情及禁止绑定验证。页面测试禁用网络且请求数为 0。
-- zhiban-app 本地侧栏测试 1 项通过；两项目修改范围静态分析无问题；community 材料检查和 git diff --check 通过。
+- readyagent-client：flutter test --no-pub test/local_workspace test/prompt_input_layout_test.dart，22 项通过。新增完整目录计数/唯一性/分类/可执行边界、v1 升级及再次打开的数据保留、分类与 code 搜索、目录详情及禁止绑定验证。页面测试禁用网络且请求数为 0。
+- readyagent-app 本地侧栏测试 1 项通过；两项目修改范围静态分析无问题；community 材料检查和 git diff --check 通过。
 - 未验证真实 API Key、Windows 或缺失技能包的执行；本次恢复目录不代表 144 项工具技能已具备本地执行能力。
 - 本次 macOS Debug 构建成功，已重启社区版；现有 Go bridge macOS 13/12 链接版本警告仍存在。
 
@@ -210,12 +210,12 @@ macOS：flutter build macos --debug --no-pub 成功，已结束旧社区版进�
 
 ## 已通过
 
-- zhiban-client：flutter analyze --no-pub（本地工作区、修改的模型配置文件、相关新增测试），无问题。
-- zhiban-app：flutter analyze --no-pub lib/main_desktop.dart，无问题。
+- readyagent-client：flutter analyze --no-pub（本地工作区、修改的模型配置文件、相关新增测试），无问题。
+- readyagent-app：flutter analyze --no-pub lib/main_desktop.dart，无问题。
 - flutter test --no-pub test/local_workspace test/pages/model_service/provider_key_switch_test.dart test/pages/model_service/services/provider_model_fetcher_test.dart：14 项通过。包括 SQLite 重启持久化/中断恢复/级联删除、技能与历史传递、三协议回复提取、标准 /v1 路径、错误脱敏、Key 迁移与模型自动启用、禁用网络的页面导航。
-- python3 apps/zhiban-app/scripts/test_local_agent_bundle.py：6 项通过。
+- python3 apps/readyagent-app/scripts/test_local_agent_bundle.py：6 项通过。
 - python3 .github/scripts/check-community.py .、git diff --check：通过。
-- macOS Debug 构建：最终代码构建通过，产物为 apps/zhiban-app/build/macos/Build/Products/Debug/知办AI.app。仍有现有 Go bridge 最低 macOS 版本链接警告（13.0 对 12.0），未在旧系统验收。
+- macOS Debug 构建：最终代码构建通过，产物为 apps/readyagent-app/build/macos/Build/Products/Debug/ReadyAgent.app。仍有现有 Go bridge 最低 macOS 版本链接警告（13.0 对 12.0），未在旧系统验收。
 
 ## 现有测试失败与未验证
 
@@ -231,8 +231,8 @@ macOS：flutter build macos --debug --no-pub 成功，已结束旧社区版进�
 
 聊天复用 ConversationListHeader/ConversationListPanel、ChatDetailHeader、ChatSessionView/PromptInput/消息气泡及 ChatHistoryPanel；历史面板本地注入消息，跳过服务端 reload，支持过滤与定位。员工/技能复用 AgentCard/SkillCard；设置复用 SettingsPage 的原分组与卡片，本地分支不读取 accountInfoProvider。应用、云盘、通讯录及自动任务的账号依赖操作提示使用条件。
 
-- zhiban-client：flutter test --no-pub test/local_workspace test/prompt_input_layout_test.dart，20 项通过。覆盖原卡片和输入框出现、本地消息进入会话、历史面板、设置模型入口，禁用网络时请求计数为 0。
-- zhiban-app：flutter test --no-pub test/local_workspace_shell_test.dart，1 项通过。验证原侧栏顺序、展开/折叠、导航和设置入口；账号 Provider 设置为抛错以确认没有加载。
+- readyagent-client：flutter test --no-pub test/local_workspace test/prompt_input_layout_test.dart，20 项通过。覆盖原卡片和输入框出现、本地消息进入会话、历史面板、设置模型入口，禁用网络时请求计数为 0。
+- readyagent-app：flutter test --no-pub test/local_workspace_shell_test.dart，1 项通过。验证原侧栏顺序、展开/折叠、导航和设置入口；账号 Provider 设置为抛错以确认没有加载。
 - 两个子项目修改范围 flutter analyze --no-pub 均无问题；community 检查及 git diff --check 通过。
 - macOS Debug 最终构建通过（包含路由无过渡修正），并重新启动恢复原 UI 的社区版。尚未做真实模型 Key 联调或 Windows 人工验收。
 
@@ -269,7 +269,7 @@ macOS：flutter build macos --debug --no-pub 成功，已结束旧社区版进�
 
 ## 官网技能目录对齐（2026-11-02）
 
-- 来源：https://www.zbwork.cn/ 与公开 https://www.zbwork.cn/api/public/v1/skills/showcase，81 项。逐项比对名称/描述/使用人数完全一致，分类和来源直接映射；79 个 PNG 图标本地打包，不保存签名 URL。原技能卡片增加资产图标分支，保留网络图默认行为。
+- 来源：https://lightarrives.com/ 与公开 https://lightarrives.com/api/public/v1/skills/showcase，81 项。逐项比对名称/描述/使用人数完全一致，分类和来源直接映射；79 个 PNG 图标本地打包，不保存签名 URL。原技能卡片增加资产图标分支，保留网络图默认行为。
 - SQLite v5 保存展示字段、启动清理旧不可执行目录；5 项旧本地文本技能保留兼容已有绑定，广场只展示新 81 项，最热按快照人数排序。
 - flutter test --no-pub --reporter expanded test/local_workspace：18 项通过；新增图标 widget 检查后，定向 local_skill_catalog_test.dart 3 项通过，含真实资产可加载和旧数据库升级/重开保留绑定及聊天。
 - scoped flutter analyze 本地工作区、SkillIcon、目录回归：无问题。check-community.py、git diff --check 通过。macOS debug 构建通过，重启新应用。

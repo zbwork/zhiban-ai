@@ -147,7 +147,7 @@ export class DesktopBroker {
       // Stateless official MCP transport: every request revalidates the run capability.
       // The AppContainer reaches this same broker through its fixed-port named pipe.
       if (req.method !== 'POST') return reply.code(405).header('allow', 'POST').send();
-      const server = new Server({ name: 'zhiban-local', version: '1.0.0' }, { capabilities: { tools: {} } });
+      const server = new Server({ name: 'readyagent-local', version: '1.0.0' }, { capabilities: { tools: {} } });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       server.setRequestHandler(ListToolsRequestSchema, async () => listTools());
       server.setRequestHandler(CallToolRequestSchema, async (request) => {

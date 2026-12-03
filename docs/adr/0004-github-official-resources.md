@@ -4,9 +4,9 @@
 
 ## 决策与边界
 
-两个独立公开仓库：zbwork/skills 保存技能、图标与源码；zbwork/agents 保存角色、人设与头像。GitHub 是唯一内容源，运行和构建均不访问原服务器。员工通过稳定 skill_uuid 引用技能。源码按分类 README / 独立 SKILL.md 组织；员工每个角色一个 AGENT.md，catalog 的 prompt_file 指向唯一人设源，构建输出展开 system_prompt 供现有客户端读取。
+两个独立公开仓库：lightarrives/skills 保存技能、图标与源码；lightarrives/agents 保存角色、人设与头像。GitHub 是唯一内容源，运行和构建均不访问原服务器。员工通过稳定 skill_uuid 引用技能。源码按分类 README / 独立 SKILL.md 组织；员工每个角色一个 AGENT.md，catalog 的 prompt_file 指向唯一人设源，构建输出展开 system_prompt 供现有客户端读取。
 
-客户端分别匿名读取 https://zbwork.github.io/skills/ 与 https://zbwork.github.io/agents/ 下的 catalog/v1/skills.json、employees.json。图片在 assets/，技能包在 skills 站点 packages/，名称包含内容 SHA-256。技能包与目录作为同一 Pages artifact 部署，不创建 Release 或标签。原 UUID、code、版本、包内相对路径、manifest、SHA-256 和安装安全校验保持。缓存命名空间与旧服务器分离，不静默回退旧服务器。
+客户端分别匿名读取 https://lightarrives.github.io/skills/ 与 https://lightarrives.github.io/agents/ 下的 catalog/v1/skills.json、employees.json。图片在 assets/，技能包在 skills 站点 packages/，名称包含内容 SHA-256。技能包与目录作为同一 Pages artifact 部署，不创建 Release 或标签。原 UUID、code、版本、包内相对路径、manifest、SHA-256 和安装安全校验保持。缓存命名空间与旧服务器分离，不静默回退旧服务器。
 
 公共请求不附带 Bus / GitHub token；旧官方头像按内容摘要迁往新站点，已保存员工与会话同步适用。自定义、组织和个人私有图片保留原权限。服务器模式只从公共目录浏览/添加模板，不把模板 UUID 当作服务器员工调用，不上传本地模型 Key。20 个原角色中 HR 原人设为空，明确记录 not_configured，禁止捏造提示词。
 

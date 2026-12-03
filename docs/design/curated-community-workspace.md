@@ -36,12 +36,12 @@
 - 卡片保留原图标、作者、标签和适用场景样式。来源保留 GitHub 图标，移除外链箭头；查看示例移除眼睛图标。
 - 悬停“使用”即可展开菜单，菜单尽量从按钮左边缘向右展开并避让窗口边界。图标与文字清晰，悬停浅蓝色；Codex 图标透明底。下载与已安装技能的卸载入口置于菜单内。
 - “在 ReadyAgent 中使用”进入对话，仅选中技能，不自动插入提示词或发送。再次点击技能按钮、点击弹层外部或按 Esc 可以收起技能列表。
-- “在 Codex 中使用”与“在 Claude Code 中使用”携带技能和提示词到对应输入区，不自动发送。复用固定的 zhiban 工作目录，避免每次生成新目录。
+- “在 Codex 中使用”与“在 Claude Code 中使用”携带技能和提示词到对应输入区，不自动发送。复用固定的 readyagent 工作目录，避免每次生成新目录。
 - 完整示例可预览、复制、插入或明确替换草稿；替换需确认，保留已有附件。PPT 预览标题栏操作组右对齐，修正段落间距造成的重叠。
 
 ## 模型服务与新手任务
 
-本地工作区支持手动配置蜂桥 API 地址和密钥，也可以点击“使用蜂桥账号登录”。桌面端使用公开客户端 `zhiban-desktop`，在应用内弹窗中展示蜂桥授权页，通过本机回调完成 PKCE 授权。基础授权用于读取账号和可选 Key；用户选择 Key 后，按需追加取密权限并从 `https://api.beeaicloud.com/v1/models` 同步可用模型。授权所得 PAT 与模型 Key 由系统凭据库存储。
+本地工作区支持手动配置蜂桥 API 地址和密钥，也可以点击“使用蜂桥账号登录”。桌面端使用公开客户端 `readyagent-desktop`，在应用内弹窗中展示蜂桥授权页，通过本机回调完成 PKCE 授权。基础授权用于读取账号和可选 Key；用户选择 Key 后，按需追加取密权限并从 `https://api.beeaicloud.com/v1/models` 同步可用模型。授权所得 PAT 与模型 Key 由系统凭据库存储。
 
 本地工具安装、模型服务选择和应用配置沿用现有页面与存储。新手任务以真实检测和保存结果判定完成，不以点击按钮代替成功。
 
@@ -54,7 +54,7 @@
 ## 资源维护
 
 - `tools/package_curated_skills.py --source <skills目录>` 生成确定性 ZIP 与目录摘要；`tools/curated_skill_presentation.json` 维护展示文案；`tools/package_skill_examples.py` 维护内置示例资源。
-- 技能来源见 `packages/zhiban-client/assets/community_skills/catalog.json` 和每包的 `ZHIBAN_INTEGRATION.md`，授权与署名见 `THIRD_PARTY_NOTICES.md`。上游独立许可材料缺失的限制仍须遵守，本项目许可证不覆盖第三方内容。
+- 技能来源见 `packages/readyagent-client/assets/community_skills/catalog.json` 和每包的 `READYAGENT_INTEGRATION.md`，授权与署名见 `THIRD_PARTY_NOTICES.md`。上游独立许可材料缺失的限制仍须遵守，本项目许可证不覆盖第三方内容。
 - Gorden 包不含上游限制商用的 templates，保留原指令并使用用户自有模板入口。安装不执行技能脚本，包摘要、路径、文件数和内容校验保持有效。
 - 内置技能包、示例 PPT/PDF、预览图、图标与回归测试源码均为产品资产。临时运行目录、测试生成文件、设计草稿、日志和过程报告不提交。
 

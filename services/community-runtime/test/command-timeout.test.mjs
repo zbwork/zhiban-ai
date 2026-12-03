@@ -9,7 +9,7 @@ const { runOwnedCommand, CommandTimeoutError } = await import(pathToFileURL(join
 const { localTools } = await import(pathToFileURL(join(root, 'dist/desktop/tools.js')));
 
 test('timeout retains completed phase output after process cleanup; cancellation stays distinct', { skip: process.platform === 'win32' }, async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'zhiban-timeout-'));
+  const dir = await mkdtemp(join(tmpdir(), 'readyagent-timeout-'));
   const command = [process.execPath, '-e', 'console.log("phase-one-complete"); console.error("phase-two-started"); setInterval(()=>{},1000)'];
   try {
     await assert.rejects(runOwnedCommand(command, { cwd: dir, env: {}, signal: new AbortController().signal, timeoutMs: 400 }), e => {
@@ -26,7 +26,7 @@ test('timeout retains completed phase output after process cleanup; cancellation
 });
 
 test('local_shell reports timeout as an error with partial output, not an approval rejection', { skip: process.platform !== 'darwin' }, async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'zhiban-shell-timeout-'));
+  const dir = await mkdtemp(join(tmpdir(), 'readyagent-shell-timeout-'));
   try {
     const tool = localTools({ privateRoot: join(dir, 'private'), artifacts: {}, brokerPort: 34567 }).find(t => t.name === 'local_shell');
     const result = await tool.call({ config: { workspace: dir }, policy: { mode: 'assist' } }, { command: 'printf phase-one-complete; sleep 30', timeout_ms: 400 }, new AbortController().signal);
