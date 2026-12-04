@@ -1,6 +1,7 @@
 import 'package:readyagent_client/config/client_assets.dart';
 import 'local_sidebar_content.dart';
 import 'appearance_switch.dart';
+import 'sidebar_provider_balances.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -124,6 +125,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                 ),
               ),
               AppearanceSwitch(collapsed: _contentCollapsed),
+              SidebarProviderBalances(collapsed: _contentCollapsed),
             ])
           : Column(
               children: [

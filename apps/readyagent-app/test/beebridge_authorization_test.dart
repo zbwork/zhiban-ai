@@ -57,6 +57,8 @@ class Auth implements BeeBridgeAuthorization {
   BeeBridgeSession? savedSession;
   @override
   Future<BeeBridgeSession?> restore() async => savedSession;
+  @override
+  Future<String?> accountBalance(String accountId) async => null;
   List<BeeBridgeKey> keys = [const BeeBridgeKey(42, '测试 Key', 'default', '不限额度')];
   @override
   Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession s) async => keys;

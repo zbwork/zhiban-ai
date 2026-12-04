@@ -113,6 +113,54 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     files = LocalApiKeyFileStore(root: root);
   });
+  test(
+    'wallet uses the connected account and public USD conversion scale',
+    () async {
+      final fake = FakeTransport();
+      final service = PkceBeeBridgeAuthorization(
+        config,
+        fileStore: files,
+        transportFactory: () => fake,
+      );
+      await files.write(
+        'community-local.beebridge.session.${config.issuerId}.${config.clientId}.${config.apiBase}',
+        jsonEncode({
+          'id': '123',
+          'name': 'test',
+          'pat': 'nap_fixture',
+          'scopes': ['profile:read'],
+          'expires': DateTime.now()
+              .add(const Duration(minutes: 5))
+              .millisecondsSinceEpoch,
+        }),
+      );
+      expect(await service.accountBalance('another-account'), isNull);
+      expect(fake.calls, isEmpty);
+      fake.overrides['/api/user/self'] = {
+        'success': true,
+        'data': {'id': 123, 'quota': -7388},
+      };
+      fake.overrides['/api/status'] = {
+        'success': true,
+        'data': {'quota_per_unit': 500000},
+      };
+      expect(await service.accountBalance('123'), r'-$0.0148');
+      expect(fake.calls.map((c) => c.bearer), ['nap_fixture', null]);
+      fake.overrides['/api/status'] = {
+        'success': true,
+        'data': {'quota_per_unit': 0},
+      };
+      await expectLater(
+        service.accountBalance('123'),
+        throwsA(isA<BeeBridgeOAuthFailure>()),
+      );
+      fake.overrides['/api/user/self'] = {
+        'success': true,
+        'data': {'id': 456, 'quota': 99999},
+      };
+      expect(await service.accountBalance('123'), isNull);
+    },
+  );
   test('reject unsafe registration before any network activity', () {
     for (final issuer in [
       'http://accounts.example',

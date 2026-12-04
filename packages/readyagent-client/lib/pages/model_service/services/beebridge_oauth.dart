@@ -158,8 +158,7 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
     _active?.cancel();
   }
 
-  @override
-  Future<BeeBridgeSession?> restore() async {
+  Future<BeeBridgeSession?> _storedSession() async {
     final raw = await _storage.read(_sessionKey);
     if (raw == null) return null;
     final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -169,12 +168,18 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
       await _storage.delete(_sessionKey);
       return null;
     }
-    final session = BeeBridgeSession(
+    return BeeBridgeSession(
         data['id'] as String,
         data['name'] as String,
         data['pat'] as String,
         Set<String>.from(data['scopes'] as List),
         expiresAt);
+  }
+
+  @override
+  Future<BeeBridgeSession?> restore() async {
+    final session = await _storedSession();
+    if (session == null) return null;
     // Reconfirm the identity before showing a restored connection.
     try {
       final profile = await _withTransport((t) => _profile(t, session.pat));
@@ -185,6 +190,34 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
       await _storage.delete(_sessionKey);
       return null;
     }
+  }
+
+  @override
+  Future<String?> accountBalance(String accountId) async {
+    final session = await _storedSession();
+    if (session == null || session.accountId != accountId) return null;
+    return _withTransport((t) async {
+      final profile = _data(await t.request(config.apiBase.resolve('/api/user/self'),
+          bearer: session.pat));
+      if (profile['id']?.toString() != accountId) return null;
+      final status = _data(await t.request(config.apiBase.resolve('/api/status')));
+      final quota = profile['quota'];
+      final unit = status['quota_per_unit'];
+      if (quota is! num || unit is! num || unit <= 0) {
+        throw const BeeBridgeOAuthFailure();
+      }
+      // The server specifies quota units per USD; always label that currency
+      // explicitly, independent of the console's local display preference.
+      final dollars = quota / unit;
+      if (!dollars.isFinite) throw const BeeBridgeOAuthFailure();
+      final absolute = dollars.abs();
+      final precision = absolute > 0 && absolute < 1 ? 4 : 2;
+      final amount = absolute.toStringAsFixed(precision);
+      if (absolute > 0 && double.parse(amount) == 0) {
+        return dollars < 0 ? '>-\$0.0001' : '<\$0.0001';
+      }
+      return '${dollars < 0 ? '-' : ''}\$$amount';
+    });
   }
 
   Future<void> _remember(BeeBridgeSession session) => _storage.write(

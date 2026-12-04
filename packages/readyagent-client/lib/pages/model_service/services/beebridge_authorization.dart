@@ -28,6 +28,7 @@ final beeBridgeAuthorizationProvider = Provider<BeeBridgeAuthorization>((ref) {
 
 abstract class BeeBridgeAuthorization {
   Future<BeeBridgeSession?> restore();
+  Future<String?> accountBalance(String accountId);
   Future<BeeBridgeAuthorizationAttempt> begin({BeeBridgeSession? upgrade});
   Future<List<BeeBridgeKey>> listKeys(BeeBridgeSession session);
   Future<BeeBridgeAuthorizationResult> configure(
@@ -84,6 +85,8 @@ class UnavailableBeeBridgeAuthorization implements BeeBridgeAuthorization {
   const UnavailableBeeBridgeAuthorization();
   @override
   Future<BeeBridgeSession?> restore() async => null;
+  @override
+  Future<String?> accountBalance(String accountId) async => null;
   @override
   Future<BeeBridgeAuthorizationAttempt> begin(
           {BeeBridgeSession? upgrade}) async =>

@@ -249,14 +249,14 @@ void main() {
     for (final label in ['模型服务', '本地开发工具']) {
       expect(find.text(label).hitTestable(), findsOneWidget);
     }
-    final toggle = find.text('日间外观');
+    final toggle = find.text('日间');
     expect(find.text('官方社群'), findsNothing);
     expect(toggle.hitTestable(), findsOneWidget);
     final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
-    expect(tester.getTopLeft(toggle).dx,
-        closeTo(tester.getTopLeft(find.text('本地开发工具')).dx, 0.1));
+    expect(tester.getCenter(toggle).dy,
+        closeTo(tester.getCenter(find.text('夜间')).dy, 0.1));
     final footerInset = tester.getBottomLeft(sidebar).dy - tester.getCenter(toggle).dy;
-    expect(footerInset, inInclusiveRange(30, 40));
+    expect(footerInset, inInclusiveRange(27, 32));
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('desktop-sidebar')),
