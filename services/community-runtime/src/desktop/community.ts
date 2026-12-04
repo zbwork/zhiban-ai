@@ -23,7 +23,7 @@ import { systemTool } from './system.js';
 import { historyTool } from './history.js';
 import { captureDeclaredDeliverables, verifyLocalDeliverables } from './deliverables.js';
 import { communityComponentCheck } from './diagnostics.js';
-import { importCommunityAttachments } from './community-attachments.js';
+import { attachmentGuide, attachmentInput, attachmentTools, selectAttachments } from './community-attachments.js';
 import { readModelFailure } from './model-error.js';
 import { presentationSkillCodes } from './reply-guide.js';
 import { materializeSkills, skillRuntime } from './skill-runtime.js';
@@ -154,7 +154,7 @@ export async function runCommunity(): Promise<void> {
           await workspaces.load();
           ledger = new LocalLedger(join(stateRoot, 'tasks.sqlite')); ledger.recover();
           const artifacts = new ArtifactStore(join(stateRoot, 'artifacts'));
-          const tools = [systemTool(), historyTool()];
+          const tools = [systemTool(), historyTool(), ...attachmentTools()];
           broker = new DesktopBroker({
             supervisor: () => supervisor!, tools, workspaces,
             model: async (task, protocol, body, signal) => {
@@ -227,7 +227,7 @@ export async function runCommunity(): Promise<void> {
           return;
         }
         if (input['type'] !== 'submit') throw new LocalError('local.invalid_request');
-        const request = z.object({ type: z.literal('submit'), id: z.string().uuid(), employee: z.string().uuid(), name: z.string().max(200), messageId: z.string().uuid(), engine: z.enum(['codex','claude']), workspace: z.string().max(4096).optional(), mode: z.enum(['ask', 'assist', 'full']).default('assist'), confirmation: z.string().uuid().optional(), skillsDir: z.string().max(4096).optional(), model: z.string().min(1).max(1024), officialCodex: z.boolean().optional(), cliModel: z.string().min(1).max(256).regex(/^[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/).optional(), claudeRoute: modelRoute.pick({ baseURL: true, apiKey: true }).optional(), attachments: z.array(z.object({ name: z.string().min(1).max(255), path: z.string().max(4096), size: z.number().int().min(0).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).max(5).default([]), message: z.string().min(1).max(150000), persona: z.string().max(200000), history: z.string().max(500000), hasToolRoute: z.boolean().optional(), route: modelRoute.optional() }).strict().parse(input);
+        const request = z.object({ type: z.literal('submit'), id: z.string().uuid(), employee: z.string().uuid(), name: z.string().max(200), messageId: z.string().uuid(), engine: z.enum(['codex','claude']), workspace: z.string().max(4096).optional(), mode: z.enum(['ask', 'assist', 'full']).default('assist'), confirmation: z.string().uuid().optional(), skillsDir: z.string().max(4096).optional(), model: z.string().min(1).max(1024), officialCodex: z.boolean().optional(), cliModel: z.string().min(1).max(256).regex(/^[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/).optional(), claudeRoute: modelRoute.pick({ baseURL: true, apiKey: true }).optional(), attachments: z.array(attachmentInput).max(5).default([]), message: z.string().min(1).max(150000), persona: z.string().max(200000), history: z.string().max(500000), hasToolRoute: z.boolean().optional(), route: modelRoute.optional() }).strict().parse(input);
         const task: LocalTask = { ...identity, run: request.id, employee: request.employee, conversation: request.employee, messageId: request.messageId, engine: request.engine, model: request.model, message: request.message, fence: 1, source: 'desktop', expiresAt: Date.now() + 60 * 60_000 };
         const { selection } = await workspaces!.defaults(request.employee, request.employee, request.name);
         Object.assign(selection, await workspaces!.select({ ...selection, workspace: request.workspace ?? selection.workspace, mode: request.mode }, request.confirmation));
@@ -242,10 +242,10 @@ export async function runCommunity(): Promise<void> {
         const presentationSkill = !!skillsDir && (await readdir(skillsDir)).some(code => presentationSkillCodes.has(code));
         const presentationRequest = presentationSkill || /ppt|powerpoint|幻灯片|演示文稿/i.test(request.message);
         const persona = [request.persona, toolGuide, ...(presentationRequest && (request.hasToolRoute || request.route?.protocol === 'openai-compatible') ? [communityImageGuide] : [])].join('\n\n');
-        const attachmentGuide = await importCommunityAttachments(communityStateRoot, request.employee, selection.workspace, request.attachments);
+        const attachments = await selectAttachments(communityStateRoot, request.attachments);
         if (request.hasToolRoute) deferredRoutes.add(task.run);
         routes.set(task.run, request.route);
-        try { await supervisor.accept(task, { ...selection, officialCodex: request.officialCodex, cliModel: request.cliModel, claudeRoute: request.claudeRoute, presentationSkill, toolGuide, persona, prompt: [request.message, attachmentGuide].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route?.protocol ?? 'openai-compatible' }); }
+        try { await supervisor.accept(task, { ...selection, attachments, officialCodex: request.officialCodex, cliModel: request.cliModel, claudeRoute: request.claudeRoute, presentationSkill, toolGuide, persona, prompt: [request.message, attachmentGuide(selection.workspace, attachments)].filter(Boolean).join('\n\n'), history: request.history, skillsDir, protocol: request.route?.protocol ?? 'openai-compatible' }); }
         catch (error) { deferredRoutes.delete(task.run); routes.delete(task.run); throw error; }
         output({ type: 'accepted', id: request.id, workspace: selection.workspace });
       } catch (error) { output({ type: 'error', id: requestID, code: error instanceof LocalError ? error.code : 'local.request_failed' }); }

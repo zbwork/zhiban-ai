@@ -11,34 +11,51 @@ import 'package:readyagent_core/chat/chat_models.dart';
 import 'local_workspace_store.dart';
 
 class LocalAttachment {
-  const LocalAttachment(
-      {required this.name,
-      required this.path,
-      required this.size,
-      required this.text,
-      this.digest});
+  const LocalAttachment({
+    required this.name,
+    required this.path,
+    required this.size,
+    required this.text,
+    this.digest,
+    this.modifiedMs,
+  });
   final String name, path, text;
   final String? digest;
   final int size;
+  final int? modifiedMs;
   Map<String, Object?> toJson() => {
         'name': name,
         'path': path,
         'size': size,
         'text': text,
-        'digest': digest
+        if (modifiedMs != null) 'modifiedMs': modifiedMs,
+        'digest': digest,
       };
   factory LocalAttachment.fromJson(Map<String, dynamic> j) => LocalAttachment(
-      name: j['name'] as String,
-      path: j['path'] as String,
-      size: j['size'] as int,
-      text: j['text'] as String,
-      digest: j['digest'] as String?);
-  ChatFileItem get file => ChatFileItem.fromJson({
-        'name': name,
-        'filePath': path,
-        'fileLink': Uri.file(path).toString(),
-        'size': size,
-      });
+        name: j['name'] as String,
+        path: j['path'] as String,
+        size: j['size'] as int,
+        text: j['text'] as String,
+        digest: j['digest'] as String?,
+        modifiedMs: j['modifiedMs'] as int?,
+      );
+  ChatFileItem get file {
+    // Very large images use the existing file card so building a history row
+    // cannot implicitly decode gigabytes just to paint a thumbnail.
+    final item = ChatFileItem.fromJson({
+      'name': name,
+      'filePath': path,
+      'fileLink': Uri.file(path).toString(),
+      'size': size,
+    });
+    if (modifiedMs != null && item.fileType == ChatFileType.image &&
+        size > 32 * 1024 * 1024) {
+      return ChatFileItem(fileName: name, fileType: ChatFileType.file,
+          filePath: path, fileLink: item.fileLink, sizeBytes: size);
+    }
+    return item;
+  }
+
   static List<LocalAttachment> decode(Object? json) => (jsonDecode(
           json as String? ?? '[]') as List)
       .map((e) => LocalAttachment.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -46,7 +63,7 @@ class LocalAttachment {
 }
 
 class LocalAttachmentService {
-  static const maxBytes = 10 * 1024 * 1024, maxText = 60000;
+  static const maxInlineBytes = 10 * 1024 * 1024, maxText = 60000;
   static const extensions = [
     'txt',
     'md',
@@ -73,19 +90,30 @@ class LocalAttachmentService {
   Future<LocalAttachment> read(String path) async {
     final file = File(path);
     final name = file.uri.pathSegments.last;
-    final ext = name.split('.').last.toLowerCase();
     if (await FileSystemEntity.type(path, followLinks: false) !=
         FileSystemEntityType.file) {
-      throw StateError('请选择普通文件');
+      throw StateError('文件已移动或不可用，请重新添加附件');
     }
-    final bytes = await _boundedRead(file);
-    final text = await _tryExtract(bytes, ext);
+    final canonical = await file.resolveSymbolicLinks();
+    final stat = await File(canonical).stat();
     return LocalAttachment(
-        name: name,
-        path: path,
-        size: bytes.length,
-        text: text,
-        digest: sha256.convert(bytes).toString());
+      name: name,
+      path: canonical,
+      size: stat.size,
+      modifiedMs: stat.modified.millisecondsSinceEpoch,
+      text: '',
+    );
+  }
+
+  Future<void> validateReferences(List<LocalAttachment> files) async {
+    for (final file in files) {
+      final current = await read(file.path);
+      if (current.path != file.path ||
+          current.size != file.size ||
+          (file.modifiedMs != null && current.modifiedMs != file.modifiedMs)) {
+        throw StateError('文件已变化，请重新添加附件');
+      }
+    }
   }
 
   // Importing an original file does not imply a text decoder can read it.
@@ -104,16 +132,19 @@ class LocalAttachmentService {
     if (ext == 'pdf') {
       if (!Platform.isMacOS) throw StateError('当前系统暂不支持 PDF 解析，请转换为文本');
       try {
-        return await _pdf
-                .invokeMethod<String>('extractPdf', {'bytes': bytes}) ??
+        return await _pdf.invokeMethod<String>('extractPdf', {
+              'bytes': bytes,
+            }) ??
             '';
       } on PlatformException catch (e) {
         throw StateError(e.message ?? 'PDF 读取失败');
       }
     }
     try {
-      return await compute(
-          extractDocumentText, {'bytes': bytes, 'extension': ext});
+      return await compute(extractDocumentText, {
+        'bytes': bytes,
+        'extension': ext,
+      });
     } on StateError {
       rethrow;
     } catch (_) {
@@ -122,11 +153,13 @@ class LocalAttachmentService {
   }
 
   static Future<Uint8List> _boundedRead(File file) async {
-    if (await file.length() > maxBytes) throw StateError('单个文件不能超过 10 MiB');
+    if (await file.length() > maxInlineBytes) {
+      throw StateError('该文件需要本地工具分段处理，请切换到支持本地工具的模型服务');
+    }
     final builder = BytesBuilder(copy: false);
     await for (final chunk in file.openRead()) {
-      if (builder.length + chunk.length > maxBytes) {
-        throw StateError('单个文件不能超过 10 MiB');
+      if (builder.length + chunk.length > maxInlineBytes) {
+        throw StateError('该文件需要本地工具分段处理，请切换到支持本地工具的模型服务');
       }
       builder.add(chunk);
     }
@@ -138,8 +171,10 @@ class LocalAttachmentService {
     if (text.length > maxText) throw StateError('文件文字超过 60,000 字符，请拆分后发送');
   }
 
-  Future<List<LocalAttachment>> persist(
-      String employee, List<LocalAttachment> files) async {
+  Future<List<LocalAttachment>> saveForTextModel(
+    String employee,
+    List<LocalAttachment> files,
+  ) async {
     if (files.isEmpty) return [];
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(employee)) {
       throw StateError('员工标识无效');
@@ -157,21 +192,27 @@ class LocalAttachmentService {
         final ext = item.name.split('.').last.toLowerCase();
         final digest = sha256.convert(bytes).toString();
         final text = await _tryExtract(bytes, ext);
+        if (text.isEmpty) {
+          throw StateError('该附件需要本地工具处理，请切换到支持本地工具的模型服务');
+        }
         if ((item.digest != null && digest != item.digest) ||
-            (item.digest == null && text != item.text) ||
             bytes.length != item.size) {
           throw StateError('文件已变化，请重新添加附件');
         }
         await dir.create(recursive: true);
         final suffix = RegExp(r'^[a-z0-9]{1,16}$').hasMatch(ext) ? '.$ext' : '';
-        final target =
-            File('${dir.path}/${LocalWorkspaceStore.uuid.v4()}$suffix');
-        saved.add(LocalAttachment(
+        final target = File(
+          '${dir.path}/${LocalWorkspaceStore.uuid.v4()}$suffix',
+        );
+        saved.add(
+          LocalAttachment(
             name: item.name,
             path: target.path,
             size: bytes.length,
             text: text,
-            digest: digest));
+            digest: digest,
+          ),
+        );
         await target.writeAsBytes(bytes, flush: true);
       }
       return saved;

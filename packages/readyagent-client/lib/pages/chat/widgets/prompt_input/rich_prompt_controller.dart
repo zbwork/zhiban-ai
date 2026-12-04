@@ -695,6 +695,8 @@ class RichPromptAttachmentPreview extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           statusText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
                             color: statusColor,
@@ -720,15 +722,10 @@ class RichPromptAttachmentPreview extends StatelessWidget {
 
   String _readyFileMeta() {
     final ext = fileAttachmentExtension(attachment.fileName);
-    return switch (ext) {
-      'xls' || 'xlsx' || 'csv' => '电子表格',
-      'doc' || 'docx' || 'rtf' => '文档',
-      'ppt' || 'pptx' => '演示文稿',
-      'pdf' => 'PDF',
-      'txt' || 'md' => '文本',
-      'zip' || 'rar' || '7z' || 'tar' || 'gz' => '压缩包',
-      _ => '文件',
-    };
+    final kind = AttachmentFileKind.fromExtension(ext);
+    return ext.isEmpty || kind.label == ext.toUpperCase()
+        ? kind.label
+        : '${ext.toUpperCase()} · ${kind.label}';
   }
 
   Widget _progressOverlay(BorderRadius radius) {

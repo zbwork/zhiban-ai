@@ -220,6 +220,11 @@ export function localTools(opts: LocalToolOptions): DesktopTool[] {
         try {
           const base = { ...desktopEnvironment(workspace), ...(opts.moduleRoot ? { NODE_PATH: opts.moduleRoot } : {}) };
           const env: NodeJS.ProcessEnv = standalone ? desktopEnvironment(workspace) : runtime ? runtime.environment(base) : base;
+          if (full) {
+            for (const [i, file] of (run.config.attachments ?? []).entries()) {
+              env['READYAGENT_ATTACHMENT_' + (i + 1)] = file.path;
+            }
+          }
           if (scope === 'python' && runtime?.pythonRoot) {
             env.PATH = runtime.pythonRoot + delimiter + env.PATH;
             env.PYTHONNOUSERSITE = '1';

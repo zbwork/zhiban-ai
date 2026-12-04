@@ -9,7 +9,7 @@ class LocalTurnInput {
         text,
         for (final f in files)
           if (f.text.isEmpty)
-            '附件：${f.name}（${f.size} 字节）。未提取文字，需通过本轮附件索引中的相对路径用本地工具处理；不要声称已读取、识别图片或执行文件。'
+            '附件：${f.name}（${f.size} 字节）。未提取文字，需通过本轮附件索引用本地工具处理；不要声称已读取、识别图片或执行文件。'
           else
             '附件：${f.name}\n<file_content>\n${f.text}\n</file_content>'
       ].where((s) => s.isNotEmpty).join('\n\n');

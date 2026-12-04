@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readyagent_client/config/app_config.dart';
@@ -36,6 +37,30 @@ void main() {
         progress: 100,
         block: block,
       );
+
+  testWidgets('file chips show the selected format, including local audio',
+      (tester) async {
+    for (final (name, label, icon) in [
+      ('会议录音.MP3', 'MP3 · 音频', CupertinoIcons.music_note_2),
+      ('封面.png', 'PNG · 图片', CupertinoIcons.photo_fill),
+      ('脚本.py', 'PY · 代码', CupertinoIcons.chevron_left_slash_chevron_right),
+      ('剪辑.mov', 'MOV · 视频', null),
+      ('季度报告.pptx', 'PPTX · 演示文稿', null),
+      ('数据.bin', 'BIN · 文件', CupertinoIcons.doc),
+      ('README', '文件', CupertinoIcons.doc),
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: RichPromptAttachmentPreview(
+          attachment: readyAttachment(
+            id: name, name: name, type: ChatFileType.file, block: fileBlock(name),
+          ),
+          onRemove: () {},
+        )),
+      ));
+      expect(find.text(label), findsOneWidget);
+      if (icon != null) expect(find.byIcon(icon), findsOneWidget);
+    }
+  });
 
   test('toMixedBlocks preserves text, multiple images, and files order', () {
     final c = RichPromptController(text: '开头 ');

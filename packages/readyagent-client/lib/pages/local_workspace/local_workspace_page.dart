@@ -205,12 +205,6 @@ class _LocalWorkspacePageState extends ConsumerState<LocalWorkspacePage> {
                 false)) {
           return;
         }
-        final total = [
-          ...parsed,
-          for (final item in composer.attachments)
-            if (_attachments[item.id] != null) _attachments[item.id]!,
-        ].fold<int>(0, (n, f) => n + f.text.length);
-        if (total > 120000) throw StateError('附件总文字超过 120,000 字符，请分次发送');
         for (final file in parsed) {
           final key = LocalWorkspaceStore.uuid.v4();
           _attachments[key] = file;

@@ -479,9 +479,6 @@ class LocalWorkspaceController extends ChangeNotifier {
         }
       }
       final useTools = _runtime != null;
-      if (!useTools && attachments.any((file) => file.text.isEmpty)) {
-        throw const LocalModelException('该附件需要本地工具处理，请切换到支持本地工具的模型服务');
-      }
       final instructions = <String>[];
       for (final skill in skills) {
         if (!bound.contains(skill['id']) || skill['executable'] == 0) continue;
@@ -503,11 +500,14 @@ class LocalWorkspaceController extends ChangeNotifier {
         employee['prompt'],
         ...instructions,
       ].join('\n\n');
-      final current = LocalTurnInput.content(text.trim(), attachments);
-      LocalTurnInput.validate(current, system);
-      final saved = await LocalAttachmentService().persist(id, attachments);
+      final attachmentService = LocalAttachmentService();
+      await attachmentService.validateReferences(attachments);
+      final saved = useTools ? attachments : await attachmentService.saveForTextModel(id, attachments);
+      late final String current;
       late final ({String user, String reply}) turn;
       try {
+        current = LocalTurnInput.content(text.trim(), saved);
+        LocalTurnInput.validate(current, system);
         turn = await store.startTurn(
           id,
           text.trim(),
@@ -519,8 +519,10 @@ class LocalWorkspaceController extends ChangeNotifier {
           attachments: jsonEncode(saved.map((f) => f.toJson()).toList()),
         );
       } catch (_) {
-        for (final file in saved) {
-          await File(file.path).delete();
+        if (!useTools) {
+          for (final file in saved) {
+            await File(file.path).delete();
+          }
         }
         rethrow;
       }

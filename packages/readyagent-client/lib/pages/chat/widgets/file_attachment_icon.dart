@@ -21,65 +21,101 @@ String fileAttachmentExtension(String fileName) {
   return fileName.substring(lastDot + 1).toLowerCase().trim();
 }
 
-/// 扩展名 → 资源路径，与 zhirong-web [icon-mapping.ts] 中 [DEFAULT_FILE_TYPES] 一致。
-///
-/// assets/images/filesIcon/ 目前是 svg 图标集(2026-08-17 换的,原先是 png)。
-/// 未覆盖的压缩包等类型先用 default.svg,不再掉到通用系统图标。
-String? fileAttachmentIconAsset(String extension) {
-  switch (extension) {
-    case 'doc':
-    case 'docx':
-    case 'rtf':
-      return 'assets/images/filesIcon/doc.svg';
-    case 'pdf':
-      return 'assets/images/filesIcon/pdf.svg';
-    case 'txt':
-    case 'md':
-    case 'json':
-    case 'xml':
-    case 'yaml':
-    case 'yml':
-      return 'assets/images/filesIcon/txt.svg';
-    case 'xls':
-    case 'xlsx':
-      return 'assets/images/filesIcon/xls.svg';
-    case 'csv':
-      return 'assets/images/filesIcon/csv.svg';
-    case 'ppt':
-    case 'pptx':
-      return 'assets/images/filesIcon/ppt.svg';
-    case 'zip':
-    case 'rar':
-    case '7z':
-    case 'tar':
-    case 'gz':
-      return 'assets/images/filesIcon/zip.svg';
-    case 'png':
-    case 'webp':
-    case 'bmp':
-    case 'heic':
-    case 'heif':
-      return 'assets/images/filesIcon/png.svg';
-    case 'jpg':
-    case 'jpeg':
-      return 'assets/images/filesIcon/jpg.svg';
-    case 'gif':
-      return 'assets/images/filesIcon/gif.svg';
-    case 'html':
-    case 'htm':
-      return 'assets/images/filesIcon/html.svg';
-    case 'mp4':
-    case 'mov':
-    case 'avi':
-    case 'mkv':
-    case 'webm':
-      return 'assets/images/filesIcon/video.svg';
-    default:
-      return null;
-  }
+/// 同一份扩展名映射用于附件图标和输入框里的类型说明。
+enum AttachmentFileKind {
+  document('文档', 'doc'),
+  pdf('PDF', 'pdf'),
+  text('文本', 'txt'),
+  spreadsheet('电子表格', 'xls'),
+  csv('电子表格', 'csv'),
+  presentation('演示文稿', 'ppt'),
+  archive('压缩包', 'zip'),
+  image('图片', 'png', CupertinoIcons.photo_fill),
+  jpeg('图片', 'jpg', CupertinoIcons.photo_fill),
+  gif('图片', 'gif', CupertinoIcons.photo_fill),
+  webpage('网页', 'html'),
+  video('视频', 'video'),
+  audio('音频', null, CupertinoIcons.music_note_2),
+  code('代码', null, CupertinoIcons.chevron_left_slash_chevron_right),
+  other('文件', null, CupertinoIcons.doc);
+
+  const AttachmentFileKind(this.label, this.assetName, [this.icon]);
+  final String label;
+  final String? assetName;
+  final IconData? icon;
+
+  static AttachmentFileKind fromExtension(String extension) =>
+      switch (extension) {
+        'doc' || 'docx' || 'rtf' || 'odt' => document,
+        'pdf' => pdf,
+        'txt' || 'md' || 'log' || 'json' || 'xml' || 'yaml' || 'yml' => text,
+        'xls' || 'xlsx' || 'ods' => spreadsheet,
+        'csv' || 'tsv' => csv,
+        'ppt' || 'pptx' || 'odp' => presentation,
+        'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'bz2' || 'xz' => archive,
+        'jpg' || 'jpeg' => jpeg,
+        'gif' => gif,
+        'png' ||
+        'webp' ||
+        'bmp' ||
+        'heic' ||
+        'heif' ||
+        'avif' ||
+        'ico' ||
+        'svg' ||
+        'tif' ||
+        'tiff' =>
+          image,
+        'html' || 'htm' => webpage,
+        'mp4' ||
+        'mov' ||
+        'avi' ||
+        'mkv' ||
+        'webm' ||
+        'm4v' ||
+        'mpg' ||
+        'mpeg' ||
+        'wmv' =>
+          video,
+        'mp3' ||
+        'wav' ||
+        'm4a' ||
+        'aac' ||
+        'flac' ||
+        'ogg' ||
+        'oga' ||
+        'opus' ||
+        'aif' ||
+        'aiff' ||
+        'wma' ||
+        'amr' =>
+          audio,
+        'py' ||
+        'js' ||
+        'jsx' ||
+        'ts' ||
+        'tsx' ||
+        'dart' ||
+        'css' ||
+        'sh' ||
+        'go' ||
+        'rs' ||
+        'java' ||
+        'swift' ||
+        'c' ||
+        'cpp' ||
+        'sql' =>
+          code,
+        _ => other,
+      };
+
+  String? get assetPath =>
+      assetName == null ? null : 'assets/images/filesIcon/$assetName.svg';
 }
 
-/// 按扩展名展示 doc/pdf/txt/xls 图标，否则为通用文档图标（对齐 zhirong-web [FileAttachmentIcon]）。
+String? fileAttachmentIconAsset(String extension) =>
+    AttachmentFileKind.fromExtension(extension).assetPath;
+
 class FileAttachmentIcon extends StatelessWidget {
   const FileAttachmentIcon({
     super.key,
@@ -103,30 +139,17 @@ class FileAttachmentIcon extends StatelessWidget {
     final ext = fileAttachmentExtension(fileName);
     final dim = customDimension ?? size.pixels;
 
-    // Pictures should be recognizable at small header/card sizes, without
-    // the lettered document silhouette used by the legacy image assets.
-    if (const {
-      'png',
-      'jpg',
-      'jpeg',
-      'gif',
-      'webp',
-      'bmp',
-      'heic',
-      'heif',
-      'avif',
-      'ico',
-      'svg',
-      'tif',
-      'tiff',
-    }.contains(ext)) {
-      return Icon(CupertinoIcons.photo_fill,
-          size: dim, color: CupertinoTheme.of(context).primaryColor);
-    }
-
-    final asset = fileAttachmentIconAsset(ext);
-    if (asset == null) {
-      return _fallback(dim);
+    final kind = AttachmentFileKind.fromExtension(ext);
+    final asset = kind.assetPath;
+    if (kind.icon != null || asset == null) {
+      final color = switch (kind) {
+        AttachmentFileKind.audio =>
+          CupertinoDynamicColor.resolve(CupertinoColors.systemPurple, context),
+        AttachmentFileKind.other => fallbackIconColor ??
+            CupertinoDynamicColor.resolve(CupertinoColors.systemGrey, context),
+        _ => CupertinoTheme.of(context).primaryColor,
+      };
+      return Icon(kind.icon, size: dim, color: color);
     }
 
     return SvgPicture.asset(
@@ -135,23 +158,6 @@ class FileAttachmentIcon extends StatelessWidget {
       width: dim,
       height: dim,
       fit: BoxFit.contain,
-      placeholderBuilder: (_) => _fallback(dim),
-    );
-  }
-
-  Widget _fallback(double dim) {
-    // 未识别的扩展名统一走图标集自带的"综合文档"图标,不再落到系统空白文档符号。
-    return SvgPicture.asset(
-      package: ClientAssets.packageName,
-      'assets/images/filesIcon/default.svg',
-      width: dim,
-      height: dim,
-      fit: BoxFit.contain,
-      placeholderBuilder: (_) => Icon(
-        CupertinoIcons.doc,
-        size: dim,
-        color: fallbackIconColor ?? const Color(0xFF64748B),
-      ),
     );
   }
 }

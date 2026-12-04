@@ -1,7 +1,7 @@
 ---
 name: nexwork
 description: ReadyAgent — 装好就能用
-version: 1.0.7+10701
+version: 1.0.8+10801
 publish_to: none
 environment:
   sdk: ">=3.2.0 <4.0.0"

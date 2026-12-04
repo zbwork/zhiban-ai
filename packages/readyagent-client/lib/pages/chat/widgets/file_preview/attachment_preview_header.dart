@@ -44,7 +44,8 @@ class AttachmentPreviewHeader extends StatelessWidget {
       _ => format,
     };
     final iconName =
-        fileAttachmentIconAsset(fileAttachmentExtension(name)) != null
+        AttachmentFileKind.fromExtension(fileAttachmentExtension(name)) !=
+                AttachmentFileKind.other
             ? name
             : 'preview.$fallbackExtension';
     Widget action(IconData icon, String label, VoidCallback? callback) =>

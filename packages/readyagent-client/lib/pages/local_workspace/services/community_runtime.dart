@@ -9,7 +9,6 @@ import '../../model_service/models/ai_provider_config.dart';
 import 'local_model_client.dart';
 import 'local_workspace_store.dart';
 import 'local_attachment.dart';
-import 'package:crypto/crypto.dart';
 
 typedef CommunityApproval = Future<bool> Function(
     Map<String, dynamic> approval);
@@ -145,8 +144,6 @@ class CommunityRuntime {
         connectTimeout: const Duration(seconds: 5),
         receiveTimeout: const Duration(seconds: 15)));
     var submitted = false;
-    var executionAttachments = attachments;
-    List<LocalAttachment> executionCopies = [];
     var closed = false;
     void write(Map<String, dynamic> input) =>
         process.stdin.writeln(jsonEncode(input));
@@ -201,6 +198,7 @@ class CommunityRuntime {
             final code = input['code'];
             fail(code == 'local.employee_busy' ? '该员工正在另一个窗口执行，请等待本轮结束' : code == 'local.isolation_unavailable'
                 ? '本地执行隔离组件不可用，请检查运行组件'
+                : code == 'local.invalid_attachment' ? '附件已变化或无法读取，请重新选择文件'
                 : code == 'local.model_protocol_mismatch'
                     ? '当前模型协议不支持所选引擎，Codex 需要支持 Responses 的服务商'
                     : '本地执行未能启动（$code）');
@@ -208,7 +206,9 @@ class CommunityRuntime {
             onEvent(input['frame'] as Map<String, dynamic>);
           case 'toolRoute':
             if (input['id'] != runId || !submitted || provider == null ||
-                protocol != AiEndpointType.openaiCompatible) return;
+                protocol != AiEndpointType.openaiCompatible) {
+              return;
+            }
             unawaited(() async {
               String? key;
               try {
@@ -259,11 +259,6 @@ class CommunityRuntime {
       });
       await ready.future.timeout(const Duration(seconds: 45));
       if (cancelToken.isCancelled) throw const LocalModelException('已停止生成');
-      if (executionEmployee != employee && attachments.isNotEmpty) {
-        executionCopies = await LocalAttachmentService()
-            .persist(executionEmployee, attachments);
-        executionAttachments = executionCopies;
-      }
       String? confirmation;
       if (permissionMode == 'full') {
         final proof = await dio.post<Map<String, dynamic>>(
@@ -285,14 +280,12 @@ class CommunityRuntime {
         if (workspace != null && workspace.isNotEmpty) 'workspace': workspace,
         if (skillsDir != null) 'skillsDir': skillsDir,
         'attachments': [
-          for (final file in executionAttachments)
+          for (final file in attachments)
             {
               'name': file.name,
-              'path': await File(file.path).resolveSymbolicLinks(),
+              'path': file.path,
               'size': file.size,
-              'sha256': sha256
-                  .convert(await File(file.path).readAsBytes())
-                  .toString(),
+              if (file.modifiedMs != null) 'modifiedMs': file.modifiedMs,
             }
         ],
         'model': cliModel ?? engine,
@@ -320,9 +313,6 @@ class CommunityRuntime {
       await subscription.cancel();
       await errors.cancel();
       dio.close(force: true);
-      for (final copy in executionCopies) {
-        await File(copy.path).delete().catchError((_) => File(copy.path));
-      }
     }
   }
 }

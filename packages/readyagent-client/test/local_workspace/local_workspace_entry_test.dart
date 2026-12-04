@@ -147,8 +147,16 @@ void main() {
         (await tester.runAsync(() => const ModelCatalogLoader().load()))!;
     final attachmentDir = (await tester.runAsync(
         () => Directory.systemTemp.createTemp('community-ui-file-')))!;
-    final attachmentFile = (await tester.runAsync(
-        () => File('${attachmentDir.path}/测试.txt').writeAsString('附件中的测试内容')))!;
+    final attachmentFile = (await tester.runAsync(() async {
+      final file = File('${attachmentDir.path}/录音.mp3');
+      final fd = await file.open(mode: FileMode.write);
+      try {
+        await fd.truncate(5 * 1024 * 1024 * 1024);
+      } finally {
+        await fd.close();
+      }
+      return file;
+    }))!;
     addTearDown(() => attachmentDir.delete(recursive: true));
     final network = RejectNetwork();
     await HttpOverrides.runWithHttpOverrides(() async {
@@ -233,11 +241,11 @@ void main() {
           identical(tester.state(find.byType(PromptInput)), originalInputState),
           isTrue);
       expect(find.text('该数字员工已删除，无法继续发送消息'), findsNothing);
-      expect(composer.attachments.single.fileName, '测试.txt');
-      expect(find.text('测试.txt'), findsWidgets);
+      expect(composer.attachments.single.fileName, '录音.mp3');
+      expect(find.text('录音.mp3'), findsWidgets);
       // A file changed after picking fails before the turn is accepted.
       await tester.runAsync(() async {
-        await attachmentFile.writeAsString('文件已更新');
+        await attachmentFile.setLastModified(DateTime(2020));
         tester.widget<ChatSessionView>(find.byType(ChatSessionView)).sendGuard!();
         final deadline = DateTime.now().add(const Duration(seconds: 5));
         while (controller.busy('e') && DateTime.now().isBefore(deadline)) {
@@ -257,7 +265,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 500));
       });
       await tester.pumpAndSettle();
-      expect(composer.attachments.single.fileName, '测试.txt');
+      expect(composer.attachments.single.fileName, '录音.mp3');
       expect(
           identical(tester.state(find.byType(PromptInput)), originalInputState),
           isTrue);

@@ -134,67 +134,42 @@ void main() {
         throwsStateError);
   });
   test(
-      'bounded import accepts originals, rejects oversize and symlink; reads UTF8',
-      () async {
-    final dir = await Directory.systemTemp.createTemp('local-document-test-');
-    try {
-      final file = await File('${dir.path}/报价.txt').writeAsString('总计 200 元');
-      final item = await LocalAttachmentService().read(file.path);
-      expect(item.text, '总计 200 元');
-      expect(
-          LocalAttachment.decode(jsonEncode([item.toJson()]))
-              .single
-              .file
-              .filePath,
-          file.path);
-      final huge = File('${dir.path}/huge.txt');
-      final handle = await huge.open(mode: FileMode.write);
-      await handle.truncate(LocalAttachmentService.maxBytes + 1);
-      await handle.close();
-      await expectLater(
-          LocalAttachmentService().read(huge.path), throwsStateError);
-      for (final name in [
-        'old.doc',
-        'photo.png',
-        'bundle.zip',
-        'README',
-        'bad.docx'
-      ]) {
-        final raw =
-            await File('${dir.path}/$name').writeAsBytes([0, 255, 1, 2]);
-        final imported = await LocalAttachmentService().read(raw.path);
-        expect(imported.text, isEmpty);
-        expect(imported.digest, hasLength(64));
-        expect(LocalTurnInput.content('', [imported]), contains('需通过本轮附件索引'));
+    'picking and validating multi-GiB files only records references',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'local-reference-test-',
+      );
+      try {
+        final file = File('${dir.path}/录音.mp3');
+        final handle = await file.open(mode: FileMode.write);
+        await handle.truncate(5 * 1024 * 1024 * 1024 + 17);
+        await handle.close();
+        final service = LocalAttachmentService();
+        final item = await service.read(file.path);
+        expect(item.size, 5368709137);
+        expect(item.path, await file.resolveSymbolicLinks());
+        expect(item.text, isEmpty);
+        expect(item.digest, isNull);
+        final saved = LocalAttachment.decode(
+          jsonEncode([item.toJson()]),
+        ).single;
+        await service.validateReferences([saved]);
+        expect(LocalTurnInput.content('', [item]), contains('附件索引'));
+        final link = await Link('${dir.path}/link.mp3').create(file.path);
+        await expectLater(service.read(link.path), throwsStateError);
+        await file.setLastModified(DateTime(2020));
+        await expectLater(
+          service.validateReferences([saved]),
+          throwsStateError,
+        );
+        await file.delete();
+        await expectLater(
+          service.validateReferences([saved]),
+          throwsStateError,
+        );
+      } finally {
+        await dir.delete(recursive: true);
       }
-      final link = await Link('${dir.path}/link.txt').create(file.path);
-      await expectLater(
-          LocalAttachmentService().read(link.path), throwsStateError);
-    } finally {
-      await dir.delete(recursive: true);
-    }
-  });
-  test('opaque files persist and same-size source changes are rejected',
-      () async {
-    final dir = await Directory.systemTemp.createTemp('local-original-test-');
-    const channel = MethodChannel('plugins.flutter.io/path_provider');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (_) async => dir.path);
-    try {
-      final file =
-          await File('${dir.path}/bundle.zip').writeAsBytes([0, 255, 1, 2]);
-      final service = LocalAttachmentService();
-      final item = await service.read(file.path);
-      final saved = (await service.persist('employee', [item])).single;
-      expect(await File(saved.path).readAsBytes(), [0, 255, 1, 2]);
-      expect(LocalAttachment.decode(jsonEncode([saved.toJson()])).single.digest,
-          item.digest);
-      await file.writeAsBytes([0, 255, 2, 1]);
-      await expectLater(service.persist('employee', [item]), throwsStateError);
-    } finally {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-      await dir.delete(recursive: true);
-    }
-  });
+    },
+  );
 }
