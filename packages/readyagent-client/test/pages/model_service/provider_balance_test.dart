@@ -1,29 +1,68 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readyagent_client/pages/model_service/models/ai_provider_config.dart';
 import 'package:readyagent_client/pages/model_service/models/catalog_entry.dart';
 import 'package:readyagent_client/pages/model_service/services/provider_balance.dart';
 
 void main() {
-  test('unlimited BeeBridge key takes precedence over negative numeric bucket',
+  test('manual BeeBridge Key reads account quota independently of Key limits',
+      () async {
+    const config =
+        AiProviderConfig(id: 'bee', name: '蜂桥', catalogId: 'beebridge');
+    final uri = Uri.parse('https://api.beeaicloud.com/api/usage/token/');
+    final dio = Dio();
+    addTearDown(dio.close);
+    var unlimited = true;
+    num? balance = -7400;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final usage = options.uri == uri;
+      if (usage) {
+        expect(options.headers['Authorization'], 'Bearer test-key');
+      } else {
+        expect(options.uri, uri.resolve('/api/status'));
+        expect(options.headers.containsKey('Authorization'), isFalse);
+      }
+      handler.resolve(Response(requestOptions: options, statusCode: 200, data: {
+        'code': true,
+        'data': usage
+            ? {
+                'total_available': 900000,
+                'unlimited_quota': unlimited,
+                if (balance != null) 'user_quota': {'total_available': balance},
+              }
+            : {'quota_per_unit': 500000},
+      }));
+    }));
+    Future<BalanceReading> fetch() =>
+        ProviderBalance.fetch(dio, config, uri, 'test-key', CancelToken());
+    expect(await fetch(), (amount: r'-$0.0148', kind: '账户余额'));
+    unlimited = false;
+    balance = 0;
+    expect(await fetch(), (amount: r'$0.00', kind: '账户余额'));
+    balance = null;
+    await expectLater(fetch(), throwsFormatException);
+  });
+
+  test('unlimited New API key takes precedence over negative numeric bucket',
       () {
     expect(
-        ProviderBalance.parse('beebridge', {
+        ProviderBalance.parse('new-api', {
           'code': 0,
           'data': {'unlimited_quota': true, 'total_available': -56504860}
         }),
         (amount: '未设限', kind: 'Key 额度'));
     expect(
-        ProviderBalance.parse('beebridge', {
+        ProviderBalance.parse('new-api', {
           'data': {'unlimited_quota': false, 'total_available': 25000}
         }).amount,
         '25,000');
     expect(
-        ProviderBalance.parse('beebridge', {
+        ProviderBalance.parse('new-api', {
           'data': {'unlimited_quota': false, 'total_available': 0}
         }).amount,
         '0');
     expect(
-        () => ProviderBalance.parse('beebridge', {
+        () => ProviderBalance.parse('new-api', {
               'data': {'unlimited_quota': false}
             }),
         throwsFormatException);

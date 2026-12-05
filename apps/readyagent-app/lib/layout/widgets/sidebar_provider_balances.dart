@@ -9,18 +9,23 @@ import 'package:readyagent_client/pages/model_service/widgets/add_provider_dialo
 import 'package:readyagent_ui/widgets/ui_sheet_header.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+final _visibleBalances = Provider.autoDispose<List<AiProviderConfig>>((ref) {
+  final configs =
+      ref.watch(modelProvidersProvider).value ?? const <AiProviderConfig>[];
+  return configs.where((p) {
+    if (!p.enabled || p.catalogId != 'beebridge') return p.enabled;
+    final status = ref.watch(providerBalanceProvider(p)).value;
+    return status?.label == '' && status?.reading?.kind == '账户余额';
+  }).toList();
+});
+
 class SidebarProviderBalances extends ConsumerWidget {
   const SidebarProviderBalances({super.key, required this.collapsed});
   final bool collapsed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final providers = ref
-            .watch(modelProvidersProvider)
-            .value
-            ?.where((p) => p.enabled)
-            .toList() ??
-        [];
+    final providers = ref.watch(_visibleBalances);
     if (providers.isEmpty) return const SizedBox.shrink();
     void showAll() {
       final container = ProviderScope.containerOf(context);
@@ -68,8 +73,9 @@ class SidebarProviderBalances extends ConsumerWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 28, height: 36),
               onPressed: () {
-                for (final p in providers) {
-                  ref.invalidate(providerBalanceProvider(p));
+                for (final p in ref.read(modelProvidersProvider).value ??
+                    const <AiProviderConfig>[]) {
+                  if (p.enabled) ref.invalidate(providerBalanceProvider(p));
                 }
               },
               icon: _balanceIcon(_refreshOutline, ink, 18),
@@ -110,9 +116,7 @@ class _AllBalances extends ConsumerWidget {
   const _AllBalances();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled =
-        ref.watch(modelProvidersProvider).value?.where((p) => p.enabled) ??
-            const <AiProviderConfig>[];
+    final enabled = ref.watch(_visibleBalances);
     return Dialog(
         child: SizedBox(
             width: 360,
@@ -124,7 +128,7 @@ class _AllBalances extends ConsumerWidget {
                   const SizedBox(height: 10),
                   Flexible(
                       child: ListView(shrinkWrap: true, children: [
-                    if (enabled.isEmpty) const Text('没有已开启的服务商'),
+                    if (enabled.isEmpty) const Text('暂无可展示的额度'),
                     for (final p in enabled) _BalanceRow(provider: p),
                   ])),
                 ]))));

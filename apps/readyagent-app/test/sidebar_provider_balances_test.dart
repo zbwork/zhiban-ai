@@ -19,7 +19,47 @@ class _Providers extends ModelProvidersNotifier {
       ];
 }
 
+class _BeeOnly extends ModelProvidersNotifier {
+  _BeeOnly(this.account);
+  final String account;
+
+  @override
+  Future<List<AiProviderConfig>> build() async => [
+        AiProviderConfig(
+            id: 'bee',
+            name: '蜂桥',
+            catalogId: 'beebridge',
+            enabled: true,
+            authorizedAccountId: account),
+      ];
+}
+
 void main() {
+  for (final account in ['', 'connected']) {
+    testWidgets(
+        'hides BeeBridge when no account balance is available ($account)',
+        (tester) async {
+      var queries = 0;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          modelProvidersProvider.overrideWith(() => _BeeOnly(account)),
+          providerBalanceProvider.overrideWith((ref, p) async {
+            queries++;
+            return const BalanceStatus('需重新连接');
+          }),
+        ],
+        child: const MaterialApp(
+            home: Scaffold(
+          body: SidebarProviderBalances(collapsed: false),
+        )),
+      ));
+      await tester.pumpAndSettle();
+      expect(queries, 1);
+      expect(find.text('蜂桥'), findsNothing);
+      expect(find.text('剩余额度'), findsNothing);
+    });
+  }
+
   testWidgets(
       'sidebar only queries enabled visible rows and opens the full list',
       (tester) async {

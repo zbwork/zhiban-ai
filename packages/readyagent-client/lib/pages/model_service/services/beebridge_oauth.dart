@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import '../models/ai_model_config.dart';
 import 'beebridge_authorization.dart';
+import 'beebridge_balance.dart';
 import 'local_api_key_file_store.dart';
 
 /// Public, build-time registration data. Never contains a client secret.
@@ -201,22 +202,8 @@ class PkceBeeBridgeAuthorization implements BeeBridgeAuthorization {
           bearer: session.pat));
       if (profile['id']?.toString() != accountId) return null;
       final status = _data(await t.request(config.apiBase.resolve('/api/status')));
-      final quota = profile['quota'];
-      final unit = status['quota_per_unit'];
-      if (quota is! num || unit is! num || unit <= 0) {
-        throw const BeeBridgeOAuthFailure();
-      }
-      // The server specifies quota units per USD; always label that currency
-      // explicitly, independent of the console's local display preference.
-      final dollars = quota / unit;
-      if (!dollars.isFinite) throw const BeeBridgeOAuthFailure();
-      final absolute = dollars.abs();
-      final precision = absolute > 0 && absolute < 1 ? 4 : 2;
-      final amount = absolute.toStringAsFixed(precision);
-      if (absolute > 0 && double.parse(amount) == 0) {
-        return dollars < 0 ? '>-\$0.0001' : '<\$0.0001';
-      }
-      return '${dollars < 0 ? '-' : ''}\$$amount';
+      return formatBeeBridgeBalance(profile['quota'], status['quota_per_unit']) ??
+          (throw const BeeBridgeOAuthFailure());
     });
   }
 

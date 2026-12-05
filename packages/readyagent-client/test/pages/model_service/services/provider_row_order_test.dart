@@ -19,6 +19,43 @@ void main() {
     baseUrl: 'https://api.example.com/v1',
   );
 
+  test('retired presets only appear for users with a saved configuration', () {
+    const retired = [
+      '302ai', 'aihubmix', 'burncloud', 'cherryin',
+      'dmxapi', 'ph8', 'ocoolai', 'aionly',
+    ];
+    const retained = ['beebridge', 'silicon', 'openrouter'];
+    final catalog = [
+      for (final id in [...retired, ...retained])
+        CatalogProviderEntry(
+          id: id,
+          name: id,
+          baseUrl: '',
+          endpointType: AiEndpointType.openaiCompatible,
+          iconAssetPath: '$id.svg',
+        ),
+    ];
+    final savedOrder = [for (final id in retired) 'catalog:$id'];
+    final defaults = sortProviderRows(
+      localProviders: const [],
+      catalogProviders: catalog,
+      persistedOrder: savedOrder,
+    );
+    expect(defaults.map((row) => row.key), retained.map((id) => 'catalog:$id'));
+
+    for (final id in retired) {
+      final existing = AiProviderConfig(id: 'local-$id', name: id, catalogId: id);
+      final rows = sortProviderRows(
+        localProviders: [existing],
+        catalogProviders: catalog,
+        persistedOrder: [existing.id, ...savedOrder],
+      );
+      expect(rows, hasLength(retained.length + 1));
+      expect(rows.first.provider, same(existing));
+      expect(rows.first.iconAssetPath, '$id.svg');
+    }
+  });
+
   test('BeeBridge reuses the existing row without adding a second entry', () {
     const personal = AiProviderConfig(
         id: 'personal-bee',

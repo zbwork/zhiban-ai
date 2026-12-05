@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../models/ai_provider_config.dart';
 import '../models/catalog_entry.dart';
+import 'beebridge_balance.dart';
 
 typedef BalanceReading = ({String amount, String kind});
 
@@ -59,6 +60,27 @@ class ProviderBalance {
       }, followRedirects: false),
       cancelToken: cancel,
     );
+    if (id == 'beebridge') {
+      final payload = response.data;
+      if (payload is! Map ||
+          (payload['code'] != true && payload['code'] != 0) ||
+          payload['data'] is! Map) {
+        throw const FormatException();
+      }
+      final account = payload['data']['user_quota'];
+      if (account is! Map || account['total_available'] is! num) {
+        throw const FormatException();
+      }
+      final status = await dio.getUri(uri.resolve('/api/status'),
+          options: Options(followRedirects: false), cancelToken: cancel);
+      final info = status.data;
+      final unit = info is Map && info['data'] is Map
+          ? info['data']['quota_per_unit']
+          : null;
+      final amount = formatBeeBridgeBalance(account['total_available'], unit);
+      if (amount == null) throw const FormatException();
+      return (amount: amount, kind: '账户余额');
+    }
     return parse(id, response.data);
   }
 
@@ -81,7 +103,6 @@ class ProviderBalance {
     String money(dynamic raw) => _number(raw).toStringAsFixed(2);
     switch (id) {
       case 'new-api':
-      case 'beebridge':
         if (data['unlimited_quota'] == true) {
           return (amount: '未设限', kind: 'Key 额度');
         }

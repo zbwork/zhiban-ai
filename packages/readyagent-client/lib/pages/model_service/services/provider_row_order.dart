@@ -47,6 +47,12 @@ class ProviderRow {
   bool get defaultFirst => catalogEntry?.defaultFirst ?? _localDefaultFirst;
 }
 
+// 这些预设仅用于识别已保存的配置，仍可按目录 ID 查询协议、模型和图标。
+const _existingConfigurationsOnly = {
+  '302ai', 'aihubmix', 'burncloud', 'cherryin',
+  'dmxapi', 'ph8', 'ocoolai', 'aionly',
+};
+
 /// 左侧服务商列表的展示顺序。
 ///
 /// - [persistedOrder] 非空（用户拖动过，或某个服务商被启用过一次）时，按
@@ -81,13 +87,14 @@ List<ProviderRow> sortProviderRows({
   };
   final catalogRows = [
     for (final entry in catalogProviders)
-      localByCatalogId[entry.id] != null
-          ? ProviderRow.local(
-              localByCatalogId[entry.id]!,
-              iconAssetPath: entry.iconAssetPath,
-              defaultFirst: entry.defaultFirst,
-            )
-          : ProviderRow.catalog(entry),
+      if (localByCatalogId[entry.id] case final provider?)
+        ProviderRow.local(
+          provider,
+          iconAssetPath: entry.iconAssetPath,
+          defaultFirst: entry.defaultFirst,
+        )
+      else if (!_existingConfigurationsOnly.contains(entry.id))
+        ProviderRow.catalog(entry),
   ];
 
   final all = [...customRows, ...catalogRows];
